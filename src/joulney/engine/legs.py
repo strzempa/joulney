@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
 
+from ..geo import haversine_km
 from ..models import Charger, EVProfile, ICEProfile
 from ..providers.routing import Route
 from .charging import simulate_charge
@@ -30,7 +31,29 @@ STOP_HASSLE_MIN = 6.0  # every extra stop is a nuisance beyond its minutes – a
 SLOW_CHARGER_PENALTY_MIN = 25.0  # a stop below Trip.min_charger_kw – used only when it clearly pays off
 OFF_NETWORK_PENALTY_MIN = 45.0  # with EVProfile.charging_networks: other networks only to bridge the gaps
 MIN_CHARGE_PCT = 5.0
+# Plan B: if the chosen charger is down, another site (not just another stall) within this many route km,
+# reachable from the level the car arrives with, keeping at least PLAN_B_MIN_PCT.
+PLAN_B_MAX_KM = 60.0
+PLAN_B_MIN_PCT = 3.0
+PLAN_B_SAME_SITE_KM = 0.5
 DEFAULT_TIME_VALUE_PLN_H = 30.0
+
+
+@dataclass
+class Backup:
+    """Where to go if the planned charger does not work."""
+
+    name: str
+    route_km: float
+    level_pct: float  # arriving there instead (from the level at the planned stop)
+    power_kw: float
+    unit_price: float  # trip currency per kWh
+    operator: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    behind: bool = False  # back along the route
+    power_assumed: bool = False
+    distance_km: float = 0.0  # straight line from the planned charger
 
 
 @dataclass
@@ -55,6 +78,8 @@ class Stop:
     last_before_destination: bool = False
     battery_temp_c: float | None = None
     preconditioned: bool = False
+    backup: Backup | None = None  # charging stops: the nearest working alternative, if any is reachable
+    backup_checked: bool = False
 
     @property
     def minutes(self) -> float:
@@ -279,7 +304,8 @@ def simulate_ev_leg(
     the car there, in which case every charger is allowed and the leg carries a ``networks_fallback`` warning."""
     if ev.charging_networks:
         mine = [c for c in chargers if c.in_network(ev.charging_networks)]
-        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, mine, arrival_target_pct, direction, parked_c)
+        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, mine, arrival_target_pct, direction, parked_c,
+                               backups=chargers)
         if leg.feasible and "arrival_below_target" not in leg.warnings:
             return leg
         leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction,
@@ -305,6 +331,7 @@ def _simulate_ev_leg(
     arrival_target_pct: float,
     direction: Literal["outbound", "return"] = "outbound",
     parked_c: float | None = None,
+    backups: list[Charger] | None = None,
 ) -> LegResult:
     prof, temps, warmup = _profile_ev(ctx, ev, route, depart, parked_c)
     end_km = prof.km[-1]
@@ -321,6 +348,35 @@ def _simulate_ev_leg(
     min_soc = soc
     dc = sorted((c.for_brand(ev.brand) for c in chargers if c.kind == "DC" and c.route_km is not None),
                 key=lambda c: c.route_km)
+
+    spare = dc if backups is None else sorted(
+        (c.for_brand(ev.brand) for c in backups if c.kind == "DC" and c.route_km is not None),
+        key=lambda c: c.route_km)
+    per_km = (prof.E(end_km) - prof.E(prof.km[0])) / max(end_km - prof.km[0], 1.0)
+
+    def plan_b(c: Charger, soc_in: float, when: datetime) -> Backup | None:
+        """The best other site reachable from the planned stop with what the car arrives with."""
+        best: tuple[tuple, Backup] | None = None
+        for b in spare:
+            dist = b.route_km - c.route_km
+            if abs(dist) > PLAN_B_MAX_KM or b.lat is None or c.lat is None:
+                continue
+            if haversine_km(c.lat, c.lon or 0.0, b.lat, b.lon or 0.0) < PLAN_B_SAME_SITE_KM:
+                continue
+            along = abs(prof.E(b.route_km) - prof.E(c.route_km))
+            arrive = soc_in - along - per_km * (c.detour_km + b.detour_km)
+            if arrive < ev.kwh(PLAN_B_MIN_PCT):
+                continue
+            extra_km = c.detour_km + b.detour_km + (2 * -dist if dist < 0 else 0.0)
+            key = (b.power_kw < min_kw_b, round(extra_km / 5), -min(b.power_kw, 150))
+            if best is None or key < best[0]:
+                best = (key, Backup(b.name, b.route_km, ev.pct(arrive), b.power_kw,
+                                    ctx.money(b.tariff.price_at(when), b.currency), b.operator, b.lat, b.lon,
+                                    dist < 0, b.power_assumed,
+                                    haversine_km(c.lat, c.lon or 0.0, b.lat, b.lon or 0.0)))
+        return best[1] if best else None
+
+    min_kw_b = ctx.trip.min_charger_kw
 
     def stop_at(c: Charger, soc_in: float, to_kwh: float, last: bool) -> None:
         nonlocal extra_h
@@ -353,6 +409,8 @@ def _simulate_ev_leg(
                 last_before_destination=last,
                 battery_temp_c=btemp,
                 preconditioned=precond,
+                backup=plan_b(c, soc_in, arrive),
+                backup_checked=True,
             )
         )
         extra_h += (leave - arrive).total_seconds() / 3600

@@ -170,3 +170,36 @@ async def test_most_economical_speed(monkeypatch):
     assert a.cheapest.cost == min(o.cost for o in feasible)
     assert a.cheapest.cap_kmh <= a.best.cap_kmh and a.economy_saving >= a.saving - 1e-9
     assert a.economy_extra_min >= 0
+
+
+def test_plan_b_for_each_charging_stop():
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.engine.legs import simulate_ev_leg
+    from joulney.models import Charger, EnergyTariff
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather, straight_route
+
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "tesla-model-y-lr"}]})
+    ev = trip.vehicles[0]
+    depart = dt(2026, 12, 12, 8, tzinfo=ZoneInfo("Europe/Warsaw"))
+    ctx = Ctx(trip, flat_weather(-2.0, depart), Rates({"PLN": 1.0}))
+
+    def charger(name, km, lat):
+        return Charger(name, "DC", 150, EnergyTariff(2.5), lat=lat, lon=17.0, route_km=km)
+
+    main, near, far = charger("Main", 200, 52.0), charger("Near", 215, 52.2), charger("Far", 445, 53.0)
+    leg = simulate_ev_leg(ctx, ev, straight_route(450), depart, 100.0, [main, near, far], 15.0)
+    stop = leg.stops[0]
+    assert stop.name in ("Main", "Near")
+    assert stop.backup_checked and stop.backup is not None
+    assert stop.backup.name == ({"Main", "Near"} - {stop.name}).pop()
+    assert 0 < stop.backup.level_pct < stop.level_in_pct
+
+    # the only charger in reach: no plan B, and the report says so
+    leg = simulate_ev_leg(ctx, ev, straight_route(450), depart, 100.0, [main], 15.0)
+    assert leg.stops[0].backup_checked and leg.stops[0].backup is None

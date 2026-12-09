@@ -61,7 +61,7 @@ const T = {
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
       simulation: "Symuluję jazdę, ładowanie i noc…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje",
-    alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
+    planB: "Plan B", alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
     altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
     colAlt: "Wariant", colAltStops: "Postoje", altNoStops: "bez ładowania w trasie",
     strategy: "Strategia", checklist: "Checklista", infeasible: "nie dojedzie", best: "najtańszy",
@@ -126,7 +126,7 @@ const T = {
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
       simulation: "Simulating driving, charging and the night…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops",
-    alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
+    planB: "Plan B", alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
     altsHint: "Click a row to see its stops on the map.",
     colAlt: "Option", colAltStops: "Stops", altNoStops: "no charging en route",
     strategy: "Strategy", checklist: "Checklist", infeasible: "can't make it", best: "cheapest",
@@ -691,6 +691,12 @@ function drawMap(r, p, alt = null) {
         ? `<strong>${esc(s.name)}</strong><br>${Math.round(s.level_in_pct)}% → ${Math.round(s.level_out_pct)}%${s.power_kw ? `, ${s.power_kw} kW` : ""}<br>${money(s.cost, r.currency)}`
         : `${esc(s.name || t("kindIce"))}<br>${money(s.cost, r.currency)}`;
       L.marker([s.lat, s.lon], { title: s.name, alt: s.name }).bindPopup(label).addTo(mapLayers);
+      const b = s.backup;
+      if (b && b.lat != null) {
+        L.circleMarker([b.lat, b.lon], { radius: 6, color: "#22262b", weight: 2, fillColor: "#9aa3ad", fillOpacity: 1 })
+          .bindPopup(`<strong>${esc(t("planB"))}: ${esc(b.name)}</strong><br>${esc(s.name)} ✕ → ${Math.round(b.level_pct)}%, ${b.power_kw} kW<br>${money(b.unit_price, r.currency)}/kWh`)
+          .bindTooltip(`${t("planB")}: ${esc(b.name)}`).addTo(mapLayers);
+      }
     }
   }
   map.fitBounds(line.getBounds(), { padding: [24, 24] });

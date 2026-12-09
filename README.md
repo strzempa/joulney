@@ -24,6 +24,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   time, chargers and consumption.
 - **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Plan B for every charging stop** – the nearest other charging site (not just another stall) within
+  60 route km that the car reaches from the level it arrives with (keeping ≥ 3%), ahead or back along the
+  route, with power, price and the arrival level; when there is none the plan warns. Shown in the strategy,
+  the checklist and as grey markers on the map.
 - **Cold start and garage** – a car that stood in the cold spends energy warming the cabin and the pack in
   the first minutes; tick "leaving from a garage" (`start_in_garage = true`, `garage_temp_c = 8`) and it
   starts warmer. Nights at the destination use the stay's own parking setting. The speed advice also shows

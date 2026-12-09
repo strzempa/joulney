@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from .engine.legs import LegResult
+from .engine.legs import PLAN_B_MAX_KM, LegResult, Stop
 from .engine.physics import cold_start_kwh
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
@@ -64,6 +64,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_precond_home": "Rozgrzej kabinę i baterię na kablu 20–30 min przed wyjazdem (na zewnątrz {temp}).",
         "ck_nav_charger": "Ustaw ładowarkę jako cel w nawigacji auta – bateria sama się przygotuje do szybkiego ładowania.",
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
+        "ck_stop_b": "Postój: {name} – do {b:.0f}%. Gdyby nie działała: {backup}.",
+        "plan_b": "   ↳ plan B, gdyby nie działała: {name} ({where}, {kw}, {price}/kWh) – dojedziesz z ~{lvl:.0f}%.",
+        "plan_b_ahead": "{d} km dalej", "plan_b_behind": "{d} km wstecz", "plan_b_near": "w pobliżu, {d} km",
+        "plan_b_none": "   ↳ ⚠ brak planu B: gdyby ta ładowarka nie działała, z ~{lvl:.0f}% nie dojedziesz do innej w promieniu {r} km. Zaplanuj wcześniejszy postój albo większy zapas.",
         "speed_tip": "   ↳ przy {temp} jedź maks. {cap} km/h zamiast {top}: zużycie {c1} zamiast {c0} kWh/100 km{stops}, {saving} taniej, {extra}. Zużycie przy limicie: {table}.",
         "speed_stops": ", postojów {n1} zamiast {n0}",
         "warmup": "   ↳ rozgrzanie wychłodzonej kabiny i baterii na starcie: ~{kwh} kWh (~{pct:.0f}% baterii){where}.",
@@ -151,6 +155,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_precond_home": "Pre-heat cabin and battery while plugged in 20–30 min before leaving ({temp} outside).",
         "ck_nav_charger": "Navigate to the charger in the car so the battery preconditions for fast charging.",
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
+        "ck_stop_b": "Stop: {name} – to {b:.0f}%. If it is down: {backup}.",
+        "plan_b": "   ↳ plan B if it is down: {name} ({where}, {kw}, {price}/kWh) – you get there with ~{lvl:.0f}%.",
+        "plan_b_ahead": "{d} km further", "plan_b_behind": "{d} km back", "plan_b_near": "nearby, {d} km",
+        "plan_b_none": "   ↳ ⚠ no plan B: if this charger is down, ~{lvl:.0f}% will not get you to another one within {r} km. Plan an earlier stop or a bigger buffer.",
         "speed_tip": "   ↳ at {temp} keep to {cap} km/h instead of {top}: {c1} instead of {c0} kWh/100 km{stops}, {saving} cheaper, {extra}. Consumption by limit: {table}.",
         "speed_stops": ", {n1} stops instead of {n0}",
         "warmup": "   ↳ warming up a cold-soaked cabin and pack at the start: ~{kwh} kWh (~{pct:.0f}% of the battery){where}.",
@@ -328,6 +336,7 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
             out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=kw, km=s.route_km,
                            a=s.level_in_pct, b=s.level_out_pct, m=s.minutes, cost=f.money(s.cost),
                            price=f.money(s.unit_price), conf=conf))
+            out += _plan_b_lines(s, f)
             if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
                 if leg.end_level_pct <= v.arrival_soc_pct + 5 or leg.direction == "return":
                     out.append(f.m("last_stop", b=s.level_out_pct, arr=leg.end_level_pct))
@@ -337,6 +346,21 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
             out.append(f.m("stop_refuel", t=f.t(s.arrive), cc=s.country or "?", km=s.route_km, l=s.amount,
                            price=f.money(s.unit_price), cost=f.money(s.cost), conf=conf))
     return out
+
+
+def _plan_b_lines(s: Stop, f: Fmt) -> list[str]:
+    if not s.backup_checked:
+        return []
+    b = s.backup
+    if b is None:
+        return [f.m("plan_b_none", lvl=s.level_in_pct, r=f"{PLAN_B_MAX_KM:.0f}")]
+    d = abs(b.route_km - s.route_km)
+    if d < 2:
+        where = f.m("plan_b_near", d=f.n(b.distance_km))
+    else:
+        where = f.m("plan_b_behind" if b.behind else "plan_b_ahead", d=f"{d:.0f}")
+    kw = f.m("kw_assumed", kw=b.power_kw) if b.power_assumed else f"{b.power_kw:.0f}\u00a0kW"
+    return [f.m("plan_b", name=b.name, where=where, kw=kw, price=f.money(b.unit_price), lvl=b.level_pct)]
 
 
 WARMUP_SHOW_KWH = 0.3
@@ -520,7 +544,8 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
                                           temp=f.temp(a.avg_temp_c)))
         for leg in away:
             for s in leg.stops:
-                ck["ck_route"].append(f.m("ck_stop", name=s.name, b=s.level_out_pct))
+                ck["ck_route"].append(f.m("ck_stop_b", name=s.name, b=s.level_out_pct, backup=s.backup.name)
+                                      if s.backup else f.m("ck_stop", name=s.name, b=s.level_out_pct))
         for i, st in enumerate(p.stays):
             if st is None:
                 continue
@@ -646,6 +671,13 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                 "amount": round(s.amount, 2), "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3),
                 "power_kw": s.power_kw, "power_assumed": s.power_assumed, "price_confidence": s.price_confidence,
                 "last_before_destination": s.last_before_destination,
+                "backup_checked": s.backup_checked,
+                "backup": None if s.backup is None else {
+                    "name": s.backup.name, "operator": s.backup.operator, "route_km": round(s.backup.route_km, 1),
+                    "lat": s.backup.lat, "lon": s.backup.lon, "power_kw": s.backup.power_kw,
+                    "level_pct": round(s.backup.level_pct, 1), "unit_price": round(s.backup.unit_price, 3),
+                    "behind": s.backup.behind,
+                },
             }
             for s in leg.stops
         ],
