@@ -86,3 +86,23 @@ def test_stops_must_be_in_order():
         trip_from_dict({"trip": {"origin": "A", "destination": "C", "depart": "2026-12-12T08:00",
                                  "stops": [{"location": "B", "depart": "2026-12-12T07:00"}]},
                         "vehicles": [{"preset": "generic-diesel"}]})
+
+
+async def test_speed_advice_depends_on_temperature(monkeypatch):
+    from . import offline
+
+    def plan_at(temp):
+        monkeypatch.setattr(offline, "flat_weather", lambda _t, start, orig=flat: orig(temp, start))
+        trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00",
+                                        "max_speed_kmh": 140},
+                               "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1}]})
+        return fake_plan(Planner(Http()), trip)
+
+    flat = offline.flat_weather
+    cold = (await plan_at(-10)).plans[0].speed_advice[0]
+    warm = (await plan_at(15)).plans[0].speed_advice[0]
+    assert cold.suggest and cold.best.cap_kmh < 140 and cold.saving > 0
+    assert cold.best.stops < cold.baseline.stops  # in the cold, driving fast costs an extra stop
+    assert not warm.suggest
+    speeds = [o.consumption_per_100 for o in cold.options]
+    assert speeds == sorted(speeds)

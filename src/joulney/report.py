@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from .engine.legs import LegResult
+from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
 from .models import EVProfile, ICEProfile
 from .planner import PlanResult, VehiclePlan
@@ -62,6 +63,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_precond_home": "Rozgrzej kabinę i baterię na kablu 20–30 min przed wyjazdem (na zewnątrz {temp}).",
         "ck_nav_charger": "Ustaw ładowarkę jako cel w nawigacji auta – bateria sama się przygotuje do szybkiego ładowania.",
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
+        "speed_tip": "   ↳ przy {temp} jedź maks. {cap} km/h zamiast {top}: zużycie {c1} zamiast {c0} kWh/100 km{stops}, {saving} taniej, {extra}. Zużycie przy limicie: {table}.",
+        "speed_stops": ", postojów {n1} zamiast {n0}",
+        "speed_extra": "{d} dłużej", "speed_same": "w podobnym czasie",
+        "ck_speed": "Tempomat maks. {cap} km/h{where} – powyżej zużycie przy {temp} rośnie szybciej niż zyskujesz czasu.",
         "ck_sentry_off": "Wyłącz Sentry Mode na noc – zaoszczędzisz ~{pct}% baterii ({why}).",
         "ck_sentry_garage": "parking w garażu", "ck_sentry_cold": "mróz i długi postój",
         "ck_plug": "Podłącz „{name}” o {plug}, odłącz o {unplug}.",
@@ -133,6 +138,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_precond_home": "Pre-heat cabin and battery while plugged in 20–30 min before leaving ({temp} outside).",
         "ck_nav_charger": "Navigate to the charger in the car so the battery preconditions for fast charging.",
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
+        "speed_tip": "   ↳ at {temp} keep to {cap} km/h instead of {top}: {c1} instead of {c0} kWh/100 km{stops}, {saving} cheaper, {extra}. Consumption by limit: {table}.",
+        "speed_stops": ", {n1} stops instead of {n0}",
+        "speed_extra": "{d} longer", "speed_same": "about the same time",
+        "ck_speed": "Cruise control at most {cap} km/h{where} – above that, at {temp}, energy use grows faster than the time you gain.",
         "ck_sentry_off": "Turn Sentry Mode off overnight – saves ~{pct}% ({why}).",
         "ck_sentry_garage": "garage parking", "ck_sentry_cold": "frost and a long stop",
         "ck_plug": "Plug in “{name}” at {plug}, unplug at {unplug}.",
@@ -305,6 +314,18 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
     return out
 
 
+def _speed_lines(a: SpeedAdvice | None, f: Fmt) -> list[str]:
+    if a is None or not a.suggest:
+        return []
+    b, o = a.best, a.baseline
+    stops = f.m("speed_stops", n1=b.stops, n0=o.stops) if b.stops != o.stops else ""
+    extra = f.m("speed_extra", d=f.dur(a.extra_min)) if a.extra_min > 1 else f.m("speed_same")
+    table = " · ".join(f"{x.cap_kmh:.0f}: {f.n(x.consumption_per_100)}" for x in a.options)
+    return [f.m("speed_tip", temp=f.temp(a.avg_temp_c), cap=f"{b.cap_kmh:.0f}", top=f"{o.cap_kmh:.0f}",
+                c1=f.n(b.consumption_per_100), c0=f.n(o.consumption_per_100), stops=stops,
+                saving=f.money(a.saving), extra=extra, table=table)]
+
+
 def _windows_text(intervals: list[tuple[datetime, datetime]]) -> str:
     return ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in intervals)
 
@@ -358,6 +379,7 @@ def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
             out.append(f.m("depart_from", t=f.t(leg.depart), place=place(pts[i]), soc=leg.start_level_pct,
                            temp=f.temp(leg.avg_temp_c), cons=f.n(leg.consumption_per_100)) if ev
                        else f.m("depart_from_ice", t=f.t(leg.depart), place=place(pts[i]), lvl=leg.start_level_pct))
+        out += _speed_lines(p.speed_advice[i] if i < len(p.speed_advice) else None, f)
         out += _leg_lines(leg, p, f)
         if home_leg:
             break
@@ -398,6 +420,11 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
             ck["ck_before"].append(f.m("ck_precond_home", temp=f.temp(p.outbound.min_temp_c)))
         if any(leg.stops for leg in away) and p.outbound.avg_temp_c < 15:
             ck["ck_route"].append(f.m("ck_nav_charger"))
+        for i, a in enumerate(p.speed_advice):
+            if a is not None and a.suggest:
+                where = f" ({place(pts[i])} → {place(pts[i + 1])})" if len(p.legs) > 1 else ""
+                ck["ck_route"].append(f.m("ck_speed", cap=f"{a.best.cap_kmh:.0f}", where=where,
+                                          temp=f.temp(a.avg_temp_c)))
         for leg in away:
             for s in leg.stops:
                 ck["ck_route"].append(f.m("ck_stop", name=s.name, b=s.level_out_pct))
@@ -568,6 +595,13 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             "stay": _stay_dict(st, f),
             "legs": [_leg_dict(leg, names[i], names[i + 1]) for i, leg in enumerate(p.legs)],
             "stays": [_stay_dict(x, f, names[i + 1]) for i, x in enumerate(p.stays)],
+            "speed_advice": [None if a is None else {
+                "avg_temp_c": round(a.avg_temp_c, 1), "suggested_kmh": a.best.cap_kmh, "limit_kmh": a.baseline.cap_kmh,
+                "saving": round(a.saving, 2), "extra_min": round(a.extra_min),
+                "options": [{"kmh": o.cap_kmh, "consumption_per_100km": round(o.consumption_per_100, 1),
+                             "total_min": round(o.total_min), "stops": o.stops, "cost": round(o.cost, 2),
+                             "feasible": o.feasible} for o in a.options],
+            } for a in p.speed_advice],
             "strategy": strategy(p, res, f),
             "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
         })

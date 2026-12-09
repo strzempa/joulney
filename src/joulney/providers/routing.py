@@ -29,6 +29,9 @@ class Segment:
     highway: bool = False
     names: tuple[str, ...] = ()
     country: str | None = None
+    # Road pieces from the map: (km, routing speed km/h, legal limit km/h – inf when unlimited, None when unknown,
+    # motorway/expressway). Empty = only the routing time is known.
+    roads: tuple[tuple[float, float, float | None, bool], ...] = ()
 
     @property
     def length_km(self) -> float:
@@ -73,6 +76,7 @@ class Route:
                 highway=s.highway,
                 names=s.names,
                 country=s.country,
+                roads=tuple(reversed(s.roads)),
             )
             for s in reversed(self.segments)
         ]
@@ -211,6 +215,11 @@ class Valhalla:
         )
 
     async def countries_by_km(self, route: Route) -> list[tuple[float, str]]:
+        """[(route_km_where_country_starts, ISO code)] – and, from the same call, every segment's road pieces
+        with their speed limits (``Segment.roads``)."""
+        return await self._trace(route)
+
+    async def _trace(self, route: Route) -> list[tuple[float, str]]:
         """[(route_km_where_country_starts, ISO code)] from one ``trace_attributes`` call."""
         if not route.encoded_shape:
             return []
@@ -219,7 +228,8 @@ class Valhalla:
             "costing": "auto",
             "shape_match": "edge_walk",
             "units": "kilometers",
-            "filters": {"attributes": ["admin.country_code", "edge.length", "node.admin_index"],
+            "filters": {"attributes": ["admin.country_code", "edge.length", "node.admin_index", "edge.speed",
+                                       "edge.speed_limit", "edge.road_class"],
                         "action": "include"},
         }
         data = await self.http.post_json(f"{self.base}/trace_attributes", json_body=req, ttl=30 * 86400)
@@ -227,10 +237,44 @@ class Valhalla:
         out: list[tuple[float, str]] = []
         km = 0.0
         scale = route.distance_km / max(sum(e.get("length", 0.0) for e in data.get("edges", [])), 1e-6)
+        pieces: list[tuple[float, float, float, float | None, bool]] = []  # km0, km1, speed, limit, fast
         for e in data.get("edges", []):
             idx = e.get("end_node", {}).get("admin_index")
             cc = (admins[idx] or "").upper() if idx is not None and idx < len(admins) else ""
             if cc and (not out or out[-1][1] != cc):
                 out.append((km, cc))
-            km += e.get("length", 0.0) * scale
+            length = e.get("length", 0.0) * scale
+            if "speed" in e:
+                pieces.append((km, km + length, float(e["speed"] or 0), _limit(e.get("speed_limit")),
+                               e.get("road_class") in ("motorway", "trunk")))
+            km += length
+        if pieces:
+            _attach_roads(route, pieces)
         return out
+
+
+def _limit(v: object) -> float | None:
+    if v == "unlimited":
+        return math.inf
+    try:
+        x = float(v)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return x if x > 0 else None
+
+
+def _attach_roads(route: Route, pieces: list[tuple[float, float, float, float | None, bool]]) -> None:
+    """Split the traced road pieces over the route's segments by distance."""
+    j = 0
+    for seg in route.segments:
+        roads = []
+        while j < len(pieces) and pieces[j][1] <= seg.km0:
+            j += 1
+        k = j
+        while k < len(pieces) and pieces[k][0] < seg.km1:
+            a, b, speed, limit, fast = pieces[k]
+            overlap = min(b, seg.km1) - max(a, seg.km0)
+            if overlap > 1e-6 and speed > 0:
+                roads.append((overlap, speed, limit, fast))
+            k += 1
+        seg.roads = tuple(roads)

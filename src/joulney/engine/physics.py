@@ -7,6 +7,7 @@ calibrated with real logs (Home Assistant history, TeslaMate, ABRP exports) late
 from __future__ import annotations
 
 import bisect
+import math
 
 from ..models import EVProfile, ICEProfile
 from ..providers.routing import Segment
@@ -52,10 +53,38 @@ def interp(table: dict[float, float], x: float) -> float:
     return table[a] + (table[b] - table[a]) * (x - a) / (b - a)
 
 
+# On motorways and expressways the car cruises at the driver's limit (or the legal one, if lower); traffic,
+# lorries overtaking and roadworks take a little off on average. Map routing speeds there are conservative
+# averages (~100 km/h on a 140 km/h motorway) and would hide what driving fast costs.
+MOTORWAY_FLOW = 0.95
+UNKNOWN_FAST_LIMIT_KMH = 120.0
+MIN_SPEED_KMH = 5.0
+
+
+def road_speeds(seg: Segment, speed_cap: float) -> list[tuple[float, float]]:
+    """(km, km/h) pieces of a segment at the given cruise limit."""
+    if not seg.roads:
+        return [(seg.length_km, max(MIN_SPEED_KMH, min(seg.speed_kmh, speed_cap)))]
+    total = sum(r[0] for r in seg.roads) or 1.0
+    scale = seg.length_km / total
+    out = []
+    for km, routed, limit, fast in seg.roads:
+        if fast:
+            v = min(speed_cap, UNKNOWN_FAST_LIMIT_KMH if limit is None else limit) * MOTORWAY_FLOW
+        else:
+            v = min(routed, speed_cap, math.inf if limit is None else limit)
+        out.append((km * scale, max(MIN_SPEED_KMH, v)))
+    return out
+
+
+def _base(table: dict[float, float], pieces: list[tuple[float, float]]) -> float:
+    return sum(interp(table, v) * km for km, v in pieces) / 100
+
+
 def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
-    speed = min(seg.speed_kmh, speed_cap)
-    hours = segment_hours(seg, speed_cap)
-    base = interp(ev.consumption, speed) * seg.length_km / 100
+    pieces = road_speeds(seg, speed_cap)
+    hours = sum(km / v for km, v in pieces)
+    base = _base(ev.consumption, pieces)
     mult = 1 + COLD_DRIVE_FACTOR_PER_C * max(0.0, TEMP_REF_C - wx.temp_c)
     if wx.precip_mm > 0.3:
         mult += RAIN_FACTOR
@@ -68,8 +97,7 @@ def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: fl
 
 
 def ice_segment_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
-    speed = min(seg.speed_kmh, speed_cap)
-    base = interp(ice.consumption, speed) * seg.length_km / 100
+    base = _base(ice.consumption, road_speeds(seg, speed_cap))
     mult = 1 + ICE_COLD_FACTOR_PER_C * max(0.0, 15 - wx.temp_c)
     if wx.precip_mm > 0.3:
         mult += ICE_RAIN_FACTOR
@@ -78,9 +106,11 @@ def ice_segment_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: f
 
 
 def segment_hours(seg: Segment, speed_cap: float) -> float:
-    natural = seg.duration_s / 3600
-    capped = seg.length_km / speed_cap if speed_cap > 0 else natural
-    return max(natural, capped)
+    if not seg.roads:
+        natural = seg.duration_s / 3600
+        capped = seg.length_km / speed_cap if speed_cap > 0 else natural
+        return max(natural, capped)
+    return sum(km / v for km, v in road_speeds(seg, speed_cap))
 
 
 def cold_capacity_loss_pct(temp_c: float) -> float:

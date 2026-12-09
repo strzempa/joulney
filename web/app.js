@@ -20,7 +20,8 @@ const T = {
     stopPh: "np. Poznań, hotel…", stopDepart: "Wyjazd z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
     stopPrice: "Cena za kWh", removeStop: "Usuń przystanek", needStop: "Przystanek potrzebuje miejsca i godziny wyjazdu.",
     stopOrder: "Godziny wyjazdu muszą iść po kolei: start, kolejne przystanki, powrót.", stopCharger_name: "Ładowarka – {p}",
-    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
+    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h",
+    maxSpeedHint: "Tyle jedziesz autostradą i ekspresówką, jeśli przepisy pozwalają. Dla elektryka podpowiemy, czy przy danej temperaturze warto zwolnić.", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
     currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
     parking: "Parking", outdoor: "Pod chmurką", garage: "Garaż podziemny", sentry: "Tryb Wartownika (Sentry) w nocy",
@@ -76,7 +77,8 @@ const T = {
     stopPh: "e.g. Poznań, hotel…", stopDepart: "Leave the stop at", stopCharger: "There is an AC charger (11 kW)",
     stopPrice: "Price per kWh", removeStop: "Remove stop", needStop: "A stop needs a place and a departure time.",
     stopOrder: "Departure times must be in order: start, each stop, return.", stopCharger_name: "Charger – {p}",
-    outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", noPay: "nothing to pay en route", noStops: "no stops",
+    outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h",
+    maxSpeedHint: "Your cruising speed on motorways and expressways where the law allows. For an EV we suggest whether slowing down pays off at the day's temperature.", noPay: "nothing to pay en route", noStops: "no stops",
     currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
     parking: "Parking", outdoor: "Outdoors", garage: "Underground garage", sentry: "Sentry Mode overnight",
@@ -575,11 +577,12 @@ function legSummary(p, r) {
   const all = p.legs || [p.outbound, p.return].filter(Boolean);
   if (all.length < 2) return "";
   const simple = all.length === 2 && p.return;
-  const legs = all.map((l, i) => [simple ? t(i ? "returnLeg" : "outbound") : `${l.from} → ${l.to}`, l]);
+  const legs = all.map((l, i) => [simple ? t(i ? "returnLeg" : "outbound") : `${l.from} → ${l.to}`, l, p.speed_advice?.[i]]);
   const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
-  return `<dl class="legs">${legs.map(([k, l]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
+  const speed = (a) => (a && a.suggested_kmh < a.limit_kmh ? `<span>${fmt(t("legSpeed"), { v: a.suggested_kmh })}</span>` : "");
+  return `<dl class="legs">${legs.map(([k, l, a]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
     <span>${l.stops.length ? fmt(t("legStops"), { m: dur(l.stop_min) }) : t("noStops")}</span>
-    <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span></dd></div>`).join("")}</dl>`;
+    <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span>${speed(a)}</dd></div>`).join("")}</dl>`;
 }
 
 function selectPlan(i, scroll = true) {

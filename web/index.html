@@ -63,8 +63,10 @@
           <label class="chip"><input type="checkbox" name="route_no_tolls" checked><span data-i18n="noTolls"></span></label>
           <p class="field-error" id="routesError" hidden></p>
         </fieldset>
+        <label class="with-hint"><span data-i18n="maxSpeed"></span>
+          <input type="number" inputmode="numeric" name="max_speed" min="60" max="200" step="5" value="130" aria-describedby="maxSpeedHint">
+          <small id="maxSpeedHint" class="hint" data-i18n="maxSpeedHint"></small></label>
         <div class="row">
-          <label><span data-i18n="maxSpeed"></span><input type="number" inputmode="numeric" name="max_speed" min="60" max="200" step="5" value="130"></label>
           <label><span data-i18n="currency"></span>
             <select name="currency"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select></label>
         </div>

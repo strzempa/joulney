@@ -98,6 +98,34 @@ async def test_valhalla_countries_by_km():
     assert spans == [(0.0, "PL"), (200.0, "DE")]  # lengths scaled to the routed distance
 
 
+async def test_valhalla_trace_gives_road_speed_limits():
+    from joulney.engine.physics import road_speeds, segment_hours
+    from joulney.models import Location
+    from joulney.providers.routing import Route, Segment, Valhalla
+
+    class FakeHttp:
+        async def post_json(self, url, data=None, ttl=0, retries=0, json_body=None):
+            assert "edge.speed_limit" in json_body["filters"]["attributes"]
+            return {"admins": [{"country_code": "PL"}], "edges": [
+                {"length": 5, "speed": 40, "speed_limit": 50, "road_class": "primary", "end_node": {"admin_index": 0}},
+                {"length": 15, "speed": 101, "speed_limit": 140, "road_class": "motorway",
+                 "end_node": {"admin_index": 0}},
+                {"length": 10, "speed": 105, "speed_limit": "unlimited", "road_class": "motorway",
+                 "end_node": {"admin_index": 0}}]}
+
+    loc = Location("x", 0, 0)
+    segs = [Segment(0, 10, 360, 0, 0), Segment(10, 20, 360, 0, 0), Segment(20, 30, 360, 0, 0)]
+    route = Route("fastest", loc, loc, 30.0, 1080, [], [], segs, False, encoded_shape="abc")
+    await Valhalla(FakeHttp()).countries_by_km(route)  # type: ignore[arg-type]
+    assert segs[0].roads == ((5, 40.0, 50.0, False), (5, 101.0, 140.0, True))
+    assert segs[2].roads[0][2] == float("inf")
+    # the motorway is driven at the driver's limit (legal one if lower), minus a little for traffic
+    assert road_speeds(segs[1], 130) == [(10, 130 * 0.95)]
+    assert road_speeds(segs[2], 160) == [(10, 160 * 0.95)]
+    assert road_speeds(segs[0], 130)[0] == (5, 40.0)
+    assert segment_hours(segs[1], 110) > segment_hours(segs[1], 140)
+
+
 async def test_overpass_merges_mirrors_and_ignores_slow_or_broken(monkeypatch):
     import asyncio
 

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from .engine.context import Ctx
 from .engine.legs import LegResult, simulate_ev_leg, simulate_ice_leg, time_value_per_min
+from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
 from .geo import resample
 from .http import BaseHttp, FetchError
@@ -83,6 +84,7 @@ class VehiclePlan:
     arrival_target_pct: float | None = None
     warnings: list[str] = field(default_factory=list)
     round_trip: bool = False
+    speed_advice: list[SpeedAdvice | None] = field(default_factory=list)  # per leg (EVs)
 
     @property
     def outbound(self) -> LegResult:
@@ -477,6 +479,12 @@ class Planner:
         warnings = [w for leg in legs for w in leg.warnings]
         if any(deps[i + 1] < legs[i].arrive for i in range(len(legs) - 1)):
             warnings.append("return_before_arrival")
+        energy_value = home_price / ev.home_charge_efficiency
+        advice = [
+            speed_advice(ctx, ev, info.legs[i], deps[i], leg, info.chargers[i],
+                         max(ev.min_soc_pct, float(int(leg.end_level_pct))), energy_value)
+            for i, leg in enumerate(legs)
+        ]
         return VehiclePlan(
             vehicle=ev,
             variant=info.variant,
@@ -489,6 +497,7 @@ class Planner:
             arrival_target_pct=plan.target,
             warnings=warnings,
             round_trip=trip.round_trip,
+            speed_advice=advice,
         )
 
     def _plan_ice(self, ctx: Ctx, ice: ICEProfile, info: RouteInfo) -> VehiclePlan:
