@@ -84,3 +84,35 @@ async def test_valhalla_countries_by_km():
     route = Route("fastest", loc, loc, 400.0, 0, [], [], [], False, encoded_shape="abc")
     spans = await Valhalla(FakeHttp()).countries_by_km(route)  # type: ignore[arg-type]
     assert spans == [(0.0, "PL"), (200.0, "DE")]  # lengths scaled to the routed distance
+
+
+async def test_overpass_merges_mirrors_and_ignores_slow_or_broken(monkeypatch):
+    import asyncio
+
+    from joulney.http import FetchError
+    from joulney.providers import chargers
+
+    monkeypatch.setattr(chargers, "MIRROR_DEADLINE_S", 0.2)
+    el = lambda i: {"type": "node", "id": i, "lat": 52.0, "lon": 16.0, "tags": {}}  # noqa: E731
+
+    class FakeHttp:
+        async def post_json(self, url, data=None, ttl=0, retries=0, json_body=None, timeout_s=None):
+            host = url.split("/")[2]
+            if host == "a":
+                return {"elements": [el(1), el(2)]}
+            if host == "b":
+                return {"elements": [el(2), el(3)]}  # overlaps with a, has one more
+            if host == "c":
+                return {"remark": "runtime error: timeout", "elements": []}
+            if host == "d":
+                raise FetchError("HTTP 502")
+            await asyncio.sleep(5)  # e: hangs past the deadline
+            return {"elements": [el(9)]}
+
+    ov = chargers.Overpass(FakeHttp(), [f"https://{h}/api" for h in "abcde"])  # type: ignore[arg-type]
+    data = await ov.query("x", ttl=0)
+    assert sorted(e["id"] for e in data["elements"]) == [1, 2, 3] and data["mirrors"] == 2
+
+    ov_dead = chargers.Overpass(FakeHttp(), ["https://d/api", "https://e/api"])  # type: ignore[arg-type]
+    with pytest.raises(FetchError):
+        await ov_dead.query("x", ttl=0)

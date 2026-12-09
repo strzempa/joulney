@@ -25,7 +25,7 @@ class BrowserHttp(BaseHttp):
 
         self._js = js
 
-    async def _send(self, method, url, params, data, json_body=None):  # type: ignore[override]
+    async def _send(self, method, url, params, data, json_body=None, timeout_s=None):  # type: ignore[override]
         if params:
             url = f"{url}{'&' if '?' in url else '?'}{urlencode(params)}"
         body, ctype = None, None
@@ -35,7 +35,7 @@ class BrowserHttp(BaseHttp):
         elif data is not None:
             body, ctype = urlencode(data), "application/x-www-form-urlencoded"
         try:
-            res = await self._js.joulneyFetch(method, url, body, ctype)
+            res = await self._js.joulneyFetch(method, url, body, ctype, int((timeout_s or 45) * 1000))
         except Exception as err:  # JS network errors surface as JsException
             raise FetchError(f"{url.split('/')[2]}: {err}") from err
         return int(res.status), bytes(res.bytes.to_py())

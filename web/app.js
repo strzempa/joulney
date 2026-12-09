@@ -94,9 +94,9 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const t = (k) => T[lang][k] ?? k;
 
 // ---------------------------------------------------------------- bridge for Python (joulney.web.BrowserHttp)
-globalThis.joulneyFetch = async (method, url, body, contentType) => {
-  // 45 s cap: overloaded Overpass mirrors can hang; the engine then moves on to the next mirror.
-  const opts = { method, referrerPolicy: "strict-origin-when-cross-origin", signal: AbortSignal.timeout(45000) };
+globalThis.joulneyFetch = async (method, url, body, contentType, timeoutMs = 45000) => {
+  // Every request has a deadline (Overpass mirrors get longer) so a hung server can't stall the plan.
+  const opts = { method, referrerPolicy: "strict-origin-when-cross-origin", signal: AbortSignal.timeout(timeoutMs) };
   if (body !== null && body !== undefined) {
     opts.body = body;
     opts.headers = { "Content-Type": contentType };

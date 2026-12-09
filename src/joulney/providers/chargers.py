@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -15,6 +17,10 @@ OVERPASS_ENDPOINTS = [
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
+
+MIRROR_TIMEOUT_S = 90  # one request to one mirror
+MIRROR_DEADLINE_S = 120  # one mirror including its retry; slower mirrors are ignored
+_LOGGER = logging.getLogger(__name__)
 DC_SOCKETS = ("type2_combo", "ccs", "chademo", "tesla_supercharger", "tesla_supercharger_ccs")
 _KW = re.compile(r"([\d.,]+)\s*(kw|w)?", re.I)
 _PRICE = re.compile(r"([\d]+[.,]?\d*)\s*([A-Z]{3}|zł|€)\s*/\s*kWh", re.I)
@@ -88,20 +94,32 @@ class Overpass:
         self.http = http
         self.endpoints = endpoints or OVERPASS_ENDPOINTS
 
+    async def _query_one(self, url: str, ql: str, ttl: float) -> dict:
+        data = await asyncio.wait_for(
+            self.http.post_json(url, {"data": ql}, ttl=ttl, retries=1, timeout_s=MIRROR_TIMEOUT_S),
+            MIRROR_DEADLINE_S,
+        )
+        remark = str(data.get("remark", ""))
+        if "error" in remark.lower() or not isinstance(data.get("elements"), list):
+            raise FetchError(f"{url}: {remark or 'no elements'}")
+        return data
+
     async def query(self, ql: str, ttl: float) -> dict:
-        last: Exception | None = None
-        for url in self.endpoints:
-            try:
-                data = await self.http.post_json(url, {"data": ql}, ttl=ttl, retries=1)
-            except (FetchError, ValueError) as err:
-                last = err
-                continue
-            remark = str(data.get("remark", ""))
-            if "error" in remark.lower():
-                last = FetchError(remark)
-                continue
-            return data
-        raise FetchError(f"Overpass unavailable: {last}")
+        """Ask every mirror at once and merge what they return: mirrors lag behind OSM by different amounts,
+        and any of them may be overloaded. A mirror silent past the deadline is ignored."""
+        results = await asyncio.gather(*(self._query_one(u, ql, ttl) for u in self.endpoints),
+                                       return_exceptions=True)
+        ok = [r for r in results if isinstance(r, dict)]
+        for url, r in zip(self.endpoints, results, strict=True):
+            if not isinstance(r, dict):
+                _LOGGER.debug("Overpass mirror %s skipped: %r", url, r)
+        if not ok:
+            raise FetchError(f"Overpass unavailable: {results[-1]!r}")
+        merged: dict[tuple[str, int], dict] = {}
+        for data in ok:
+            for el in data["elements"]:
+                merged.setdefault((el.get("type"), el.get("id")), el)
+        return {"elements": list(merged.values()), "mirrors": len(ok)}
 
     @staticmethod
     def corridor_boxes(samples: list[tuple[float, float]], radius_m: int = 2000) -> list[str]:

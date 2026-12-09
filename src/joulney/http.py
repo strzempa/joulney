@@ -76,6 +76,7 @@ class BaseHttp:
         params: dict[str, Any] | None,
         data: dict[str, Any] | None,
         json_body: Any = None,
+        timeout_s: float | None = None,
     ) -> tuple[int, bytes]:
         """data = form fields; json_body = JSON document sent as the request body."""
         raise NotImplementedError
@@ -97,6 +98,7 @@ class BaseHttp:
         ttl: float = 3600,
         retries: int = 2,
         validate: Callable[[bytes], bool] | None = None,
+        timeout_s: float | None = None,
     ) -> bytes:
         key = cache_key(method, url, params, data if json_body is None else json_body)
         if ttl > 0:
@@ -114,7 +116,7 @@ class BaseHttp:
                 if wait > 0:
                     await asyncio.sleep(wait)
                 try:
-                    status, body = await self._send(method, url, params, data, json_body)
+                    status, body = await self._send(method, url, params, data, json_body, timeout_s)
                 except FetchError as err:
                     last_err = err
                     status, body = -1, b""
@@ -139,11 +141,12 @@ class BaseHttp:
 
     async def post_json(
         self, url: str, data: dict[str, Any] | None = None, ttl: float = 3600, retries: int = 2,
-        json_body: Any = None,
+        json_body: Any = None, timeout_s: float | None = None,
     ) -> Any:
         return json.loads(
             await self.request_bytes(
-                "POST", url, data=data, json_body=json_body, ttl=ttl, retries=retries, validate=_is_json
+                "POST", url, data=data, json_body=json_body, ttl=ttl, retries=retries, validate=_is_json,
+                timeout_s=timeout_s,
             )
         )
 
@@ -188,6 +191,7 @@ class Http(BaseHttp):
         params: dict[str, Any] | None,
         data: dict[str, Any] | None,
         json_body: Any = None,
+        timeout_s: float | None = None,
     ) -> tuple[int, bytes]:
         import aiohttp
 
@@ -199,7 +203,7 @@ class Http(BaseHttp):
                 params=params,
                 data=data if json_body is None else json.dumps(json_body),
                 headers={"User-Agent": self._ua, "Accept-Language": "en"},
-                timeout=aiohttp.ClientTimeout(total=self._timeout_s),
+                timeout=aiohttp.ClientTimeout(total=timeout_s or self._timeout_s),
             ) as resp:
                 return resp.status, await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
