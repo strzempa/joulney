@@ -38,6 +38,7 @@ free_windows = ["22:00-07:00"]
 preset = "tesla-model-y-lr"
 start_soc_pct = 100
 arrival_soc_pct = 15
+# charging_networks = ["tesla"]   # ładuj w trasie tylko na Superchargerach (inne sieci tylko gdy muszą)
 # Taryfa G12 (przykład) – lub: home_tariff = { source = "pse", adder = 0.45, vat = 0.23 } (ceny dynamiczne RCE)
 home_tariff = { price_per_kwh = 1.25, windows = [ { hours = "22:00-06:00", price = 0.68 }, { hours = "13:00-15:00", price = 0.68 } ] }
 

@@ -38,6 +38,7 @@ const T = {
     footer: "Joulney jest darmowy i otwartoźródłowy.",
     name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy", pse: "Cena dynamiczna (PSE RCE + opłaty)",
+    onlySc: "Ładuj w trasie tylko na Superchargerach",
     fuelPrice: "Cena paliwa w domu za litr", fuelPricePh: "puste = średnia krajowa", consumptionScale: "Mnożnik zużycia",
     engineLoading: "Ładuję silnik…", engineReady: "Gotowe", engineError: "Silnik się nie załadował",
     stages: { engine: "Ładuję silnik obliczeń (za pierwszym razem ok. 10 MB)…", geocoding: "Szukam adresów…",
@@ -85,6 +86,7 @@ const T = {
     footer: "Joulney is free and open source.",
     name: "Name", startLevel: "Start (%)", homePrice: "Home electricity per kWh", arrivalBuffer: "Arrival buffer (%)",
     cheapPrice: "Off-peak per kWh", cheapHours: "Off-peak hours", pse: "Dynamic price (PSE RCE + fees)",
+    onlySc: "Charge en route at Superchargers only",
     fuelPrice: "Home fuel price per litre", fuelPricePh: "empty = national average", consumptionScale: "Consumption multiplier",
     engineLoading: "Loading engine…", engineReady: "Ready", engineError: "Engine failed to load",
     stages: { engine: "Loading the planning engine (about 10 MB the first time)…", geocoding: "Finding addresses…",
@@ -192,6 +194,7 @@ function syncVehicleKind(card) {
   const ev = p?.type === "ev";
   card.dataset.kind = ev ? "ev" : "ice";
   $(".kind-icon use", card).setAttribute("href", ev ? "#i-ev" : "#i-ice");
+  $(".sc-only", card).hidden = p?.brand !== "tesla";
 }
 
 function addVehicle(v = {}) {
@@ -208,6 +211,7 @@ function addVehicle(v = {}) {
   $(".v-cheap", card).value = v.cheap ?? "";
   $(".v-cheap-hours", card).value = v.cheapHours ?? "";
   $(".v-pse", card).checked = Boolean(v.pse);
+  $(".v-sc", card).checked = Boolean(v.sc);
   $(".v-fuel", card).value = v.fuel ?? "";
   $(".v-scale", card).value = v.scale ?? 1;
   sel.addEventListener("change", () => { syncVehicleKind(card); save(); });
@@ -226,7 +230,7 @@ function readVehicles() {
   return $$("#vehicles .vehicle").map((c) => ({
     preset: $(".preset", c).value, name: $(".v-name", c).value.trim(), level: num($(".v-level", c).value),
     home: num($(".v-home", c).value), arrival: num($(".v-arrival", c).value), cheap: num($(".v-cheap", c).value),
-    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, fuel: num($(".v-fuel", c).value),
+    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, sc: $(".v-sc", c).checked, fuel: num($(".v-fuel", c).value),
     scale: num($(".v-scale", c).value),
   }));
 }
@@ -306,6 +310,7 @@ function toConfig(d) {
       if (p?.type === "ev") {
         out.start_soc_pct = v.level ?? 100;
         out.arrival_soc_pct = v.arrival ?? 15;
+        if (v.sc && p.brand === "tesla") out.charging_networks = ["tesla"];
         if (v.pse) out.home_tariff = { source: "pse", adder: 0.45, vat: 0.23 };
         else if (v.cheap !== null && v.cheapHours) {
           out.home_tariff = { price_per_kwh: v.home ?? 1, currency: d.currency,

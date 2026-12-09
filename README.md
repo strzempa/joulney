@@ -20,6 +20,9 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
 - **Charging strategy** – picks real fast chargers along the route (OpenStreetMap), charges only as much as
   needed on the last stop (“to 22 %, not to 100 %”), shows SoC on arrival.
+- **Network choice** – e.g. Superchargers only for a Tesla (`charging_networks = ["tesla"]`, a checkbox in
+  the web app); where the network alone can't get you there with your arrival buffer, the plan adds as few
+  other stops as possible and says so. Tesla owner pricing is applied automatically.
 - **Night at the destination** – vampire drain, Sentry Mode on/off, garage vs outdoors, reversible cold
   capacity loss; decides between AC overnight, no charging, or DC on the way back.
 - **Idle-fee trap detection** – models fees billed from session start vs after charging completes, free night

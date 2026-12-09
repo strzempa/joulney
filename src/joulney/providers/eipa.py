@@ -188,9 +188,24 @@ class EipaStations:
 
 
 def merge(osm: list[OsmCharger], eipa: list[OsmCharger], same_site_km: float = 0.2) -> list[OsmCharger]:
-    """EIPA wins where both describe the same site (registered power and price); OSM fills the rest."""
+    """EIPA wins where both describe the same site (registered power and price); OSM fills the rest.
+
+    Two networks often share a car park (a Supercharger next to a GreenWay at a mall), so a nearby EIPA entry
+    replaces an OSM one only when the operators match or one of them is unknown."""
     merged = list(eipa)
     for o in osm:
-        if all(haversine_km(o.lat, o.lon, e.lat, e.lon) > same_site_km for e in eipa):
+        if not any(haversine_km(o.lat, o.lon, e.lat, e.lon) <= same_site_km and _same_operator(o, e) for e in eipa):
             merged.append(o)
     return sorted(merged, key=lambda c: c.route_km)
+
+
+def _operator_words(c: OsmCharger) -> list[str]:
+    return re.findall(r"[a-ząćęłńóśźż0-9]+", (c.operator or "").lower())
+
+
+def _same_operator(a: OsmCharger, b: OsmCharger) -> bool:
+    """'Tesla' ~ 'Tesla Poland', 'SzybkaSieć' ~ 'Szybka Sieć'; unknown matches anything."""
+    wa, wb = _operator_words(a), _operator_words(b)
+    if not wa or not wb:
+        return True
+    return "".join(wa).startswith(wb[0]) or "".join(wb).startswith(wa[0])

@@ -27,6 +27,7 @@ LAST_STOP_MARGIN = 1.03
 # Planning-only weights (they steer the choice of stops, they are not added to the reported time):
 STOP_HASSLE_MIN = 6.0  # every extra stop is a nuisance beyond its minutes – avoids 3-km hops
 SLOW_CHARGER_PENALTY_MIN = 25.0  # a stop below Trip.min_charger_kw – used only when it clearly pays off
+OFF_NETWORK_PENALTY_MIN = 45.0  # with EVProfile.charging_networks: other networks only to bridge the gaps
 MIN_CHARGE_PCT = 5.0
 DEFAULT_TIME_VALUE_PLN_H = 30.0
 
@@ -204,6 +205,8 @@ def _optimal_stops(
                    + times.minutes(c.power_kw, factor, ev.pct(arr), ev.pct(out)))
         money = ctx.money((out - arr) / DC_EFFICIENCY * c.tariff.price_at(plug) + c.session_fee, c.currency)
         penalty = STOP_HASSLE_MIN + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
+        if ev.charging_networks and not c.in_network(ev.charging_networks):
+            penalty += OFF_NETWORK_PENALTY_MIN
         return money + (minutes + penalty) * vot, minutes
 
     for i, c in enumerate(dc):
@@ -247,6 +250,35 @@ def _optimal_stops(
 
 
 def simulate_ev_leg(
+    ctx: Ctx,
+    ev: EVProfile,
+    route: Route,
+    depart: datetime,
+    start_soc_pct: float,
+    chargers: list[Charger],
+    arrival_target_pct: float,
+    direction: Literal["outbound", "return"] = "outbound",
+) -> LegResult:
+    """One EV leg. With ``ev.charging_networks`` only those networks are used en route – unless they cannot get
+    the car there, in which case every charger is allowed and the leg carries a ``networks_fallback`` warning."""
+    if ev.charging_networks:
+        mine = [c for c in chargers if c.in_network(ev.charging_networks)]
+        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, mine, arrival_target_pct, direction)
+        if leg.feasible and "arrival_below_target" not in leg.warnings:
+            return leg
+        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction)
+        if any(not c.in_network(ev.charging_networks) for c in _charger_stops(leg, chargers)):
+            leg.warnings.append("networks_fallback")
+        return leg
+    return _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction)
+
+
+def _charger_stops(leg: LegResult, chargers: list[Charger]) -> list[Charger]:
+    by_pos = {(c.name, round(c.route_km or 0, 1)): c for c in chargers}
+    return [by_pos[k] for s in leg.stops if (k := (s.name, round(s.route_km, 1))) in by_pos]
+
+
+def _simulate_ev_leg(
     ctx: Ctx,
     ev: EVProfile,
     route: Route,

@@ -217,3 +217,6 @@ def test_eipa_along_route_and_merge_with_osm():
     osm_other = OsmCharger("node/2", "Lidl", "Lidl", 51.1, 17.99, 50, True, 11, 0.0, None, None, True)
     merged = eipa.merge([osm_same, osm_other], found)
     assert [m.osm_id for m in merged] == ["node/2", c.osm_id]
+    # a Supercharger in the same car park as a registered station of another network stays
+    sc = OsmCharger("node/3", "Kępno Supercharger", "Tesla", 51.2806, 17.9904, 250, True, 31, 0.1, None, None, False)
+    assert "node/3" in [m.osm_id for m in eipa.merge([sc], found)]

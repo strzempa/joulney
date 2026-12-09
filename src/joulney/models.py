@@ -182,6 +182,16 @@ class IdleFeeRule:
         return min(fee, self.cap) if self.cap is not None else fee
 
 
+# How a charging network shows up in operator / station names (OSM, EIPA, community data).
+NETWORK_ALIASES: dict[str, tuple[str, ...]] = {
+    "tesla": ("tesla", "supercharger"),
+    "ionity": ("ionity",),
+    "greenway": ("greenway", "green way"),
+    "orlen": ("orlen",),
+    "powerdot": ("powerdot", "power dot"),
+}
+
+
 @dataclass
 class Charger:
     name: str
@@ -206,10 +216,15 @@ class Charger:
     def currency(self) -> str:
         return self.tariff.currency
 
+    def in_network(self, networks: list[str]) -> bool:
+        who = f"{self.operator or ''} {self.name}".lower()
+        return any(alias in who for n in networks for alias in NETWORK_ALIASES.get(n.lower(), (n.lower(),)))
+
     def for_brand(self, brand: str) -> Charger:
         """This charger as priced for a car of ``brand`` (owner pricing where the network has one)."""
         if self.owner_tariff is not None and brand and brand.lower() in self.owner_brands:
-            return replace(self, tariff=self.owner_tariff, owner_tariff=None, owner_brands=())
+            conf = "community"  # the owner price comes from data/charging_tariffs.json, not from the listed price
+            return replace(self, tariff=self.owner_tariff, owner_tariff=None, owner_brands=(), price_confidence=conf)
         return self
 
     def idle_fee(self, plug_in: datetime, charge_done: datetime, unplug: datetime) -> float:
@@ -251,6 +266,9 @@ class EVProfile:
     home_tariff: EnergyTariff | DynamicTariff = field(default_factory=lambda: EnergyTariff(1.0))
     home_charge_efficiency: float = 0.9
     brand: str = ""  # lower-case make, e.g. "tesla" – selects owner pricing on brand networks
+    # Charge en route only at these networks (e.g. ["tesla"] = Superchargers only); empty = any network.
+    # If they cannot get the car there, the plan falls back to every charger and says so.
+    charging_networks: list[str] = field(default_factory=list)
     kind: Literal["ev"] = "ev"
 
     def kwh(self, pct: float) -> float:

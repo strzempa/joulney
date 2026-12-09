@@ -182,3 +182,18 @@ def test_owner_price_applies_only_to_matching_brand():
     assert EV.brand == "tesla"
     assert sc.for_brand(EV.brand).tariff is owner
     assert sc.for_brand("hyundai").tariff.price == 2.60
+
+
+def test_supercharger_only_and_fallback():
+    tesla = vehicle_from({"preset": "tesla-model-y-lr", "home_tariff": 1.0, "charging_networks": ["tesla"]}, "PLN")
+    ctx = ctx_for([tesla], temp=0)
+    sc = Charger("Supercharger", "DC", 250, EnergyTariff(1.79), operator="Tesla", lat=52, lon=17, route_km=260)
+    other = Charger("HPC", "DC", 350, EnergyTariff(2.69), operator="Ionity", lat=52, lon=17, route_km=230)
+    leg = simulate_ev_leg(ctx, tesla, straight_route(450), at(12, 8), 100, [other, sc], arrival_target_pct=15)
+    assert [s.name for s in leg.stops] == ["Supercharger"] and "networks_fallback" not in leg.warnings
+
+    # no Supercharger within range: use the others and say so
+    far_sc = Charger("Supercharger", "DC", 250, EnergyTariff(1.79), operator="Tesla", lat=52, lon=17, route_km=440)
+    leg = simulate_ev_leg(ctx, tesla, straight_route(700), at(12, 8), 100, [other, far_sc], arrival_target_pct=15)
+    assert leg.feasible and "networks_fallback" in leg.warnings
+    assert "HPC" in [s.name for s in leg.stops]
