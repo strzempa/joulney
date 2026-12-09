@@ -149,7 +149,9 @@ let map = null;
 let mapLayers = null;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const t = (k) => T[lang][k] ?? k;
+// A key missing from the loaded translations (e.g. an older cached app.js with a newer page) shows nothing
+// rather than its name; empty hints are hidden by CSS.
+const t = (k) => T[lang][k] ?? T.pl[k] ?? T.en[k] ?? "";
 
 // ---------------------------------------------------------------- bridge for Python (joulney.web.BrowserHttp)
 globalThis.joulneyFetch = async (method, url, body, contentType, timeoutMs = 45000) => {
