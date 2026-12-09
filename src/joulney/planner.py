@@ -252,10 +252,12 @@ class Planner:
                         trip.destination, trip.origin, variant, trip.return_depart, trip.max_speed_kmh
                     )
                 except FetchError:
-                    back = out.reversed()
+                    back = None
             self.progress("countries")
             await self._assign_countries(out)
-            if back is not None:
+            if trip.return_depart and back is None:
+                back = out.reversed()  # carries the outbound countries, mirrored
+            elif back is not None:
                 await self._assign_countries(back)
             routes[variant] = (out, back)
 

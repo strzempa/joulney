@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..geo import cumulative_km, decode_polyline, point_at_km
-from ..http import BaseHttp
+from ..http import BaseHttp, FetchError
 from ..models import Location, RouteVariant
 
 VALHALLA = "https://valhalla1.openstreetmap.de"
@@ -124,10 +124,21 @@ class Valhalla:
         }
         if depart is not None:
             req["date_time"] = {"type": 1, "value": depart.strftime("%Y-%m-%dT%H:%M")}
-        data = await self.http.get_json(
+        try:
+            data = await self._get_route(req)
+        except FetchError as err:
+            # Time-dependent routing sometimes finds no path (error 442, e.g. a time-restricted street at the
+            # start point) where plain routing works – retry without the departure time.
+            if "date_time" not in req or "442" not in str(err):
+                raise
+            req.pop("date_time")
+            data = await self._get_route(req)
+        return self._parse(data, variant, origin, destination)
+
+    async def _get_route(self, req: dict) -> dict:
+        return await self.http.get_json(
             f"{self.base}/route", {"json": json.dumps(req, separators=(",", ":"))}, ttl=7 * 86400
         )
-        return self._parse(data, variant, origin, destination)
 
     def _parse(self, data: dict, variant: RouteVariant, origin: Location, destination: Location) -> Route:
         trip = data["trip"]
