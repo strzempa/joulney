@@ -16,17 +16,47 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
   no-charge vs DC-on-the-way-back, idle-fee rules (session start / charge complete, free windows, caps) with
   plug-in/unplug time optimisation and trap warnings.
 - Output: verdict, per-route verdicts, comparison table, step-by-step strategy, checklist; pl/en; JSON.
+- Polish charging prices and stations from the EIPA register (daily snapshot), merged with OSM by operator.
+- Charging stops chosen by price and time together (value of time), "Superchargers only" for Teslas with a
+  fallback to other networks.
+- Multi-stop trips (stops with their own departure times and AC chargers), round-trip tolls per leg.
+- ICE: fuel type, average consumption, tank size.
+- Real motorway cruising speeds from the map's speed limits; per-leg speed advice for EVs (balanced and most
+  economical speed at the day's temperature).
+- Other ways to charge (cheapest / fastest / fewest stops / single networks) with badges that follow the numbers.
+- Cold start (cabin and pack warm-up) and leaving from a garage.
+- Plan B for every charging stop (nearest reachable other site), warning when there is none.
 - Home Assistant: config entry + vehicle/trip subentries, hourly re-planning, sensors, `joulney.plan_trip`.
 
-## Next
+## Next – in this order
+
+Ideas from EV drivers' questions (forums, trip reports) – see the research of 2026-12.
+
+1. **Paying on the way and subscriptions** – for each stop: which app/card works there and the ad hoc vs
+   roaming vs subscription price; whether a monthly plan (GreenWay, Ionity…) pays off for this trip;
+   card pre-authorisation holds (e.g. Orlen 200 zł on DC) as a warning.
+2. **Trailer / roof box / bikes** – a switch instead of the consumption correction: ~2× consumption with a
+   caravan, trailer speed limits per country, chargers you can reach with a trailer.
+3. **DC price break-even vs ICE** – under the verdict: "the EV is cheaper as long as the average en-route
+   price stays below X/kWh (now Y)".
+4. **Breaks you would take anyway** – count e.g. 15 min every 2 h for both cars, so charging that overlaps a
+   natural break is not "lost" time; suggest the longest stop around lunch.
+5. **"Will I make it?" – a worse scenario** – 5°C colder than forecast, headwind, slower charging or a queue,
+   one charger down: does the plan still hold and with how much margin.
+6. **Prices in other countries** – charge more before the border or after it (e.g. cheaper in SK/HU).
+7. **Long trips with a night on the way** – suggest where to sleep (300–500 km days) at a hotel with a charger.
+8. **Peak-time queues** – warn about popular motorway sites at holiday peaks, offer a quieter alternative.
+9. **Wind** along the route from the forecast.
+10. **Export** – the route with charging stops as waypoints to Google Maps / the car; share with passengers.
+
+Later:
 
 - Destination chargers from OSM near the hotel (AC posts & DC on the outbound route) as automatic candidates,
   with "closer to the hotel vs faster on the exit road" comparison.
 - Weekday/time-of-day tariffs for public operators in community data (peak/off-peak, Sunday morning).
-- Charger choice by price as well as power (cheapest feasible plan, not only fewest stops).
 - Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, Tankerkönig / E-Control /
   prix-carburants (station-level fuel prices), ENTSO-E day-ahead prices for other countries.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.
-- Hybrids/PHEV, trailers, payload, wind direction along the route.
+- Hybrids/PHEV, payload.
 - ~~Web UI~~ – done: PWA on GitHub Pages (Pyodide). Next: Lovelace card.
 - Publish `joulney` to PyPI (required by the Home Assistant manifest) and submit to HACS default.
