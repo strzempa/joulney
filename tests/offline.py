@@ -34,17 +34,18 @@ def straight_route(km: float, speed: float = 120.0) -> Route:
 
 
 async def fake_plan(self: Planner, trip: Trip) -> PlanResult:
-    for loc in (trip.origin, trip.destination):
+    for loc in {id(x): x for x in trip.points}.values():
         if not loc.resolved:
             loc.lat, loc.lon, loc.name = 52.0, 21.0, loc.query or "X"
     ctx = Ctx(trip, flat_weather(-2.0, trip.depart), Rates({"PLN": 1.0, "EUR": 4.25}))
     route = straight_route(420)
     chargers = [Charger(f"DC{k}", "DC", 150, EnergyTariff(2.5), lat=52.0, lon=17.0, route_km=k,
                         price_confidence="estimate") for k in (140, 280)]
-    back = route.reversed() if trip.return_depart else None
+    legs = [route if i % 2 == 0 else route.reversed() for i in range(len(trip.departures))]
     infos = {}
     for variant in dict.fromkeys(trip.routes):
-        infos[variant] = RouteInfo(variant, route, back, TollEstimate(), 0.0, chargers, chargers)
+        infos[variant] = RouteInfo(variant, legs, TollEstimate(), 0.0, [chargers] * len(legs),
+                                   round_trip=trip.round_trip)
     plans = []
     p = Planner(Http())
     for v in trip.vehicles:

@@ -130,6 +130,10 @@ fieldset.chips legend { font-size: var(--t-sm); color: var(--asphalt-2); margin-
 .field-error { color: var(--warning); font-size: var(--t-sm); margin: .1rem 0 .6rem; flex-basis: 100%; }
 
 /* vehicles: a side rule says EV (sign blue) or combustion (marking amber) */
+.stop { border-left: 4px dashed var(--line); padding: .1rem 0 .1rem .9rem; margin: 0 0 .9rem; }
+.stop-head { display: flex; align-items: flex-end; gap: .5rem; }
+.stop-head .icon-btn { margin-bottom: .6rem; }
+.add-stop { margin: 0 0 1rem; }
 .vehicle { border-left: 4px solid var(--marking-fill); padding: .1rem 0 .1rem .9rem; margin: 0 0 1rem; }
 .vehicle[data-kind="ev"] { border-left-color: var(--sign); }
 .vehicle[data-kind="ev"] .ice-only, .vehicle[data-kind="ice"] .ev-only { display: none; }

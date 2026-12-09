@@ -36,8 +36,14 @@ MSG: dict[str, dict[str, str]] = {
         "last_stop": "   ↳ ostatni postój przed celem: ładuj tylko do {b:.0f}% – wystarczy na dojazd z ~{arr:.0f}% buforem; powyżej 80% moc spada, a koszt rośnie.",
         "cheaper_here": "   ↳ doładowanie tutaj do {b:.0f}% wychodzi taniej niż dokupienie tej energii u celu lub w drodze powrotnej.",
         "arrive": "{t} przyjazd do celu z ~{soc:.0f}%.",
+        "arrive_at": "{t} przyjazd: {place}, z ~{soc:.0f}%.",
+        "arrive_at_ice": "{t} przyjazd: {place}, z {lvl:.0f}% baku.",
+        "depart_from": "{t} wyjazd: {place}, z ~{soc:.0f}% ({temp} po drodze, śr. zużycie {cons} kWh/100 km).",
+        "depart_from_ice": "{t} wyjazd: {place}, z {lvl:.0f}% baku.",
+        "night_dest": "Noc u celu", "night_at": "Postój – {place}",
+        "ck_no_charge_stop": "{place}: nie ładuj na postoju – przy wyjeździe ~{soc:.0f}%, wystarczy na dalszą trasę.",
         "arrive_ice": "{t} przyjazd do celu z {lvl:.0f}% baku.",
-        "night": "Noc u celu ({h:.0f} h, min. {tmin}, {parking}): ubytek ~{d}% bez Sentry / ~{ds}% z Sentry; mróz chwilowo „zamrozi” jeszcze ~{cold:.0f}% (wróci po rozgrzaniu).",
+        "night": "{where} ({h:.0f} h, min. {tmin}, {parking}): ubytek ~{d}% bez Sentry / ~{ds}% z Sentry; mróz chwilowo „zamrozi” jeszcze ~{cold:.0f}% (wróci po rozgrzaniu).",
         "garage": "garaż", "outdoor": "pod chmurką",
         "stay_none": "Nie ładuj u celu: rano będzie ~{soc:.0f}%. Najtańsza opcja w bilansie całej podróży.",
         "stay_ac": "Ładuj na „{name}”: podłącz o {plug}, ładowanie skończy się ok. {done}, odłącz o {unplug} (do {target:.0f}%, energia {energy}, opłata postojowa {idle}). Rano ~{soc:.0f}%.",
@@ -104,8 +110,14 @@ MSG: dict[str, dict[str, str]] = {
         "last_stop": "   ↳ last stop before the destination: charge only to {b:.0f}% – enough to arrive with a ~{arr:.0f}% buffer; above 80% power drops and cost rises.",
         "cheaper_here": "   ↳ topping up to {b:.0f}% here is cheaper than buying that energy at the destination or on the way back.",
         "arrive": "{t} arrive with ~{soc:.0f}%.",
+        "arrive_at": "{t} arrive in {place} with ~{soc:.0f}%.",
+        "arrive_at_ice": "{t} arrive in {place} with {lvl:.0f}% fuel.",
+        "depart_from": "{t} leave {place} with ~{soc:.0f}% ({temp} on the way, avg {cons} kWh/100 km).",
+        "depart_from_ice": "{t} leave {place} with {lvl:.0f}% fuel.",
+        "night_dest": "Night at destination", "night_at": "Stay in {place}",
+        "ck_no_charge_stop": "{place}: no charging there – ~{soc:.0f}% when leaving is enough for the next leg.",
         "arrive_ice": "{t} arrive with {lvl:.0f}% fuel.",
-        "night": "Night at destination ({h:.0f} h, min {tmin}, {parking}): drain ~{d}% without Sentry / ~{ds}% with Sentry; cold will also hide ~{cold:.0f}% temporarily.",
+        "night": "{where} ({h:.0f} h, min {tmin}, {parking}): drain ~{d}% without Sentry / ~{ds}% with Sentry; cold will also hide ~{cold:.0f}% temporarily.",
         "garage": "garage", "outdoor": "outdoors",
         "stay_none": "Do not charge at the destination: ~{soc:.0f}% in the morning. Cheapest over the whole trip.",
         "stay_ac": "Charge at “{name}”: plug in at {plug}, done around {done}, unplug at {unplug} (to {target:.0f}%, energy {energy}, idle fee {idle}). ~{soc:.0f}% in the morning.",
@@ -297,9 +309,14 @@ def _windows_text(intervals: list[tuple[datetime, datetime]]) -> str:
     return ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in intervals)
 
 
-def _stay_lines(st: StayResult, ev: EVProfile, f: Fmt) -> list[str]:
+def place(loc: Any) -> str:
+    """Short place name: what the user typed, else the geocoder's first component."""
+    return str(loc.query or loc.name or "?").split(",")[0].strip()
+
+
+def _stay_lines(st: StayResult, ev: EVProfile, f: Fmt, where: str | None = None) -> list[str]:
     d = st.drain
-    out = [f.m("night", h=d.hours, tmin=f.temp(d.min_temp_c), parking=f.m(st.parking),
+    out = [f.m("night", where=f.m("night_at", place=where) if where else f.m("night_dest"), h=d.hours, tmin=f.temp(d.min_temp_c), parking=f.m(st.parking),
                d=f.n(d.total_no_sentry), ds=f.n(d.total_with_sentry), cold=d.cold_capacity_pct)]
     b = st.best
     out.append(_stay_option_text(b, f))
@@ -324,23 +341,36 @@ def _stay_option_text(o: StayOption, f: Fmt) -> str:
 
 def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
     v = p.vehicle
+    ev = isinstance(v, EVProfile)
+    pts = res.trip.points
+    multi = bool(res.trip.stops)
     out: list[str] = []
-    leg = p.outbound
-    if isinstance(v, EVProfile):
-        out.append(f.m("start_ev", t=f.t(leg.depart), soc=leg.start_level_pct, temp=f.temp(leg.avg_temp_c),
-                       cons=f.n(leg.consumption_per_100)))
-    else:
-        out.append(f.m("start_ice", t=f.t(leg.depart), lvl=leg.start_level_pct, cons=f.n(leg.consumption_per_100)))
-    out += _leg_lines(leg, p, f)
-    out.append(f.m("arrive", t=f.t(leg.arrive), soc=leg.end_level_pct) if isinstance(v, EVProfile)
-               else f.m("arrive_ice", t=f.t(leg.arrive), lvl=leg.end_level_pct))
-    if p.stay is not None and isinstance(v, EVProfile):
-        out += _stay_lines(p.stay, v, f)
-    if p.return_leg:
-        r = p.return_leg
-        out.append(f.m("depart_back", t=f.t(r.depart), soc=r.start_level_pct))
-        out += _leg_lines(r, p, f)
-    last = p.return_leg or (None if p.stay else p.outbound)
+    for i, leg in enumerate(p.legs):
+        home_leg = p.round_trip and i == len(p.legs) - 1 and i > 0
+        if i == 0:
+            out.append(f.m("start_ev", t=f.t(leg.depart), soc=leg.start_level_pct, temp=f.temp(leg.avg_temp_c),
+                           cons=f.n(leg.consumption_per_100)) if ev
+                       else f.m("start_ice", t=f.t(leg.depart), lvl=leg.start_level_pct,
+                                cons=f.n(leg.consumption_per_100)))
+        elif home_leg:
+            out.append(f.m("depart_back", t=f.t(leg.depart), soc=leg.start_level_pct))
+        else:
+            out.append(f.m("depart_from", t=f.t(leg.depart), place=place(pts[i]), soc=leg.start_level_pct,
+                           temp=f.temp(leg.avg_temp_c), cons=f.n(leg.consumption_per_100)) if ev
+                       else f.m("depart_from_ice", t=f.t(leg.depart), place=place(pts[i]), lvl=leg.start_level_pct))
+        out += _leg_lines(leg, p, f)
+        if home_leg:
+            break
+        if multi:
+            out.append(f.m("arrive_at", t=f.t(leg.arrive), place=place(pts[i + 1]), soc=leg.end_level_pct) if ev
+                       else f.m("arrive_at_ice", t=f.t(leg.arrive), place=place(pts[i + 1]), lvl=leg.end_level_pct))
+        else:
+            out.append(f.m("arrive", t=f.t(leg.arrive), soc=leg.end_level_pct) if ev
+                       else f.m("arrive_ice", t=f.t(leg.arrive), lvl=leg.end_level_pct))
+        st = p.stays[i] if i < len(p.stays) else None
+        if st is not None and ev:
+            out += _stay_lines(st, v, f, place(pts[i + 1]) if multi and i < len(p.legs) - 1 else None)
+    last = p.return_leg or (None if p.stays[-1] is not None else p.legs[-1])
     if last is not None:
         start = v.start_soc_pct if isinstance(v, EVProfile) else v.start_fuel_pct
         out.append(f.m("home", t=f.t(last.arrive), lvl=last.end_level_pct, start=start, cost=f.money(p.cost_home)))
@@ -351,6 +381,9 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
     v = p.vehicle
     ck: dict[str, list[str]] = {"ck_before": [], "ck_route": [], "ck_night": [], "ck_return": []}
     info = res.routes[p.variant]
+    pts = res.trip.points
+    multi = bool(res.trip.stops)
+    away = [leg for leg in p.legs if leg is not p.return_leg]
     if isinstance(v, EVProfile):
         tariff = v.home_tariff
         wins = getattr(tariff, "windows", [])
@@ -363,33 +396,39 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
                                        price=f.money(tariff.cheapest_price())))
         if p.outbound.min_temp_c < 8:
             ck["ck_before"].append(f.m("ck_precond_home", temp=f.temp(p.outbound.min_temp_c)))
-        if p.outbound.stops and p.outbound.avg_temp_c < 15:
+        if any(leg.stops for leg in away) and p.outbound.avg_temp_c < 15:
             ck["ck_route"].append(f.m("ck_nav_charger"))
-        for s in p.outbound.stops:
-            ck["ck_route"].append(f.m("ck_stop", name=s.name, b=s.level_out_pct))
-        st = p.stay
-        if st is not None:
+        for leg in away:
+            for s in leg.stops:
+                ck["ck_route"].append(f.m("ck_stop", name=s.name, b=s.level_out_pct))
+        for i, st in enumerate(p.stays):
+            if st is None:
+                continue
+            at = f"{place(pts[i + 1])}: " if multi else ""
             d = st.drain
             if st.sentry and (st.parking == "garage" or d.min_temp_c < 0):
                 why = f.m("ck_sentry_garage") if st.parking == "garage" else f.m("ck_sentry_cold")
-                ck["ck_night"].append(f.m("ck_sentry_off", pct=f.n(d.sentry_pct), why=why))
+                ck["ck_night"].append(at + f.m("ck_sentry_off", pct=f.n(d.sentry_pct), why=why))
             b = st.best
             if b.charger is not None:
-                ck["ck_night"].append(f.m("ck_plug", name=b.charger.name, plug=f.t(b.plug_in), unplug=f.t(b.unplug)))  # type: ignore[arg-type]
+                ck["ck_night"].append(at + f.m("ck_plug", name=b.charger.name, plug=f.t(b.plug_in),  # type: ignore[arg-type]
+                                               unplug=f.t(b.unplug)))  # type: ignore[arg-type]
                 naive = st.naive_by_charger.get(b.charger.name)
                 if naive and naive.idle_intervals and naive.idle_fee > b.idle_fee + 0.5:
-                    ck["ck_night"].append(f.m("ck_avoid", windows=_windows_text(naive.idle_intervals)))
-            elif p.return_leg is not None:
+                    ck["ck_night"].append(at + f.m("ck_avoid", windows=_windows_text(naive.idle_intervals)))
+            elif i + 1 < len(p.legs) and p.legs[i + 1] is p.return_leg and not multi:
                 ck["ck_night"].append(f.m("ck_no_charge", soc=b.soc_departure_pct))
+            elif i + 1 < len(p.legs):
+                ck["ck_night"].append(f.m("ck_no_charge_stop", place=place(pts[i + 1]), soc=b.soc_departure_pct))
         if p.return_leg and p.return_leg.stops:
             ck["ck_return"].append(f.m("ck_precond_back", name=p.return_leg.stops[0].name))
     else:
         assert isinstance(v, ICEProfile)
-        for leg in filter(None, [p.outbound, p.return_leg]):
+        for leg in p.legs:
             for s in leg.stops:
                 ck["ck_route"].append(f.m("ck_refuel", where=f"{s.country or '?'} km {s.route_km:.0f}",
                                           price=f.money(s.unit_price)))
-        countries = info.outbound.countries
+        countries = info.countries
         if len(countries) > 1:
             prices = {cc: res.fuel_prices[cc][v.fuel] for cc in countries
                       if v.fuel in res.fuel_prices.get(cc, {})}
@@ -418,7 +457,7 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
             key = f"w_{w}"
             if key in MSG[f.lang]:
                 out.append(f.m(key, v=f.label(p)))
-    if any(s.price_confidence == "estimate" for p in res.plans for leg in filter(None, [p.outbound, p.return_leg])
+    if any(s.price_confidence == "estimate" for p in res.plans for leg in p.legs
            for s in leg.stops if s.kind == "charge"):
         out.append(f.m("w_price_estimate"))
     return out
@@ -427,7 +466,7 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
 def render_text(res: PlanResult) -> str:
     trip = res.trip
     f = Fmt(trip.lang, trip.currency)
-    o = trip.origin.name or trip.origin.query or ""
+    o = " → ".join([trip.origin.name or trip.origin.query or "", *(place(s.location) for s in trip.stops)])
     d = trip.destination.name or trip.destination.query or ""
     lines = [f.m("title", o=o, d=d) + f" ({f.m('round') if trip.round_trip else f.m('oneway')})", ""]
     lines += ["» " + verdict(res, f), *["  " + x for x in route_verdicts(res, f)], "", f.m("table"),
@@ -451,10 +490,11 @@ def render_text(res: PlanResult) -> str:
 
 
 # ---------------------------------------------------------------------- JSON
-def _leg_dict(leg: LegResult | None) -> dict[str, Any] | None:
+def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = None) -> dict[str, Any] | None:
     if leg is None:
         return None
     return {
+        **({"from": frm, "to": to} if frm is not None else {}),
         "depart": leg.depart.isoformat(),
         "arrive": leg.arrive.isoformat(),
         "distance_km": round(leg.distance_km, 1),
@@ -487,8 +527,27 @@ def _geometry(route: Any, step_km: float = 1.0) -> list[list[float]]:
     return [[round(a, 5), round(b, 5)] for a, b in resample(route.shape, route.shape_km, step_km)]
 
 
+def _stay_dict(st: StayResult | None, f: Fmt, where: str = "") -> dict[str, Any] | None:
+    if st is None:
+        return None
+    return {
+        **({"place": where} if where else {}),
+        "arrive": st.arrive.isoformat(), "depart": st.depart.isoformat(), "parking": st.parking,
+        "soc_arrival_pct": round(st.soc_arrival_pct, 1),
+        "drain_pct_no_sentry": round(st.drain.total_no_sentry, 2),
+        "drain_pct_sentry": round(st.drain.total_with_sentry, 2),
+        "cold_capacity_pct": round(st.drain.cold_capacity_pct, 1),
+        "min_temp_c": round(st.drain.min_temp_c, 1),
+        "best": _stay_option_text(st.best, f),
+        "soc_departure_pct": round(st.best.soc_departure_pct, 1),
+        "destination_cost": round(st.best.cost, 2),
+        "idle_fee": round(st.best.idle_fee, 2),
+    }
+
+
 def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
     f = Fmt(res.trip.lang, res.trip.currency)
+    names = [place(x) for x in res.trip.points]
     plans = []
     for p in res.plans:
         st = p.stay
@@ -506,18 +565,9 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             "arrival_target_pct": p.arrival_target_pct,
             "outbound": _leg_dict(p.outbound),
             "return": _leg_dict(p.return_leg),
-            "stay": None if st is None else {
-                "arrive": st.arrive.isoformat(), "depart": st.depart.isoformat(), "parking": st.parking,
-                "soc_arrival_pct": round(st.soc_arrival_pct, 1),
-                "drain_pct_no_sentry": round(st.drain.total_no_sentry, 2),
-                "drain_pct_sentry": round(st.drain.total_with_sentry, 2),
-                "cold_capacity_pct": round(st.drain.cold_capacity_pct, 1),
-                "min_temp_c": round(st.drain.min_temp_c, 1),
-                "best": _stay_option_text(st.best, f),
-                "soc_departure_pct": round(st.best.soc_departure_pct, 1),
-                "destination_cost": round(st.best.cost, 2),
-                "idle_fee": round(st.best.idle_fee, 2),
-            },
+            "stay": _stay_dict(st, f),
+            "legs": [_leg_dict(leg, names[i], names[i + 1]) for i, leg in enumerate(p.legs)],
+            "stays": [_stay_dict(x, f, names[i + 1]) for i, x in enumerate(p.stays)],
             "strategy": strategy(p, res, f),
             "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
         })
@@ -534,13 +584,15 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             k: {
                 "distance_km": round(i.outbound.distance_km, 1),
                 "duration_min": round(i.outbound.duration_s / 60),
-                "countries": i.outbound.countries,
+                "total_distance_km": round(i.distance_km, 1),
+                "countries": i.countries,
                 "tolls": [{"label": t.label, "amount": t.amount, "currency": t.currency, "kind": t.kind,
                            "source": t.source} for t in i.tolls.items],
                 "toll_cost": round(i.toll_cost, 2),
                 "chargers_found": len(i.chargers_out),
                 **({"geometry": _geometry(i.outbound),
-                    "geometry_back": _geometry(i.back) if i.back else None} if geometry else {}),
+                    "geometry_back": _geometry(i.back) if i.back else None,
+                    "geometries": [_geometry(r) for r in i.legs]} if geometry else {}),
             }
             for k, i in res.routes.items()
         },

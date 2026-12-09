@@ -314,6 +314,15 @@ RouteVariant = Literal["fastest", "no_tolls"]
 
 
 @dataclass
+class TripStop:
+    """A stop between the origin and the destination: you arrive, stay (e.g. overnight) and leave at ``depart``."""
+
+    location: Location
+    depart: datetime
+    chargers: list[Charger] = field(default_factory=list)  # AC chargers at the stop (hotel, friends' garage…)
+
+
+@dataclass
 class Trip:
     origin: Location
     destination: Location
@@ -328,6 +337,8 @@ class Trip:
     # None = the equivalent of 30 PLN.
     time_value_per_hour: float | None = None
     stay: Stay = field(default_factory=Stay)
+    # Further stops before the destination: origin → stops… → destination (→ origin with return_depart).
+    stops: list[TripStop] = field(default_factory=list)
     currency: str = "PLN"
     lang: str = "pl"
     timezone: str = "Europe/Warsaw"
@@ -335,3 +346,21 @@ class Trip:
     @property
     def round_trip(self) -> bool:
         return self.return_depart is not None
+
+    @property
+    def points(self) -> list[Location]:
+        """Every place in driving order, the origin again at the end of a round trip."""
+        pts = [self.origin, *(s.location for s in self.stops), self.destination]
+        return [*pts, self.origin] if self.round_trip else pts
+
+    @property
+    def departures(self) -> list[datetime]:
+        """Departure of each leg (one per pair of consecutive points)."""
+        out = [self.depart, *(s.depart for s in self.stops)]
+        return [*out, self.return_depart] if self.return_depart is not None else out
+
+    def stay_chargers(self, point: int) -> list[Charger]:
+        """Chargers at the stay after arriving at ``points[point]``."""
+        if 1 <= point <= len(self.stops):
+            return self.stops[point - 1].chargers
+        return self.stay.chargers

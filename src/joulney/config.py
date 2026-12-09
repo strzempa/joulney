@@ -19,6 +19,7 @@ from .models import (
     Stay,
     TimeWindow,
     Trip,
+    TripStop,
     Vehicle,
     parse_hhmm,
 )
@@ -180,6 +181,18 @@ def trip_from_dict(d: dict[str, Any]) -> Trip:
             raise ConfigError(f"Unknown route variant {r!r} (fastest | no_tolls)")
     depart = _dt(t["depart"], tz)
     assert depart is not None
+    stops = []
+    for i, st in enumerate(t.get("stops", []), 1):
+        if not isinstance(st, dict) or not st.get("location") or not st.get("depart"):
+            raise ConfigError(f"[[trip.stops]] #{i} needs location and depart")
+        stops.append(TripStop(_location(st["location"]), _dt(st["depart"], tz),  # type: ignore[arg-type]
+                              [charger_from(c, currency) for c in st.get("chargers", [])]))
+    prev = depart
+    for i, st in enumerate(stops, 1):
+        if st.depart <= prev:
+            raise ConfigError(f"Stop #{i} ({st.location.query or st.location.name}): departure must be later than "
+                              "the previous one")
+        prev = st.depart
     return Trip(
         origin=_location(t["origin"]),
         destination=_location(t["destination"]),
@@ -191,6 +204,7 @@ def trip_from_dict(d: dict[str, Any]) -> Trip:
         min_charger_kw=float(t.get("min_charger_kw", 100)),
         time_value_per_hour=None if t.get("time_value_per_hour") is None else float(t["time_value_per_hour"]),
         stay=stay,
+        stops=stops,
         currency=currency,
         lang=d.get("lang", "pl"),
         timezone=tzname,

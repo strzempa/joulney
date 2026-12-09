@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -35,29 +35,66 @@ ASSUMED_CHARGER_SPACING_KM = 60.0
 
 @dataclass
 class RouteInfo:
+    """One route variant over the whole itinerary: a route and its chargers per leg."""
+
     variant: str
-    outbound: Route
-    back: Route | None
+    legs: list[Route]
     tolls: TollEstimate
     toll_cost: float
-    chargers_out: list[Charger]
-    chargers_back: list[Charger]
+    chargers: list[list[Charger]]
     chargers_assumed: bool = False
+    round_trip: bool = False
+
+    @property
+    def outbound(self) -> Route:
+        return self.legs[0]
+
+    @property
+    def back(self) -> Route | None:
+        return self.legs[-1] if self.round_trip and len(self.legs) > 1 else None
+
+    @property
+    def chargers_out(self) -> list[Charger]:
+        return self.chargers[0]
+
+    @property
+    def distance_km(self) -> float:
+        return sum(r.distance_km for r in self.legs)
+
+    @property
+    def duration_s(self) -> float:
+        return sum(r.duration_s for r in self.legs)
+
+    @property
+    def countries(self) -> list[str]:
+        return list(dict.fromkeys(cc for r in self.legs for cc in r.countries))
 
 
 @dataclass
 class VehiclePlan:
     vehicle: Vehicle
     variant: str
-    outbound: LegResult
-    stay: StayResult | None
-    return_leg: LegResult | None
+    legs: list[LegResult]
+    stays: list[StayResult | None]  # the stay after each leg (None: home, or a car that needs no plan)
     cost_home: float
     cost_en_route: float
     cost_destination: float
     cost_tolls: float
     arrival_target_pct: float | None = None
     warnings: list[str] = field(default_factory=list)
+    round_trip: bool = False
+
+    @property
+    def outbound(self) -> LegResult:
+        return self.legs[0]
+
+    @property
+    def stay(self) -> StayResult | None:
+        return self.stays[0] if self.stays else None
+
+    @property
+    def return_leg(self) -> LegResult | None:
+        return self.legs[-1] if self.round_trip and len(self.legs) > 1 else None
 
     @property
     def total_cost(self) -> float:
@@ -65,11 +102,11 @@ class VehiclePlan:
 
     @property
     def drive_min(self) -> float:
-        return self.outbound.drive_min + (self.return_leg.drive_min if self.return_leg else 0)
+        return sum(leg.drive_min for leg in self.legs)
 
     @property
     def stop_min(self) -> float:
-        return self.outbound.stop_min + (self.return_leg.stop_min if self.return_leg else 0)
+        return sum(leg.stop_min for leg in self.legs)
 
     @property
     def total_min(self) -> float:
@@ -77,7 +114,7 @@ class VehiclePlan:
 
     @property
     def feasible(self) -> bool:
-        return self.outbound.feasible and (self.return_leg.feasible if self.return_leg else True)
+        return all(leg.feasible for leg in self.legs)
 
     @property
     def label(self) -> str:
@@ -241,9 +278,8 @@ class Planner:
         return assumed, True
 
     async def _fill_dynamic_tariffs(self, trip: Trip, tz: ZoneInfo) -> None:
-        days = sorted({(trip.depart + timedelta(days=d)).date() for d in range(-1, 3)})
-        if trip.return_depart:
-            days = sorted(set(days) | {trip.return_depart.date(), (trip.return_depart + timedelta(days=1)).date()})
+        days = sorted({(trip.depart + timedelta(days=d)).date() for d in range(-1, 3)}
+                      | {(t + timedelta(days=d)).date() for t in trip.departures[1:] for d in (0, 1)})
         for v in trip.vehicles:
             t = getattr(v, "home_tariff", None)
             if isinstance(t, DynamicTariff) and t.provider == "pse" and not t.series:
@@ -263,34 +299,39 @@ class Planner:
         warnings: list[str] = []
         self.progress("geocoding")
         trip.origin = await self.geo.geocode(trip.origin)
+        for stop in trip.stops:
+            stop.location = await self.geo.geocode(stop.location)
         trip.destination = await self.geo.geocode(trip.destination)
+        pts, deps = trip.points, trip.departures
 
-        routes: dict[str, tuple[Route, Route | None]] = {}
+        routes: dict[str, list[Route]] = {}
         self.progress("routing")
         for variant in dict.fromkeys(trip.routes):
-            out = await self.router.route(trip.origin, trip.destination, variant, trip.depart, trip.max_speed_kmh)
-            back = None
-            if trip.return_depart:
+            legs: list[Route] = []
+            for i, depart in enumerate(deps):
                 try:
-                    back = await self.router.route(
-                        trip.destination, trip.origin, variant, trip.return_depart, trip.max_speed_kmh
-                    )
+                    r = await self.router.route(pts[i], pts[i + 1], variant, depart, trip.max_speed_kmh)
                 except FetchError:
-                    back = None
-            self.progress("countries")
-            await self._assign_countries(out)
-            if trip.return_depart and back is None:
-                back = out.reversed()  # carries the outbound countries, mirrored
-            elif back is not None:
-                await self._assign_countries(back)
-            routes[variant] = (out, back)
+                    # the way back of a simple round trip: drive the outbound route mirrored
+                    if not (trip.round_trip and len(deps) == 2 and i == 1):
+                        raise
+                    legs.append(legs[0].reversed())  # carries the outbound countries, mirrored
+                    continue
+                self.progress("countries")
+                await self._assign_countries(r)
+                legs.append(r)
+            routes[variant] = legs
 
-        first_out = next(iter(routes.values()))[0]
-        approx_end = (trip.return_depart or trip.stay.until or trip.depart + timedelta(hours=12)) + timedelta(
-            seconds=first_out.duration_s * 2.5
-        )
-        points = resample(first_out.shape, first_out.shape_km, max(25.0, first_out.distance_km / WEATHER_POINTS))
-        points.append((trip.destination.lat, trip.destination.lon))  # type: ignore[arg-type]
+        first = next(iter(routes.values()))
+        approx_end = (deps[-1] if len(deps) > 1 else trip.stay.until or trip.depart + timedelta(hours=12)) + \
+            timedelta(seconds=max(r.duration_s for r in first) * 2.5)
+        step = max(25.0, sum(r.distance_km for r in first) / (WEATHER_POINTS * 1.5))
+        points: list[tuple[float, float]] = []
+        for i, r in enumerate(first):  # a leg that only drives back along an earlier one adds no new weather
+            if i and any(pts[i] is pts[j + 1] and pts[i + 1] is pts[j] for j in range(i)):
+                continue
+            points += resample(r.shape, r.shape_km, step)
+            points.append((pts[i + 1].lat, pts[i + 1].lon))  # type: ignore[arg-type]
         has_ice = any(isinstance(v, ICEProfile) for v in trip.vehicles)
         self.progress("weather")
         weather, rates, fuel = await asyncio.gather(
@@ -308,22 +349,20 @@ class Planner:
         stations = None
         if has_ev:
             self.progress("chargers")
-            all_routes = [r for pair in routes.values() for r in pair if r is not None]
+            all_routes = [r for legs in routes.values() for r in legs]
             stations, self.eipa = await asyncio.gather(self._corridor_stations(all_routes), self._eipa(all_routes))
-        for variant, (out, back) in routes.items():
-            legs = [r for r in (out, back) if r is not None]
+        for variant, legs in routes.items():
             chunks = [[(s.lat, s.lon, s.length_km, s.names, s.country) for s in r.segments if s.toll] for r in legs]
             hw = {s.country for r in legs for s in r.segments if s.highway and s.country}
             tolls = await self.community.tolls(chunks, hw)
             toll_cost = sum(ctx.money(i.amount, i.currency) for i in tolls.items)
-            ch_out: list[Charger] = []
-            ch_back: list[Charger] = []
+            chargers: list[list[Charger]] = [[] for _ in legs]
             assumed = False
             if has_ev:
-                ch_out, a1 = await self._route_chargers(ctx, out, stations)
-                ch_back, a2 = (await self._route_chargers(ctx, back, stations)) if back else ([], False)
-                assumed = a1 or a2
-            infos[variant] = RouteInfo(variant, out, back, tolls, toll_cost, ch_out, ch_back, assumed)
+                for i, r in enumerate(legs):
+                    chargers[i], a = await self._route_chargers(ctx, r, stations)
+                    assumed = assumed or a
+            infos[variant] = RouteInfo(variant, legs, tolls, toll_cost, chargers, assumed, trip.round_trip)
             if assumed:
                 warnings.append(f"chargers_assumed:{variant}")
             warnings.extend(tolls.warnings)
@@ -356,7 +395,7 @@ class Planner:
         fuel_prices: dict[str, dict[str, float]] = {}
         if fuel is not None:
             for info in infos.values():
-                for cc in info.outbound.countries:
+                for cc in info.countries:
                     for v in trip.vehicles:
                         if isinstance(v, ICEProfile):
                             price, exact = ctx.fuel_price(cc, v.fuel)
@@ -369,97 +408,124 @@ class Planner:
         return ctx.money(ev.home_tariff.cheapest_price(), ev.home_tariff.currency)
 
     def _plan_ev(self, ctx: Ctx, ev: EVProfile, info: RouteInfo) -> VehiclePlan:
+        """Every leg with its charging stops and every stay with its charging decision, chosen together: how
+        full to arrive at a stop depends on what charging there and on the following legs costs."""
         trip = ctx.trip
+        pts, deps, n = trip.points, trip.departures, len(info.legs)
         home_price = self._home_price(ctx, ev)
+        vot = time_value_per_min(ctx)
+        targets = sorted({ev.arrival_soc_pct, *[t for t in (20.0, 30.0, 40.0, 50.0, 60.0) if t > ev.arrival_soc_pct]})
 
         def home_refill(end_pct: float) -> float:
             return (ev.start_soc_pct - end_pct) / 100 * ev.battery_kwh / ev.home_charge_efficiency * home_price
 
-        depart_back = trip.return_depart
-        return_legs: dict[int, LegResult] = {}
+        memo: dict[tuple[int, int], _Chain] = {}
 
-        def followup(soc: float) -> tuple[float, float, bool]:
-            if info.back is None or depart_back is None:
-                ok = soc >= trip.stay.min_departure_soc_pct
-                return home_refill(soc), 0.0, ok
-            leg = simulate_ev_leg(ctx, ev, info.back, depart_back, soc, info.chargers_back,
-                                  arrival_target_pct=ev.min_soc_pct, direction="return")
-            return_legs[round(soc)] = leg
-            return leg.stop_cost + home_refill(leg.end_level_pct), leg.total_min, leg.feasible
+        def chain(i: int, soc: float) -> _Chain:
+            """Best plan from leaving points[i] with ``soc`` % to the end of the trip."""
+            key = (i, round(soc))
+            if key in memo:
+                return memo[key]
+            start = soc if i == 0 else float(round(soc))
+            last = i == n - 1
+            if last and trip.round_trip:  # the way home: the home charger refills whatever is left
+                leg = simulate_ev_leg(ctx, ev, info.legs[i], deps[i], start, info.chargers[i],
+                                      arrival_target_pct=ev.min_soc_pct, direction="return")
+                memo[key] = _Chain(leg.stop_cost + home_refill(leg.end_level_pct), leg.total_min, leg.feasible,
+                                   [leg], [None], ev.min_soc_pct)
+                return memo[key]
+            best: _Chain | None = None
+            best_key: tuple[int, float, float] | None = None
+            seen: set[tuple] = set()
+            stay_cfg = replace(trip.stay, chargers=trip.stay_chargers(i + 1))
+            here = pts[i + 1]
+            if last:
+                def follow(s: float) -> tuple[float, float, bool]:
+                    return home_refill(s), 0.0, s >= trip.stay.min_departure_soc_pct
+            else:
+                def follow(s: float) -> tuple[float, float, bool]:
+                    c = chain(i + 1, s)
+                    return c.cost, c.minutes, c.feasible
+            for target in targets:
+                leg = simulate_ev_leg(ctx, ev, info.legs[i], deps[i], start, info.chargers[i], target,
+                                      direction="return" if trip.round_trip and i == n - 1 else "outbound")
+                sig = tuple((round(x.route_km), round(x.level_out_pct)) for x in leg.stops)
+                if sig in seen:
+                    continue
+                seen.add(sig)
+                stay_end = deps[i + 1] if not last else (trip.stay.until or leg.arrive + timedelta(hours=12))
+                stay_end = max(stay_end, leg.arrive)
+                st = plan_stay(ctx, ev, stay_cfg, here.lat, here.lon,  # type: ignore[arg-type]
+                               leg.arrive, stay_end, leg.end_level_pct, follow)
+                total = leg.stop_cost + st.best.total_with_followup
+                minutes = leg.total_min + st.best.followup_minutes
+                feasible = leg.feasible and st.best.feasible
+                # money plus the value of the time it takes: 5 PLN is not worth an extra 40-minute stop
+                k = (0 if feasible else 1, round(total + minutes * vot, 1), minutes)
+                if best_key is None or k < best_key:
+                    rest = chain(i + 1, st.best.soc_departure_pct) if not last else None
+                    best_key = k
+                    best = _Chain(total, minutes, feasible, [leg, *(rest.legs if rest else [])],
+                                  [st, *(rest.stays if rest else [])], target)
+            assert best is not None
+            memo[key] = best
+            return best
 
-        vot = time_value_per_min(ctx)
-        best: tuple[LegResult, StayResult, float] | None = None
-        best_key: tuple[int, float, float] | None = None
-        targets = sorted({ev.arrival_soc_pct, *[t for t in (20.0, 30.0, 40.0, 50.0, 60.0) if t > ev.arrival_soc_pct]})
-        seen_out: set[tuple] = set()
-        for target in targets:
-            out = simulate_ev_leg(ctx, ev, info.outbound, trip.depart, ev.start_soc_pct, info.chargers_out, target)
-            sig = tuple((round(s.route_km), round(s.level_out_pct)) for s in out.stops)
-            if sig in seen_out:
-                continue
-            seen_out.add(sig)
-            stay_end = depart_back or trip.stay.until or out.arrive + timedelta(hours=12)
-            if stay_end < out.arrive:
-                stay_end = out.arrive
-            st = plan_stay(ctx, ev, trip.stay, trip.destination.lat, trip.destination.lon,  # type: ignore[arg-type]
-                           out.arrive, stay_end, out.end_level_pct, followup)
-            total = out.stop_cost + st.best.total_with_followup
-            minutes = out.total_min + st.best.followup_minutes
-            feasible = out.feasible and st.best.feasible
-            # money plus the value of the time it takes: 5 PLN is not worth an extra 40-minute stop
-            key = (0 if feasible else 1, round(total + minutes * vot, 1), minutes)
-            if best_key is None or key < best_key:
-                best, best_key = (out, st, target), key
-        assert best is not None
-        out, st, target = best
-        ret = None
-        if info.back is not None and depart_back is not None:
-            k = round(st.best.soc_departure_pct)
-            ret = return_legs.get(k)
-            if ret is None:
-                followup(float(k))
-                ret = return_legs[k]
-        end_pct = ret.end_level_pct if ret else st.best.soc_departure_pct
-        warnings = list(out.warnings) + (list(ret.warnings) if ret else [])
-        if trip.return_depart and trip.return_depart < out.arrive:
+        plan = chain(0, ev.start_soc_pct)
+        legs, stays = plan.legs, plan.stays
+        end_pct = legs[-1].end_level_pct if trip.round_trip else stays[-1].best.soc_departure_pct  # type: ignore[union-attr]
+        warnings = [w for leg in legs for w in leg.warnings]
+        if any(deps[i + 1] < legs[i].arrive for i in range(len(legs) - 1)):
             warnings.append("return_before_arrival")
         return VehiclePlan(
             vehicle=ev,
             variant=info.variant,
-            outbound=out,
-            stay=st,
-            return_leg=ret,
+            legs=legs,
+            stays=stays,
             cost_home=home_refill(end_pct),
-            cost_en_route=out.stop_cost + (ret.stop_cost if ret else 0.0),
-            cost_destination=st.best.cost,
+            cost_en_route=sum(leg.stop_cost for leg in legs),
+            cost_destination=sum(st.best.cost for st in stays if st is not None),
             cost_tolls=info.toll_cost,
-            arrival_target_pct=target,
+            arrival_target_pct=plan.target,
             warnings=warnings,
+            round_trip=trip.round_trip,
         )
 
     def _plan_ice(self, ctx: Ctx, ice: ICEProfile, info: RouteInfo) -> VehiclePlan:
         trip = ctx.trip
-        out = simulate_ice_leg(ctx, ice, info.outbound, trip.depart, ice.start_fuel_pct)
-        ret = None
-        if info.back is not None and trip.return_depart is not None:
-            ret = simulate_ice_leg(ctx, ice, info.back, trip.return_depart, out.end_level_pct, "return")
-        end_pct = ret.end_level_pct if ret else out.end_level_pct
+        deps = trip.departures
+        legs: list[LegResult] = []
+        level = ice.start_fuel_pct
+        for i, r in enumerate(info.legs):
+            direction = "return" if trip.round_trip and i == len(info.legs) - 1 and i > 0 else "outbound"
+            legs.append(simulate_ice_leg(ctx, ice, r, deps[i], level, direction))
+            level = legs[-1].end_level_pct
         if ice.home_fuel_price is not None:
             home_price = ice.home_fuel_price
         else:
             home_price, _ = ctx.fuel_price(trip.origin.country_code, ice.fuel)
-        cost_home = (ice.start_fuel_pct - end_pct) / 100 * ice.tank_l * home_price
+        cost_home = (ice.start_fuel_pct - level) / 100 * ice.tank_l * home_price
         return VehiclePlan(
             vehicle=ice,
             variant=info.variant,
-            outbound=out,
-            stay=None,
-            return_leg=ret,
+            legs=legs,
+            stays=[None] * len(legs),
             cost_home=cost_home,
-            cost_en_route=out.stop_cost + (ret.stop_cost if ret else 0.0),
+            cost_en_route=sum(leg.stop_cost for leg in legs),
             cost_destination=0.0,
             cost_tolls=info.toll_cost,
+            round_trip=trip.round_trip,
         )
+
+
+@dataclass
+class _Chain:
+    cost: float  # money from leaving a point to the end, home refill included
+    minutes: float
+    feasible: bool
+    legs: list[LegResult]
+    stays: list[StayResult | None]
+    target: float  # arrival target chosen for the first of these legs
 
 
 async def _none() -> None:

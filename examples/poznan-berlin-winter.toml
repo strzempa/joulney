@@ -14,6 +14,12 @@ max_speed_kmh = 130
 min_charger_kw = 100               # wolniejsze ładowarki w trasie tylko, gdy wyraźnie się opłacają (0 = bez preferencji)
 # time_value_per_hour = 30         # ile warta jest godzina (w walucie podróży) przy ważeniu czasu postojów z ceną
 
+# Przystanki po drodze (opcjonalnie): przyjazd, postój lub nocleg, wyjazd o podanej godzinie.
+# [[trip.stops]]
+# location = "Świebodzin"
+# depart = "2026-12-12T13:00"
+# chargers = [{ name = "Hotel", kind = "AC", power_kw = 11, price_per_kwh = 1.20 }]
+
 [stay]
 parking = "outdoor"          # "garage" | "outdoor"
 sentry = true                # Tryb Wartownika włączony na noc?

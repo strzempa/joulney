@@ -49,3 +49,40 @@ async def test_eipa_station_brings_registered_power_and_price():
     c = chargers[0]
     assert c.power_kw == 150 and c.price_confidence == "eipa" and c.tariff.price == 2.34
     assert c.source.startswith("eipa:") and 115 < c.route_km < 125
+
+
+async def test_trip_with_stops_plans_every_leg_and_stay():
+    trip = trip_from_dict({
+        "trip": {"origin": "A", "destination": "C", "depart": "2026-12-12T08:00",
+                 "return_depart": "2026-12-15T10:00",
+                 "stops": [{"location": "B", "depart": "2026-12-13T10:00",
+                            "chargers": [{"name": "Hotel", "kind": "AC", "power_kw": 11, "price_per_kwh": 0.5}]}]},
+        "stay": {"chargers": [{"name": "Garage", "kind": "AC", "power_kw": 11, "price_per_kwh": 0.9}]},
+        "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1}, {"preset": "generic-diesel"}],
+    })
+    assert [p.query for p in trip.points] == ["A", "B", "C", "A"]
+    res = await fake_plan(Planner(Http()), trip)
+    ev = next(p for p in res.plans if p.vehicle.kind == "ev")
+    assert len(ev.legs) == 3 and ev.stays[-1] is None and ev.return_leg is ev.legs[-1]
+    hotel = ev.stays[0]
+    assert hotel is not None and hotel.best.charger is not None and hotel.best.charger.name == "Hotel"
+    assert ev.legs[1].start_level_pct > ev.legs[0].end_level_pct  # charged overnight at the hotel
+    ice = next(p for p in res.plans if p.vehicle.kind == "ice")
+    assert len(ice.legs) == 3 and ice.legs[1].start_level_pct == ice.legs[0].end_level_pct
+    d = to_dict(res)
+    plan = next(x for x in d["plans"] if x["kind"] == "ev")
+    assert [(x["from"], x["to"]) for x in plan["legs"]] == [("A", "B"), ("B", "C"), ("C", "A")]
+    assert plan["stays"][0]["place"] == "B" and plan["stays"][2] is None
+    text = render_text(res)
+    assert "A → B → C" in text and "wyjazd: B" in text and "Postój – B" in text and "Podłącz „Hotel”" in text
+
+
+def test_stops_must_be_in_order():
+    import pytest
+
+    from joulney.config import ConfigError
+
+    with pytest.raises(ConfigError):
+        trip_from_dict({"trip": {"origin": "A", "destination": "C", "depart": "2026-12-12T08:00",
+                                 "stops": [{"location": "B", "depart": "2026-12-12T07:00"}]},
+                        "vehicles": [{"preset": "generic-diesel"}]})

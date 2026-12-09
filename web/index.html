@@ -45,12 +45,16 @@
     <form id="form" class="sheet" autocomplete="off" novalidate>
       <section aria-labelledby="h-trip">
         <h2 id="h-trip" data-i18n="trip"></h2>
-        <label><span data-i18n="origin"></span>
-          <input name="origin" required autocomplete="off" data-i18n-placeholder="originPh"></label>
-        <label><span data-i18n="destination"></span>
-          <input name="destination" required autocomplete="off" data-i18n-placeholder="destinationPh"></label>
         <div class="row">
+          <label><span data-i18n="origin"></span>
+            <input name="origin" required autocomplete="off" data-i18n-placeholder="originPh"></label>
           <label><span data-i18n="depart"></span><input type="datetime-local" name="depart" required></label>
+        </div>
+        <div id="stops"></div>
+        <button type="button" id="addStop" class="quiet add-stop" data-i18n="addStop"></button>
+        <div class="row">
+          <label><span data-i18n="destination"></span>
+            <input name="destination" required autocomplete="off" data-i18n-placeholder="destinationPh"></label>
           <label><span data-i18n="returnDepart"></span><input type="datetime-local" name="return_depart"></label>
         </div>
         <fieldset class="chips" id="routesField">
@@ -154,6 +158,21 @@
     <a href="https://github.com/strzempa/joulney">GitHub</a>
     <a href="https://ko-fi.com/strzempa">Ko-fi</a>
   </footer>
+
+  <template id="stopTpl">
+    <fieldset class="stop">
+      <legend class="visually-hidden" data-i18n="stop"></legend>
+      <div class="stop-head">
+        <label class="grow"><span data-i18n="stopPlace"></span><input class="s-place" autocomplete="off" data-i18n-placeholder="stopPh"></label>
+        <button type="button" class="remove icon-btn" data-i18n-label="removeStop"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="row">
+        <label><span data-i18n="stopDepart"></span><input type="datetime-local" class="s-depart"></label>
+        <label class="s-price-wrap" hidden><span data-i18n="stopPrice"></span><input type="number" inputmode="decimal" class="s-price" step="0.01" min="0" placeholder="0.00"></label>
+      </div>
+      <label class="check"><input type="checkbox" class="s-charger"><span data-i18n="stopCharger"></span></label>
+    </fieldset>
+  </template>
 
   <template id="vehicleTpl">
     <fieldset class="vehicle">

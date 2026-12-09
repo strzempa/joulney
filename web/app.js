@@ -16,6 +16,10 @@ const T = {
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
+    addStop: "+ Dodaj przystanek po drodze", stop: "Przystanek", stopPlace: "Przystanek po drodze",
+    stopPh: "np. Poznań, hotel…", stopDepart: "Wyjazd z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
+    stopPrice: "Cena za kWh", removeStop: "Usuń przystanek", needStop: "Przystanek potrzebuje miejsca i godziny wyjazdu.",
+    stopOrder: "Godziny wyjazdu muszą iść po kolei: start, kolejne przystanki, powrót.", stopCharger_name: "Ładowarka – {p}",
     outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
     currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
@@ -64,6 +68,10 @@ const T = {
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
+    addStop: "+ Add a stop on the way", stop: "Stop", stopPlace: "Stop on the way",
+    stopPh: "e.g. Poznań, hotel…", stopDepart: "Leave the stop at", stopCharger: "There is an AC charger (11 kW)",
+    stopPrice: "Price per kWh", removeStop: "Remove stop", needStop: "A stop needs a place and a departure time.",
+    stopOrder: "Departure times must be in order: start, each stop, return.", stopCharger_name: "Charger – {p}",
     outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", noPay: "nothing to pay en route", noStops: "no stops",
     currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
@@ -226,6 +234,41 @@ function addVehicle(v = {}) {
   $("#vehicles").append(card);
 }
 
+function addStop(st = {}) {
+  const card = $("#stopTpl").content.firstElementChild.cloneNode(true);
+  $$("[data-i18n]", card).forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  $$("[data-i18n-placeholder]", card).forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  $$("[data-i18n-label]", card).forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
+  $(".s-place", card).value = st.place || "";
+  $(".s-depart", card).value = st.depart || nextStopDepart();
+  $(".s-charger", card).checked = Boolean(st.charger);
+  $(".s-price", card).value = st.price ?? "";
+  const sync = () => { $(".s-price-wrap", card).hidden = !$(".s-charger", card).checked; };
+  $(".s-charger", card).addEventListener("change", sync);
+  $(".remove", card).addEventListener("click", () => { card.remove(); save(); $("#addStop").focus(); });
+  card.addEventListener("input", save);
+  sync();
+  $("#stops").append(card);
+  return card;
+}
+
+/** A day after the previous departure, at 10:00 – a sensible start for an overnight stop. */
+function nextStopDepart() {
+  const prev = $$("#stops .s-depart").map((el) => el.value).filter(Boolean).pop() || $("#form").depart.value;
+  if (!prev) return "";
+  const d = new Date(prev);
+  d.setDate(d.getDate() + 1);
+  d.setHours(10, 0, 0, 0);
+  return localIso(d);
+}
+
+function readStops() {
+  return $$("#stops .stop").map((c) => ({
+    place: $(".s-place", c).value.trim(), depart: $(".s-depart", c).value, charger: $(".s-charger", c).checked,
+    price: num($(".s-price", c).value),
+  }));
+}
+
 function readVehicles() {
   return $$("#vehicles .vehicle").map((c) => ({
     preset: $(".preset", c).value, name: $(".v-name", c).value.trim(), level: num($(".v-level", c).value),
@@ -246,6 +289,7 @@ function readForm() {
   d.sentry = f.sentry.checked;
   d.has_charger = f.has_charger.checked;
   d.vehicles = readVehicles();
+  d.stops = readStops();
   return d;
 }
 
@@ -253,11 +297,13 @@ function writeForm(d) {
   const f = $("#form");
   for (const [k, v] of Object.entries(d)) {
     const el = f.elements[k];
-    if (!el || k === "vehicles") continue;
+    if (!el || k === "vehicles" || k === "stops") continue;
     if (el.type === "checkbox") el.checked = Boolean(v);
     else el.value = v;
   }
   $("#chargerFields").hidden = !f.has_charger.checked;
+  $("#stops").innerHTML = "";
+  (d.stops || []).forEach(addStop);
   $("#vehicles").innerHTML = "";
   (d.vehicles?.length ? d.vehicles : defaultVehicles()).forEach(addVehicle);
 }
@@ -324,6 +370,14 @@ function toConfig(d) {
     }),
   };
   if (d.return_depart) cfg.trip.return_depart = d.return_depart;
+  const stops = (d.stops || []).filter((s) => s.place || s.charger);
+  if (stops.length) {
+    cfg.trip.stops = stops.map((s) => ({
+      location: s.place, depart: s.depart,
+      chargers: s.charger ? [{ name: t("stopCharger_name").replace("{p}", s.place), kind: "AC", power_kw: 11,
+        price_per_kwh: s.price ?? 0, currency: d.currency }] : [],
+    }));
+  }
   if (d.has_charger) {
     const ch = { name: d.ch_name || (lang === "pl" ? "Ładowarka u celu" : "Destination charger"), kind: "AC",
       power_kw: Number(d.ch_power) || 11, price_per_kwh: Number(d.ch_price) || 0, currency: (d.ch_currency || d.currency).toUpperCase() };
@@ -394,6 +448,20 @@ function validate(cfg) {
     setFieldError(el, bad);
     if (bad) problems.push([el, t(key)]);
   }
+  const stopCards = $$("#stops .stop");
+  let prev = f.depart.value;
+  for (const c of stopCards) {
+    const placeEl = $(".s-place", c), depEl = $(".s-depart", c);
+    const missing = !placeEl.value.trim() || !depEl.value;
+    setFieldError(placeEl, !placeEl.value.trim());
+    setFieldError(depEl, !depEl.value || (prev && depEl.value <= prev));
+    if (missing) problems.push([placeEl.value.trim() ? depEl : placeEl, t("needStop")]);
+    else if (prev && depEl.value <= prev) problems.push([depEl, t("stopOrder")]);
+    prev = depEl.value || prev;
+  }
+  const badReturn = Boolean(f.return_depart.value && prev && f.return_depart.value <= prev && stopCards.length);
+  setFieldError(f.return_depart, badReturn);
+  if (badReturn) problems.push([f.return_depart, t("stopOrder")]);
   const routesErr = $("#routesError");
   routesErr.hidden = cfg.trip.routes.length > 0;
   routesErr.textContent = t("needRoute");
@@ -465,10 +533,12 @@ function renderResult(r) {
 }
 
 function legSummary(p, r) {
-  const legs = [["outbound", p.outbound], ["returnLeg", p.return]].filter(([, l]) => l);
-  if (legs.length < 2) return "";
+  const all = p.legs || [p.outbound, p.return].filter(Boolean);
+  if (all.length < 2) return "";
+  const simple = all.length === 2 && p.return;
+  const legs = all.map((l, i) => [simple ? t(i ? "returnLeg" : "outbound") : `${l.from} → ${l.to}`, l]);
   const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
-  return `<dl class="legs">${legs.map(([k, l]) => `<div><dt>${t(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
+  return `<dl class="legs">${legs.map(([k, l]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
     <span>${l.stops.length ? fmt(t("legStops"), { m: dur(l.stop_min) }) : t("noStops")}</span>
     <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span></dd></div>`).join("")}</dl>`;
 }
@@ -504,12 +574,16 @@ function drawMap(r, p) {
   mapLayers = L.layerGroup().addTo(map);
   const route = r.routes[p.route];
   const color = p.kind === "ev" ? "#1f4fa3" : "#c27300";
-  const line = L.polyline(route.geometry, { color, weight: 5, opacity: 0.9 }).addTo(mapLayers);
-  if (route.geometry_back) L.polyline(route.geometry_back, { color, weight: 3, opacity: 0.5, dashArray: "6 6" }).addTo(mapLayers);
-  const g = route.geometry;
+  const geoms = route.geometries || [route.geometry, route.geometry_back].filter(Boolean);
+  const back = Boolean(p.return);
+  const lines = geoms.map((g, i) => L.polyline(g, back && i === geoms.length - 1 && i > 0
+    ? { color, weight: 3, opacity: 0.5, dashArray: "6 6" } : { color, weight: 5, opacity: 0.9 }).addTo(mapLayers));
+  const line = L.featureGroup(lines);
+  const g = geoms[0];
   L.circleMarker(g[0], { radius: 7, color: "#22262b", weight: 2, fillColor: "#ffffff", fillOpacity: 1 }).addTo(mapLayers);
-  L.circleMarker(g[g.length - 1], { radius: 7, color: "#22262b", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(mapLayers);
-  for (const leg of [p.outbound, p.return].filter(Boolean)) {
+  geoms.slice(0, back && geoms.length > 1 ? -1 : undefined).forEach((gg) =>
+    L.circleMarker(gg[gg.length - 1], { radius: 7, color: "#22262b", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(mapLayers));
+  for (const leg of p.legs || [p.outbound, p.return].filter(Boolean)) {
     for (const s of leg.stops) {
       if (s.lat == null) continue;
       const label = s.kind === "charge"
@@ -560,6 +634,7 @@ async function boot() {
   $("#form").addEventListener("input", save);
   $("#hasCharger").addEventListener("change", (e) => { $("#chargerFields").hidden = !e.target.checked; });
   $("#addVehicle").addEventListener("click", () => { addVehicle({ preset: "generic-diesel" }); save(); });
+  $("#addStop").addEventListener("click", () => { $(".s-place", addStop()).focus(); save(); });
   $("#shareBtn").addEventListener("click", share);
   $("#copyText").addEventListener("click", (e) => { navigator.clipboard?.writeText(lastResult?.text || ""); flash(e.target, t("copied")); });
   $("#downloadJson").addEventListener("click", () => {
