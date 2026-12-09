@@ -263,4 +263,4 @@ tr.bad td { color: var(--asphalt-2); }
 .with-hint { display: block; margin-top: .75rem; }
 .with-hint .hint { display: block; margin-top: .3rem; font-size: var(--t-sm); color: var(--asphalt-2); line-height: 1.4; }
 
-.alt-note { margin: .2rem 0 .4rem; padding: .5rem .75rem; border-left: 3px solid var(--warning); background: var(--sheet); font-weight: 600; }
+.subhead { margin: 1rem 0 .1rem; font-size: var(--t-sm); font-weight: 600; color: var(--asphalt-2); }

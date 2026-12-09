@@ -127,14 +127,15 @@ async def test_charging_alternatives():
     assert all(not a.plan.alternatives and not a.plan.speed_advice for a in alts[1:])
 
 
-async def test_network_restriction_does_not_hide_cheaper_plans():
+async def test_network_restriction_hides_alternatives():
     trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
                            "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1,
                                          "charging_networks": ["tesla"]}]})
-    p = (await fake_plan(Planner(Http()), trip)).plans[0]
-    by = {k: a for a in p.alternatives for k in a.keys}
-    assert "any_network" in by
-    assert by["cheapest"].plan.total_cost <= by["any_network"].plan.total_cost + 0.01
+    res = await fake_plan(Planner(Http()), trip)
+    assert res.plans[0].alternatives == []
+    d = to_dict(res)["plans"][0]
+    assert d["alternatives_hidden"] and d["alternatives"] == []
+    assert "Tesla Supercharger" in render_text(res)
 
 
 

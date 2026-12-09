@@ -41,15 +41,19 @@ const T = {
     comparison: "Porównanie", mapHint: "Mapa pokazuje plan zaznaczony w tabeli. Wybierz inny wiersz, żeby zobaczyć jego trasę i postoje.",
     sources: "Źródła danych", copyText: "Kopiuj jako tekst", downloadJson: "Pobierz JSON", copied: "Skopiowano",
     footer: "Joulney jest darmowy i otwartoźródłowy.",
-    name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
-    cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy", pse: "Cena dynamiczna (PSE RCE + opłaty)",
+    name: "Nazwa", startLevel: "Start (%)", homePrice: "Zwykła cena za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
+    arrivalHint: "Z iloma procentami baterii najpóźniej dojedziesz do celu i do przystanków po drodze. Więcej = spokojniej, ale dłużej na ładowarkach. Do domu planer dowozi z co najmniej 10% – tam i tak naładujesz.",
+    homeTariff: "Ładowanie w domu (Twoja taryfa za prąd)",
+    cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy",
+    tariffHint: "Dotyczy prądu w domu: z taryfą dwustrefową (np. G12) wpisz tańszą cenę i jej godziny, np. 22:00-06:00 albo 13:00-15:00, 22:00-06:00. Planer naładuje auto przed wyjazdem w tych godzinach i po powrocie doliczy dobicie baterii po tej cenie. Puste = cały czas zwykła cena.",
+    scaleHint: "Korekta, gdy Twoje auto zużywa więcej lub mniej niż typowy egzemplarz: 1,10 = o 10% więcej (duże felgi, box dachowy, przyczepka, ciężki bagaż), 0,95 = o 5% mniej. Nie wiesz – zostaw 1,00.", pse: "Cena dynamiczna (PSE RCE + opłaty)",
     onlySc: "Ładuj w trasie tylko na Superchargerach",
     garageStart: "Wyjeżdżam z garażu (cieplejsza bateria i kabina na starcie)",
     fuelType: "Paliwo", fuel_pb95: "Benzyna Pb95", fuel_pb98: "Benzyna Pb98", fuel_diesel: "Diesel (ON)", fuel_lpg: "LPG",
     tank: "Bak (l)", avgCons: "Średnie spalanie w trasie (l/100 km)",
     avgConsHint: "Tyle, ile auto pali w trasie przy ok. 110 km/h. Szybsza jazda, mróz i deszcz podniosą je w obliczeniach.",
     iceName_pb95: "Auto benzynowe", iceName_pb98: "Auto benzynowe (Pb98)", iceName_diesel: "Auto z dieslem", iceName_lpg: "Auto na LPG",
-    fuelPrice: "Cena paliwa w domu za litr", fuelPricePh: "puste = średnia krajowa", consumptionScale: "Mnożnik zużycia",
+    fuelPrice: "Cena paliwa w domu za litr", fuelPricePh: "puste = średnia krajowa", consumptionScale: "Korekta zużycia (mnożnik)",
     engineLoading: "Ładuję silnik…", engineReady: "Gotowe", engineError: "Silnik się nie załadował",
     stages: { engine: "Ładuję silnik obliczeń (za pierwszym razem ok. 10 MB)…", geocoding: "Szukam adresów…",
       routing: "Wyznaczam trasy…", countries: "Sprawdzam kraje na trasie…",
@@ -57,7 +61,8 @@ const T = {
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
       simulation: "Symuluję jazdę, ładowanie i noc…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje",
-    alts: "Inne sposoby ładowania", altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
+    alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
+    altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
     colAlt: "Wariant", colAltStops: "Postoje", altNoStops: "bez ładowania w trasie",
     strategy: "Strategia", checklist: "Checklista", infeasible: "nie dojedzie", best: "najtańszy",
     kindEv: "elektryczny", kindIce: "spalinowy",
@@ -101,15 +106,19 @@ const T = {
     comparison: "Comparison", mapHint: "The map shows the plan selected in the table. Pick another row to see its route and stops.",
     sources: "Data sources", copyText: "Copy as text", downloadJson: "Download JSON", copied: "Copied",
     footer: "Joulney is free and open source.",
-    name: "Name", startLevel: "Start (%)", homePrice: "Home electricity per kWh", arrivalBuffer: "Arrival buffer (%)",
-    cheapPrice: "Off-peak per kWh", cheapHours: "Off-peak hours", pse: "Dynamic price (PSE RCE + fees)",
+    name: "Name", startLevel: "Start (%)", homePrice: "Standard price per kWh", arrivalBuffer: "Arrival buffer (%)",
+    arrivalHint: "The lowest battery level you want when reaching the destination and stops on the way. Higher = calmer, but longer at chargers. Home is reached with at least 10% – you charge there anyway.",
+    homeTariff: "Charging at home (your electricity tariff)",
+    cheapPrice: "Off-peak price per kWh", cheapHours: "Off-peak hours",
+    tariffHint: "This is your home electricity: with a two-rate tariff enter the off-peak price and its hours, e.g. 22:00-06:00 or 13:00-15:00, 22:00-06:00. The planner charges the car before you leave in those hours and prices the top-up after you return at that rate. Empty = standard price all day.",
+    scaleHint: "A correction when your car uses more or less than a typical one: 1.10 = 10% more (big wheels, roof box, trailer, heavy luggage), 0.95 = 5% less. Not sure – leave 1.00.", pse: "Dynamic price (PSE RCE + fees)",
     onlySc: "Charge en route at Superchargers only",
     garageStart: "Leaving from a garage (warmer battery and cabin at the start)",
     fuelType: "Fuel", fuel_pb95: "Petrol 95", fuel_pb98: "Petrol 98", fuel_diesel: "Diesel", fuel_lpg: "LPG",
     tank: "Tank (l)", avgCons: "Average consumption on trips (l/100 km)",
     avgConsHint: "What the car burns on a trip at about 110 km/h. Faster driving, frost and rain add to it in the calculation.",
     iceName_pb95: "Petrol car", iceName_pb98: "Petrol car (98)", iceName_diesel: "Diesel car", iceName_lpg: "LPG car",
-    fuelPrice: "Home fuel price per litre", fuelPricePh: "empty = national average", consumptionScale: "Consumption multiplier",
+    fuelPrice: "Home fuel price per litre", fuelPricePh: "empty = national average", consumptionScale: "Consumption correction (multiplier)",
     engineLoading: "Loading engine…", engineReady: "Ready", engineError: "Engine failed to load",
     stages: { engine: "Loading the planning engine (about 10 MB the first time)…", geocoding: "Finding addresses…",
       routing: "Routing…", countries: "Checking countries on the route…",
@@ -117,7 +126,8 @@ const T = {
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
       simulation: "Simulating driving, charging and the night…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops",
-    alts: "Other ways to charge", altsHint: "Click a row to see its stops on the map.",
+    alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
+    altsHint: "Click a row to see its stops on the map.",
     colAlt: "Option", colAltStops: "Stops", altNoStops: "no charging en route",
     strategy: "Strategy", checklist: "Checklist", infeasible: "can't make it", best: "cheapest",
     kindEv: "electric", kindIce: "combustion",
@@ -584,11 +594,12 @@ function renderResult(r) {
 }
 
 function altTable(p, i, r) {
+  if (p.alternatives_hidden) return `<h3>${t("alts")}</h3><p class="hint">${t("altsHidden")}</p>`;
   const alts = p.alternatives || [];
   if (alts.length < 2) return "";
   const base = alts[0];
   const delta = (x, f) => `${x >= 0 ? "+" : "−"}${f(Math.abs(x))}`;
-  return `<h3>${t("alts")}</h3>${p.alternatives_note ? `<p class="alt-note">${esc(p.alternatives_note)}</p>` : ""}<p class="hint">${t("altsHint")}</p>
+  return `<h3>${t("alts")}</h3><p class="hint">${t("altsHint")}</p>
     <div class="table-wrap"><table class="alts"><thead><tr><th scope="col">${t("colAlt")}</th>
     <th scope="col" class="num">${t("colCost")}</th><th scope="col" class="num">${t("colTime")}</th>
     <th scope="col" class="num">${t("colAltStops")}</th></tr></thead><tbody>${alts.map((a, k) => `

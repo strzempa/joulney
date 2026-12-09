@@ -128,7 +128,7 @@ class VehiclePlan:
 class ChargingAlternative:
     """Another way to charge on the same route: a different objective or a single network."""
 
-    keys: list[str]  # "recommended", "cheapest", "fastest", "fewest_stops", "network:<name>", "any_network"
+    keys: list[str]  # "recommended", "cheapest", "fastest", "fewest_stops", "network:<name>"
     plan: VehiclePlan
     fallback: bool = False  # the network alone could not do it – other chargers fill the gaps
 
@@ -535,7 +535,7 @@ class Planner:
             round_trip=trip.round_trip,
             speed_advice=advice,
         )
-        if extras:
+        if extras and not ev.charging_networks:  # the driver chose the network – nothing to compare
             result.alternatives = self._alternatives(ctx, ev, info, result)
         return result
 
@@ -553,10 +553,7 @@ class Planner:
             else:
                 rows.append(alt)
 
-        free = replace(ev, charging_networks=[])
-        if ev.charging_networks:
-            add("any_network", self._plan_ev(ctx, free, info, extras=False))
-
+        
         counts: dict[str, int] = {}
         for chargers in info.chargers:
             for c in {(c.name, round(c.lat or 0, 3), round(c.lon or 0, 3)): c for c in chargers}.values():
@@ -566,8 +563,6 @@ class Planner:
         nets = [n for n, k in sorted(counts.items(), key=lambda x: -x[1]) if k >= MIN_NETWORK_CHARGERS]
         own = [n for n in nets if n == ev.brand]  # a brand network (Tesla) is always worth showing its owner
         for n in (own + [n for n in nets if n not in own])[:MAX_NETWORK_ALTERNATIVES + len(own)]:
-            if ev.charging_networks == [n]:
-                continue
             plan = self._plan_ev(ctx, replace(ev, charging_networks=[n]), info, extras=False)
             stops = [st for leg in plan.legs for st in leg.stops]
             on_net = sum(in_network(st.name, st.operator, [n]) for st in stops)
@@ -581,7 +576,7 @@ class Planner:
             knobs = replace(ctx, time_value_per_min=ctx.money(o["time_value_pln_h"], "PLN") / 60
                             if "time_value_pln_h" in o else ctx.time_value_per_min,
                             stop_hassle_min=o.get("stop_hassle_min", ctx.stop_hassle_min))
-            alt = ChargingAlternative([], self._plan_ev(knobs, free, info, extras=False))
+            alt = ChargingAlternative([], self._plan_ev(knobs, ev, info, extras=False))
             if not any(a.same_as(alt) for a in rows + extra):
                 extra.append(alt)
 
