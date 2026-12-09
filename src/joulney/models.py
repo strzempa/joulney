@@ -196,7 +196,7 @@ class Charger:
     session_fee: float = 0.0
     idle_fees: list[IdleFeeRule] = field(default_factory=list)
     source: str = "user"  # user | osm | community | estimate
-    price_confidence: Literal["user", "osm", "community", "estimate"] = "user"
+    price_confidence: Literal["user", "osm", "eipa", "community", "estimate"] = "user"
     power_assumed: bool = False  # OSM had no power tag; power_kw is a guess
     # Some networks bill their own brand's cars less (Tesla Superchargers for Tesla owners).
     owner_brands: tuple[str, ...] = ()

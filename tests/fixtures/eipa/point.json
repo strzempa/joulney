@@ -1,0 +1,60 @@
+{
+ "data": [
+  {
+   "id": 1000,
+   "station_id": 100,
+   "connectors": [
+    {
+     "interfaces": [
+      8
+     ],
+     "power": 150
+    },
+    {
+     "interfaces": [
+      7
+     ],
+     "power": 50
+    }
+   ],
+   "charging_solutions": [
+    {
+     "mode": 2,
+     "power": 150
+    }
+   ]
+  },
+  {
+   "id": 1001,
+   "station_id": 100,
+   "connectors": [
+    {
+     "interfaces": [
+      8
+     ],
+     "power": 150
+    }
+   ],
+   "charging_solutions": []
+  },
+  {
+   "id": 1002,
+   "station_id": 101,
+   "connectors": [
+    {
+     "interfaces": [
+      5
+     ],
+     "power": 22
+    }
+   ],
+   "charging_solutions": [
+    {
+     "mode": 1,
+     "power": 22
+    }
+   ]
+  }
+ ],
+ "generated": "2026-12-09T05:00:00+01:00"
+}

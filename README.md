@@ -48,7 +48,8 @@ Everything is fetched at runtime; nothing is hard-coded in the engine.
 | Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes); the web app reads a daily snapshot of it, because the EC site blocks browser requests | no |
 | Exchange rates | **NBP** table A | no |
 | Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |
-| Fast chargers along the route | OpenStreetMap **Overpass** | no |
+| Fast chargers along the route | OpenStreetMap **Overpass** (all mirrors at once, merged) | no |
+| Polish chargers: registered power and ad-hoc prices | **EIPA** register (Urząd Dozoru Technicznego), as a daily snapshot | free account |
 | Tolls, vignettes, charging price hints | community files in this repo (`src/joulney/data/*.json`), fetched from GitHub with a bundled fallback | no |
 
 **Honest limitations.** There is no free, open, pan-European API for ad-hoc charging prices or for road tolls.
@@ -108,6 +109,22 @@ response_variable: plan
 uv venv .venv-ha && uv pip install --python .venv-ha/bin/python pytest-homeassistant-custom-component -e .
 .venv-ha/bin/pytest tests_ha -o addopts=""
 ```
+
+### EIPA (Polish charger register)
+
+Every public charger in Poland is registered in EIPA with its power, and operators publish the price for customers
+without a contract – far better than OpenStreetMap, which often lacks the power or even the socket type. Downloads
+need a free account and are rate-limited, so the browser cannot ask EIPA directly: `joulney eipa-snapshot` builds a
+compact list of DC stations, the Pages workflow refreshes it daily, and the planner merges it with OpenStreetMap
+(EIPA wins where both describe the same site). Without the snapshot the planner simply uses OpenStreetMap.
+
+To enable it: register at <https://eipa.udt.gov.pl/reader/register>, then add the download address from the
+account e-mail as the repository secret `EIPA_URL_TEMPLATE`, with `{name}` in place of the file name
+(`dictionary`, `operator`, `pool`, `station`, `point`, `dynamic`). If the downloads need extra request headers,
+add them as JSON in the secret `EIPA_HEADERS`. The daily run also keeps the account alive (EIPA deletes accounts
+with no downloads for 30 days). Locally: `EIPA_URL_TEMPLATE=… joulney eipa-snapshot web/data/eipa.json`, or
+`--from-dir` with already downloaded files. The CLI reads the published snapshot by default (`--eipa-snapshot ""`
+turns it off). Format of the register files: <https://eipa.udt.gov.pl/reader/docs>.
 
 Web app: `./scripts/build_web.sh` builds the wheel and the fuel snapshot into `web/`, then serve it with
 `python3 -m http.server -d web 8765`. `.github/workflows/pages.yml` deploys it on every push to `main` and

@@ -26,3 +26,26 @@ async def test_full_report_offline():
     text = render_text(res)
     assert "Checklista" in text and "Pułapka" in text
     assert datetime.fromisoformat(d["generated"]).utcoffset() is not None
+
+
+async def test_eipa_station_brings_registered_power_and_price():
+    from joulney.engine.context import Ctx
+    from joulney.providers.community import CommunityData
+    from joulney.providers.eipa import EipaStations
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather, straight_route
+
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "tesla-model-y-lr"}]})
+    route = straight_route(200)
+    planner = Planner(Http(), community_base_url="")
+    planner.community = CommunityData(None, "")
+    lat, lon = route.point_at(120)
+    planner.eipa = EipaStations([[lat, lon, 150, 4, "SzybkaSieć", "MOP Wschód", "Kępno", 2.34]])
+    ctx = Ctx(trip, flat_weather(0, trip.depart), Rates({"PLN": 1.0}))
+    chargers, assumed = await planner._route_chargers(ctx, route, None)
+    assert not assumed and len(chargers) == 1
+    c = chargers[0]
+    assert c.power_kw == 150 and c.price_confidence == "eipa" and c.tariff.price == 2.34
+    assert c.source.startswith("eipa:") and 115 < c.route_km < 125

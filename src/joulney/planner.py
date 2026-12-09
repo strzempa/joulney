@@ -17,6 +17,8 @@ from .http import BaseHttp, FetchError
 from .models import Charger, DynamicTariff, EVProfile, ICEProfile, Trip, Vehicle
 from .providers.chargers import Overpass
 from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate
+from .providers.eipa import EipaStations
+from .providers.eipa import merge as eipa_merge
 from .providers.electricity import PSE
 from .providers.fuel import FuelPrices, OilBulletin
 from .providers.fx import NBP
@@ -110,6 +112,8 @@ class Planner:
     "chargers", "simulation") so a UI can show what is happening.
     fuel_snapshot_url: JSON produced by ``joulney fuel-snapshot`` – used where the EU bulletin itself cannot be
     fetched (browsers: the EC site does not allow cross-origin requests).
+    eipa_snapshot_url: JSON produced by ``joulney eipa-snapshot`` – registered power and prices of Polish
+    chargers (EIPA). Missing or unreachable = OpenStreetMap only.
     """
 
     def __init__(
@@ -119,8 +123,11 @@ class Planner:
         valhalla_url: str = VALHALLA,
         progress: Callable[[str], None] | None = None,
         fuel_snapshot_url: str | None = None,
+        eipa_snapshot_url: str | None = None,
     ) -> None:
         self.http = http
+        self.eipa_snapshot_url = eipa_snapshot_url
+        self.eipa: EipaStations | None = None
         self.progress = progress or (lambda _stage: None)
         self.fuel_snapshot_url = fuel_snapshot_url
         self.geo = Nominatim(http)
@@ -186,21 +193,35 @@ class Planner:
             _LOGGER.warning("Overpass failed: %s", err)
             return None
 
+    async def _eipa(self, routes: list[Route]) -> EipaStations | None:
+        """EIPA snapshot, only when a route passes through Poland."""
+        if not self.eipa_snapshot_url or not any("PL" in r.countries for r in routes):
+            return None
+        try:
+            return EipaStations.from_snapshot(await self.http.get_json(self.eipa_snapshot_url, ttl=12 * 3600))
+        except (FetchError, ValueError, KeyError) as err:
+            _LOGGER.info("EIPA snapshot unavailable, using OpenStreetMap only: %s", err)
+            return None
+
     async def _route_chargers(self, ctx: Ctx, route: Route, stations: dict | None) -> tuple[list[Charger], bool]:
         samples, sample_km = self._samples(route)
         osm = self.overpass.along(stations, samples, sample_km) if stations else []
+        if self.eipa is not None:
+            osm = eipa_merge(osm, self.eipa.along(samples, sample_km))
         out: list[Charger] = []
         for c in osm:
             seg = min(route.segments, key=lambda s: abs((s.km0 + s.km1) / 2 - c.route_km))
             tariff, idle, conf = await self.community.charger_tariff(c.operator, seg.country, "DC", c.power_kw)
             owners = await self.community.owner_tariff(c.operator, seg.country, "DC", c.power_kw)
             if c.price_hint:
-                tariff.price, tariff.currency, tariff.windows, conf = c.price_hint[0], c.price_hint[1], [], "osm"
+                conf = "eipa" if c.osm_id.startswith("eipa:") else "osm"
+                tariff.price, tariff.currency, tariff.windows = c.price_hint[0], c.price_hint[1], []
             out.append(
                 Charger(
                     name=c.name, kind="DC", power_kw=c.power_kw, tariff=tariff, operator=c.operator,
                     lat=c.lat, lon=c.lon, route_km=c.route_km, detour_km=c.detour_km, idle_fees=idle,
-                    source=f"osm:{c.osm_id}", price_confidence=conf,  # type: ignore[arg-type]
+                    source=c.osm_id if c.osm_id.startswith("eipa:") else f"osm:{c.osm_id}",
+                    price_confidence=conf,  # type: ignore[arg-type]
                     power_assumed=c.power_assumed,
                     owner_brands=owners[0] if owners else (), owner_tariff=owners[1] if owners else None,
                 )
@@ -287,7 +308,8 @@ class Planner:
         stations = None
         if has_ev:
             self.progress("chargers")
-            stations = await self._corridor_stations([r for pair in routes.values() for r in pair if r is not None])
+            all_routes = [r for pair in routes.values() for r in pair if r is not None]
+            stations, self.eipa = await asyncio.gather(self._corridor_stations(all_routes), self._eipa(all_routes))
         for variant, (out, back) in routes.items():
             chunks = [(s.lat, s.lon, s.length_km, s.names, s.country) for s in out.segments if s.toll]
             hw = {s.country for s in out.segments if s.highway and s.country}
@@ -328,7 +350,8 @@ class Planner:
         if fuel is not None:
             sources["fuel"] = f"EC Weekly Oil Bulletin {fuel.as_of}"
         if has_ev:
-            sources["chargers"] = "OpenStreetMap Overpass"
+            sources["chargers"] = "OpenStreetMap Overpass" + (
+                f" + EIPA (UDT) {(self.eipa.generated or '')[:10]}".rstrip() if self.eipa else "")
             sources["charging_prices"] = self.community.origin.get("charging_tariffs.json", "bundled")
         if any(isinstance(getattr(v, "home_tariff", None), DynamicTariff) for v in trip.vehicles):
             sources["electricity"] = "PSE RCE"

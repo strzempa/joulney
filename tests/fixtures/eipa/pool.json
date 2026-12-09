@@ -1,0 +1,23 @@
+{
+ "data": [
+  {
+   "id": 10,
+   "operator_id": 1,
+   "name": "MOP Kępno Wschód",
+   "latitude": 51.28,
+   "longitude": 17.99,
+   "city": "Kępno",
+   "charging": true
+  },
+  {
+   "id": 11,
+   "operator_id": 2,
+   "name": "Rynek",
+   "latitude": 51.3,
+   "longitude": 18.0,
+   "city": "Kępno",
+   "charging": true
+  }
+ ],
+ "generated": "2026-12-09T05:00:00+01:00"
+}

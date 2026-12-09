@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from joulney.config import ConfigError, trip_from_dict
 from joulney.http import FetchError, Http
 from joulney.planner import Planner, PlanResult
+from joulney.providers.eipa import DEFAULT_SNAPSHOT_URL as EIPA_SNAPSHOT
 from joulney.report import to_dict
 
 from .const import DOMAIN, UPDATE_INTERVAL
@@ -25,7 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 
 def make_planner(hass: HomeAssistant) -> Planner:
     http = Http(session=async_get_clientsession(hass), cache_dir=hass.config.path(".storage", "joulney_cache"))
-    return Planner(http)
+    return Planner(http, eipa_snapshot_url=EIPA_SNAPSHOT)
 
 
 class TripCoordinator(DataUpdateCoordinator[dict[str, Any]]):

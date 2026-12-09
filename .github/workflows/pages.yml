@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 5 * * *" # daily: refresh the EU fuel-price snapshot used by the web app
+    - cron: "17 5 * * *" # daily: refresh the EU fuel-price and EIPA charger snapshots used by the web app
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,12 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.13 && uv pip install -e .
       - run: ./scripts/build_web.sh
+        env:
+          # From a free EIPA account (https://eipa.udt.gov.pl/reader/register): the download address with
+          # {name} in place of the file name, plus optional extra request headers as JSON. Daily runs also keep
+          # the account alive (EIPA deletes accounts with no downloads for 30 days).
+          EIPA_URL_TEMPLATE: ${{ secrets.EIPA_URL_TEMPLATE }}
+          EIPA_HEADERS: ${{ secrets.EIPA_HEADERS }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

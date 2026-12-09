@@ -16,4 +16,7 @@ json.dump({"wheel": sys.argv[1], "version": __version__, "commit": sha, "presets
           open("web/py/build.json", "w"))
 PYEOF
 "$PY" -m joulney.cli fuel-snapshot web/data/fuel.json
+# Polish charger register (power + ad-hoc prices); skipped without EIPA_URL_TEMPLATE. A failed download must
+# not block the deploy – the planner then falls back to OpenStreetMap.
+"$PY" -m joulney.cli eipa-snapshot web/data/eipa.json || echo "EIPA snapshot failed – deploying without it" >&2
 echo "web/ ready: $WHEEL"

@@ -1,0 +1,19 @@
+{
+ "data": [
+  {
+   "id": 1,
+   "code": "PL-AAA",
+   "name": "Szybka Sieć Sp. z o.o.",
+   "short_name": "SzybkaSieć",
+   "type": 3
+  },
+  {
+   "id": 2,
+   "code": "PL-BBB",
+   "name": "Gmina Przykładowo",
+   "short_name": "Gmina",
+   "type": 1
+  }
+ ],
+ "generated": "2026-12-09T05:00:00+01:00"
+}

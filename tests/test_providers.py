@@ -175,3 +175,45 @@ async def test_tesla_owner_tariff_from_community_data():
     general, _idle, _conf = await cd.charger_tariff("Tesla", "PL", "DC", 250)
     assert brands == ("tesla",) and tariff.price < general.price
     assert await cd.owner_tariff("GreenWay", "PL", "DC", 50) is None
+
+
+def _eipa_raw():
+    import json
+    from pathlib import Path
+
+    from joulney.providers import eipa
+
+    d = Path(__file__).parent / "fixtures" / "eipa"
+    return {name: json.loads((d / f"{name}.json").read_text("utf-8")) for name in eipa.FILES}
+
+
+def test_eipa_snapshot_keeps_dc_stations_with_power_and_plain_kwh_price():
+    from joulney.providers import eipa
+
+    snap = eipa.build_snapshot(_eipa_raw())
+    assert snap["schema"] == 1 and snap["generated"].startswith("2026-12-09")
+    rows = [dict(zip(snap["fields"], r, strict=True)) for r in snap["stations"]]
+    assert len(rows) == 1  # the AC-only town post and the gas station are left out
+    st = rows[0]
+    assert st["kw"] == 150 and st["points"] == 2 and st["operator"] == "SzybkaSieć"
+    assert st["lat"] == 51.28 and st["city"] == "Kępno"  # station without coordinates uses its pool's
+    assert st["price_kwh"] == 2.34  # median of 2.29 and 2.39; the night promo and per-minute price are skipped
+
+
+def test_eipa_along_route_and_merge_with_osm():
+    from joulney.providers import eipa
+    from joulney.providers.chargers import OsmCharger
+
+    stations = eipa.EipaStations.from_snapshot(eipa.build_snapshot(_eipa_raw()))
+    samples = [(51.0 + i * 0.01, 17.99) for i in range(60)]
+    sample_km = [i * 1.11 for i in range(60)]
+    found = stations.along(samples, sample_km)
+    assert len(found) == 1
+    c = found[0]
+    assert c.power_kw == 150 and not c.power_assumed and c.price_hint == (2.34, "PLN")
+    assert 30 < c.route_km < 33 and c.detour_km < 0.1
+    osm_same = OsmCharger("node/1", "Charging station", "SzybkaSieć", 51.2805, 17.9905, 50, True, 31, 0.1, None,
+                          None, True)
+    osm_other = OsmCharger("node/2", "Lidl", "Lidl", 51.1, 17.99, 50, True, 11, 0.0, None, None, True)
+    merged = eipa.merge([osm_same, osm_other], found)
+    assert [m.osm_id for m in merged] == ["node/2", c.osm_id]

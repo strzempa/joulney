@@ -76,6 +76,7 @@ MSG: dict[str, dict[str, str]] = {
         "w_price_estimate": "Ceny ładowarek w trasie są szacunkowe (brak otwartego API cen) – zweryfikuj w aplikacji operatora.",
         "sources": "Źródła danych",
         "est": " · szacunek",
+        "est_eipa": " · cennik z EIPA",
     },
     "en": {
         "title": "Joulney – trip plan {o} → {d}",
@@ -139,6 +140,7 @@ MSG: dict[str, dict[str, str]] = {
         "w_price_estimate": "Charging prices en route are estimates (no open price API) – check the operator's app.",
         "sources": "Data sources",
         "est": " · estimate",
+        "est_eipa": " · EIPA price list",
     },
 }
 
@@ -271,7 +273,8 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
     out: list[str] = []
     v = p.vehicle
     for s in leg.stops:
-        conf = f.m("est") if s.price_confidence in ("estimate", "") else ""
+        conf = (f.m("est") if s.price_confidence in ("estimate", "")
+                else f.m("est_eipa") if s.price_confidence == "eipa" else "")
         if s.kind == "charge":
             kw = f.m("kw_assumed", kw=s.power_kw or 0) if s.power_assumed else f"{s.power_kw or 0:.0f}\u00a0kW"
             out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=kw, km=s.route_km,

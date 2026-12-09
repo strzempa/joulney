@@ -1,0 +1,29 @@
+{
+ "charging_mode": [
+  {
+   "id": 1,
+   "name": "Mode3-AC-3p"
+  },
+  {
+   "id": 2,
+   "name": "Mode4-DC"
+  }
+ ],
+ "connector_interface": [
+  {
+   "id": 5,
+   "name": "TYPE2",
+   "description": "Typ 2 (IEC 62196-2)"
+  },
+  {
+   "id": 7,
+   "name": "CHADEMO",
+   "description": "CHAdeMO"
+  },
+  {
+   "id": 8,
+   "name": "COMBO2",
+   "description": "CCS Combo 2"
+  }
+ ]
+}

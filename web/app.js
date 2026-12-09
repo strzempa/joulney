@@ -360,7 +360,8 @@ async function plan(ev) {
     };
     if ($("#engine").dataset.state !== "ready") onStage("engine");
     const { web } = await enginePromise;
-    const json = await web.plan_json(JSON.stringify(cfg), onStage, new URL("data/fuel.json", location.href).href);
+    const json = await web.plan_json(JSON.stringify(cfg), onStage, new URL("data/fuel.json", location.href).href,
+      new URL("data/eipa.json", location.href).href);
     lastResult = JSON.parse(json);
     prog.hidden = true;
     renderResult(lastResult);
