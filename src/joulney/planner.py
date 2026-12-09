@@ -451,6 +451,12 @@ class Planner:
 
         memo: dict[tuple[int, int], _Chain] = {}
 
+        def parked_at(i: int) -> float | None:
+            """Where the car stood before leg i: at home (garage or not), then wherever it stayed."""
+            if i == 0:
+                return ev.garage_temp_c if ev.start_in_garage else None
+            return trip.stay.garage_temp_c if trip.stay.parking == "garage" else None
+
         def chain(i: int, soc: float) -> _Chain:
             """Best plan from leaving points[i] with ``soc`` % to the end of the trip."""
             key = (i, round(soc))
@@ -458,9 +464,10 @@ class Planner:
                 return memo[key]
             start = soc if i == 0 else float(round(soc))
             last = i == n - 1
+            parked = parked_at(i)
             if last and trip.round_trip:  # the way home: the home charger refills whatever is left
                 leg = simulate_ev_leg(ctx, ev, info.legs[i], deps[i], start, info.chargers[i],
-                                      arrival_target_pct=ev.min_soc_pct, direction="return")
+                                      arrival_target_pct=ev.min_soc_pct, direction="return", parked_c=parked)
                 memo[key] = _Chain(leg.stop_cost + home_refill(leg.end_level_pct), leg.total_min, leg.feasible,
                                    [leg], [None], ev.min_soc_pct)
                 return memo[key]
@@ -478,7 +485,8 @@ class Planner:
                     return c.cost, c.minutes, c.feasible
             for target in targets:
                 leg = simulate_ev_leg(ctx, ev, info.legs[i], deps[i], start, info.chargers[i], target,
-                                      direction="return" if trip.round_trip and i == n - 1 else "outbound")
+                                      direction="return" if trip.round_trip and i == n - 1 else "outbound",
+                                      parked_c=parked)
                 sig = tuple((round(x.route_km), round(x.level_out_pct)) for x in leg.stops)
                 if sig in seen:
                     continue

@@ -14,6 +14,7 @@ from .context import Ctx
 from .physics import (
     DC_EFFICIENCY,
     battery_temp_estimate,
+    cold_start_kwh,
     curve_kw,
     dc_temp_factor,
     ev_segment_kwh,
@@ -80,6 +81,8 @@ class LegResult:
     avg_temp_c: float = 0.0
     min_temp_c: float = 0.0
     consumption_per_100: float = 0.0
+    parked_temp_c: float | None = None  # where the car stood before the leg (garage) – None: outside
+    warmup_kwh: float = 0.0  # warming a cold-soaked cabin and pack at the start
 
     @property
     def stop_cost(self) -> float:
@@ -113,18 +116,24 @@ class _Profile:
         return self._interp(self.hours, x)
 
 
-def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime) -> tuple[_Profile, list[float]]:
+def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime,
+                parked_c: float | None = None) -> tuple[_Profile, list[float], float]:
     t = depart
     km, en, hr, temps = [route.segments[0].km0 if route.segments else 0.0], [0.0], [0.0], []
+    warmup = 0.0
+    if route.segments:
+        s0 = route.segments[0]
+        air = ctx.weather.at(s0.lat, s0.lon, depart).temp_c
+        warmup = cold_start_kwh(ev, air if parked_c is None else max(air, parked_c))
     for s in route.segments:
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
         h = segment_hours(s, ctx.trip.max_speed_kmh)
         km.append(s.km1)
-        en.append(en[-1] + ev_segment_kwh(ev, s, wx, ctx.trip.max_speed_kmh))
+        en.append(en[-1] + ev_segment_kwh(ev, s, wx, ctx.trip.max_speed_kmh) + (warmup if len(en) == 1 else 0.0))
         hr.append(hr[-1] + h)
         t += timedelta(hours=h)
-    return _Profile(km, en, hr), temps
+    return _Profile(km, en, hr), temps, warmup
 
 
 def time_value_per_min(ctx: Ctx) -> float:
@@ -171,6 +180,7 @@ def _optimal_stops(
     start_kwh: float,
     dc: list[Charger],
     target_end: float,
+    parked_c: float | None = None,
 ) -> list[tuple[Charger, float, bool]] | None:
     """Choose charging stops for the whole leg at once (cheapest in time *and* money), not greedily.
 
@@ -202,7 +212,7 @@ def _optimal_stops(
             factor = 1.0
         else:
             wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, plug)
-            factor = dc_temp_factor(battery_temp_estimate(wx.temp_c, prof.H(c.route_km), False))
+            factor = dc_temp_factor(battery_temp_estimate(wx.temp_c, prof.H(c.route_km), False, parked_c))
         minutes = (STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60
                    + times.minutes(c.power_kw, factor, ev.pct(arr), ev.pct(out)))
         money = ctx.money((out - arr) / DC_EFFICIENCY * c.tariff.price_at(plug) + c.session_fee, c.currency)
@@ -261,19 +271,23 @@ def simulate_ev_leg(
     chargers: list[Charger],
     arrival_target_pct: float,
     direction: Literal["outbound", "return"] = "outbound",
+    parked_c: float | None = None,
 ) -> LegResult:
-    """One EV leg. With ``ev.charging_networks`` only those networks are used en route – unless they cannot get
+    """One EV leg (``parked_c``: temperature where the car stood before it, e.g. a garage; None = outside).
+
+    With ``ev.charging_networks`` only those networks are used en route – unless they cannot get
     the car there, in which case every charger is allowed and the leg carries a ``networks_fallback`` warning."""
     if ev.charging_networks:
         mine = [c for c in chargers if c.in_network(ev.charging_networks)]
-        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, mine, arrival_target_pct, direction)
+        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, mine, arrival_target_pct, direction, parked_c)
         if leg.feasible and "arrival_below_target" not in leg.warnings:
             return leg
-        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction)
+        leg = _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction,
+                               parked_c)
         if any(not c.in_network(ev.charging_networks) for c in _charger_stops(leg, chargers)):
             leg.warnings.append("networks_fallback")
         return leg
-    return _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction)
+    return _simulate_ev_leg(ctx, ev, route, depart, start_soc_pct, chargers, arrival_target_pct, direction, parked_c)
 
 
 def _charger_stops(leg: LegResult, chargers: list[Charger]) -> list[Charger]:
@@ -290,8 +304,9 @@ def _simulate_ev_leg(
     chargers: list[Charger],
     arrival_target_pct: float,
     direction: Literal["outbound", "return"] = "outbound",
+    parked_c: float | None = None,
 ) -> LegResult:
-    prof, temps = _profile_ev(ctx, ev, route, depart)
+    prof, temps, warmup = _profile_ev(ctx, ev, route, depart, parked_c)
     end_km = prof.km[-1]
     cap = ev.battery_kwh
     reserve = ev.kwh(ev.min_soc_pct)
@@ -312,7 +327,7 @@ def _simulate_ev_leg(
         arrive = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
         wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, arrive)
         precond = ev.preconditioning
-        btemp = battery_temp_estimate(wx.temp_c, prof.H(c.route_km), precond)
+        btemp = battery_temp_estimate(wx.temp_c, prof.H(c.route_km), precond, parked_c)
         detour_min = 2 * c.detour_km / DETOUR_SPEED_KMH * 60
         plug = arrive + timedelta(minutes=detour_min / 2 + STOP_OVERHEAD_MIN)
         sess = simulate_charge(ev, c, plug, ev.pct(soc_in), ev.pct(to_kwh), btemp, wx.temp_c)
@@ -344,7 +359,7 @@ def _simulate_ev_leg(
 
     need_total = prof.E(end_km) - prof.E(pos)
     plan = None if soc - need_total >= target_end - 1e-6 else _optimal_stops(ctx, ev, prof, depart, soc, dc,
-                                                                                target_end)
+                                                                                target_end, parked_c)
     for c, to_kwh, last in plan or []:
         soc_in = soc - (prof.E(c.route_km) - prof.E(pos))
         min_soc = min(min_soc, soc_in)
@@ -410,6 +425,8 @@ def _simulate_ev_leg(
         avg_temp_c=sum(temps) / len(temps) if temps else 0.0,
         min_temp_c=min(temps) if temps else 0.0,
         consumption_per_100=100 * used / max(route.distance_km, 1e-6),
+        parked_temp_c=parked_c,
+        warmup_kwh=warmup,
     )
 
 

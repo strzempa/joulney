@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from .engine.legs import LegResult
+from .engine.physics import cold_start_kwh
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
 from .models import EVProfile, ICEProfile
@@ -65,6 +66,9 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
         "speed_tip": "   ↳ przy {temp} jedź maks. {cap} km/h zamiast {top}: zużycie {c1} zamiast {c0} kWh/100 km{stops}, {saving} taniej, {extra}. Zużycie przy limicie: {table}.",
         "speed_stops": ", postojów {n1} zamiast {n0}",
+        "warmup": "   ↳ rozgrzanie wychłodzonej kabiny i baterii na starcie: ~{kwh} kWh (~{pct:.0f}% baterii){where}.",
+        "warmup_garage": " – auto stoi w garażu ({temp})",
+        "warmup_outside": " – auto stoi na zewnątrz; z garażu byłoby ~{g} kWh",
         "alts": "Inne sposoby ładowania – {v}",
         "alt_recommended": "Polecany (plan wyżej)", "alt_cheapest": "Najtańszy", "alt_fastest": "Najszybszy",
         "alt_fewest_stops": "Najmniej postojów", "alt_network": "Tylko {n}", "alt_any_network": "Wszystkie sieci",
@@ -73,6 +77,7 @@ MSG: dict[str, dict[str, str]] = {
         "alt_delta": " ({dc} / {dt} wobec polecanego)",
         "alt_no_stops": "bez ładowania w trasie",
         "speed_extra": "{d} dłużej", "speed_same": "w podobnym czasie",
+        "speed_eco": "   ↳ najekonomiczniej: {cap} km/h – {saving} taniej niż przy {top} km/h, {extra} ({c} kWh/100 km).",
         "ck_speed": "Tempomat maks. {cap} km/h{where} – powyżej zużycie przy {temp} rośnie szybciej niż zyskujesz czasu.",
         "ck_sentry_off": "Wyłącz Sentry Mode na noc – zaoszczędzisz ~{pct}% baterii ({why}).",
         "ck_sentry_garage": "parking w garażu", "ck_sentry_cold": "mróz i długi postój",
@@ -147,6 +152,9 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
         "speed_tip": "   ↳ at {temp} keep to {cap} km/h instead of {top}: {c1} instead of {c0} kWh/100 km{stops}, {saving} cheaper, {extra}. Consumption by limit: {table}.",
         "speed_stops": ", {n1} stops instead of {n0}",
+        "warmup": "   ↳ warming up a cold-soaked cabin and pack at the start: ~{kwh} kWh (~{pct:.0f}% of the battery){where}.",
+        "warmup_garage": " – the car is in a garage ({temp})",
+        "warmup_outside": " – the car is parked outside; from a garage it would be ~{g} kWh",
         "alts": "Other ways to charge – {v}",
         "alt_recommended": "Recommended (plan above)", "alt_cheapest": "Cheapest", "alt_fastest": "Fastest",
         "alt_fewest_stops": "Fewest stops", "alt_network": "{n} only", "alt_any_network": "Any network",
@@ -155,6 +163,7 @@ MSG: dict[str, dict[str, str]] = {
         "alt_delta": " ({dc} / {dt} vs recommended)",
         "alt_no_stops": "no charging en route",
         "speed_extra": "{d} longer", "speed_same": "about the same time",
+        "speed_eco": "   ↳ most economical: {cap} km/h – {saving} cheaper than at {top} km/h, {extra} ({c} kWh/100 km).",
         "ck_speed": "Cruise control at most {cap} km/h{where} – above that, at {temp}, energy use grows faster than the time you gain.",
         "ck_sentry_off": "Turn Sentry Mode off overnight – saves ~{pct}% ({why}).",
         "ck_sentry_garage": "garage parking", "ck_sentry_cold": "frost and a long stop",
@@ -328,9 +337,35 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
     return out
 
 
+WARMUP_SHOW_KWH = 0.3
+
+
+def _warmup_line(leg: LegResult, ev: EVProfile, f: Fmt, home: bool) -> str:
+    if leg.parked_temp_c is not None:
+        where = f.m("warmup_garage", temp=f.temp(leg.parked_temp_c))
+    else:
+        g = cold_start_kwh(ev, ev.garage_temp_c)
+        where = f.m("warmup_outside", g=f.n(g)) if home and leg.warmup_kwh - g >= WARMUP_SHOW_KWH else ""
+    return f.m("warmup", kwh=f.n(leg.warmup_kwh), pct=ev.pct(leg.warmup_kwh), where=where)
+
+
+ECO_SHOW_SAVING = 1.0
+
+
 def _speed_lines(a: SpeedAdvice | None, f: Fmt) -> list[str]:
-    if a is None or not a.suggest:
+    if a is None:
         return []
+    out = _speed_tip(a, f) if a.suggest else []
+    e = a.cheapest
+    if e is not None and e.cap_kmh < a.best.cap_kmh and a.economy_saving >= ECO_SHOW_SAVING:
+        extra = (f.m("speed_extra", d=f.dur(a.economy_extra_min)) if a.economy_extra_min > 1
+                 else f.m("speed_same"))
+        out.append(f.m("speed_eco", cap=f"{e.cap_kmh:.0f}", top=f"{a.baseline.cap_kmh:.0f}",
+                       saving=f.money(a.economy_saving), extra=extra, c=f.n(e.consumption_per_100)))
+    return out
+
+
+def _speed_tip(a: SpeedAdvice, f: Fmt) -> list[str]:
     b, o = a.best, a.baseline
     stops = f.m("speed_stops", n1=b.stops, n0=o.stops) if b.stops != o.stops else ""
     extra = f.m("speed_extra", d=f.dur(a.extra_min)) if a.extra_min > 1 else f.m("speed_same")
@@ -429,6 +464,8 @@ def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
             out.append(f.m("depart_from", t=f.t(leg.depart), place=place(pts[i]), soc=leg.start_level_pct,
                            temp=f.temp(leg.avg_temp_c), cons=f.n(leg.consumption_per_100)) if ev
                        else f.m("depart_from_ice", t=f.t(leg.depart), place=place(pts[i]), lvl=leg.start_level_pct))
+        if ev and leg.warmup_kwh >= WARMUP_SHOW_KWH:
+            out.append(_warmup_line(leg, v, f, i == 0))  # type: ignore[arg-type]
         out += _speed_lines(p.speed_advice[i] if i < len(p.speed_advice) else None, f)
         out += _leg_lines(leg, p, f)
         if home_leg:
@@ -586,6 +623,8 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
         "end_level_pct": round(leg.end_level_pct, 1),
         "min_level_pct": round(leg.min_level_pct, 1),
         "consumption_per_100km": round(leg.consumption_per_100, 2),
+        "warmup_kwh": round(getattr(leg, "warmup_kwh", 0.0), 2),
+        "parked_temp_c": getattr(leg, "parked_temp_c", None),
         "avg_temp_c": round(leg.avg_temp_c, 1),
         "feasible": leg.feasible,
         "stop_cost": round(leg.stop_cost, 2),
@@ -652,6 +691,8 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             "stays": [_stay_dict(x, f, names[i + 1]) for i, x in enumerate(p.stays)],
             "speed_advice": [None if a is None else {
                 "avg_temp_c": round(a.avg_temp_c, 1), "suggested_kmh": a.best.cap_kmh, "limit_kmh": a.baseline.cap_kmh,
+                "economy_kmh": a.cheapest.cap_kmh if a.cheapest else None,
+                "economy_saving": round(a.economy_saving, 2), "economy_extra_min": round(a.economy_extra_min),
                 "saving": round(a.saving, 2), "extra_min": round(a.extra_min),
                 "options": [{"kmh": o.cap_kmh, "consumption_per_100km": round(o.consumption_per_100, 1),
                              "total_min": round(o.total_min), "stops": o.stops, "cost": round(o.cost, 2),

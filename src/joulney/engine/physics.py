@@ -37,6 +37,12 @@ COLD_CAPACITY_MAX = 0.20
 COLD_CAPACITY_REF_C = 10.0
 # Battery heating while charging on AC in frost (kW drawn by the pack heater instead of the pack).
 AC_COLD_HEATER_KW = 1.0
+# After a long park the cabin and the pack have cooled to the air around the car; warming them up in the first
+# minutes of driving comes out of the battery (kWh per °C below the target, heat pump cars need less for the cabin).
+CABIN_WARMUP_KWH_PER_C = 0.04
+BATTERY_WARMUP_KWH_PER_C = 0.04
+BATTERY_WARMUP_TARGET_C = 15.0
+HEAT_PUMP_CABIN_SHARE = 0.6
 
 
 def interp(table: dict[float, float], x: float) -> float:
@@ -125,10 +131,19 @@ def dc_temp_factor(battery_temp_c: float) -> float:
     return max(0.25, 0.30 + 0.035 * battery_temp_c)
 
 
-def battery_temp_estimate(ambient_c: float, hours_driving: float, preconditioned: bool) -> float:
+def battery_temp_estimate(ambient_c: float, hours_driving: float, preconditioned: bool,
+                          start_c: float | None = None) -> float:
     if preconditioned:
         return 25.0
-    return min(25.0, ambient_c + 8.0 * hours_driving)
+    return min(25.0, max(ambient_c, start_c if start_c is not None else ambient_c) + 8.0 * hours_driving)
+
+
+def cold_start_kwh(ev: EVProfile, parked_c: float) -> float:
+    """Energy to warm the cabin and the pack of a car that has been parked at ``parked_c``."""
+    cabin = max(0.0, CABIN_TARGET_C - parked_c) * CABIN_WARMUP_KWH_PER_C
+    if ev.heat_pump:
+        cabin *= HEAT_PUMP_CABIN_SHARE
+    return cabin + max(0.0, BATTERY_WARMUP_TARGET_C - parked_c) * BATTERY_WARMUP_KWH_PER_C
 
 
 def curve_kw(curve: list[tuple[float, float]], soc_pct: float) -> float:

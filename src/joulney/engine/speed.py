@@ -16,7 +16,7 @@ from ..providers.routing import Route
 from .context import Ctx
 from .legs import LegResult, simulate_ev_leg, time_value_per_min
 
-SPEED_CANDIDATES = (100.0, 110.0, 120.0, 130.0)
+SPEED_CANDIDATES = (90.0, 100.0, 110.0, 120.0, 130.0)
 MIN_GAIN = 5.0  # trip currency – smaller differences are noise, keep the driver's own limit
 # Time behind the wheel is worth more to most drivers than waiting at a charger: at the planner's usual value
 # of time almost any trip would come out "drive 100 km/h".
@@ -44,6 +44,15 @@ class SpeedAdvice:
     baseline: SpeedOption  # the trip's own speed limit
     best: SpeedOption
     options: list[SpeedOption] = field(default_factory=list)
+    cheapest: SpeedOption | None = None  # lowest cost, whatever the time
+
+    @property
+    def economy_saving(self) -> float:
+        return self.baseline.cost - self.cheapest.cost if self.cheapest else 0.0
+
+    @property
+    def economy_extra_min(self) -> float:
+        return self.cheapest.total_min - self.baseline.total_min if self.cheapest else 0.0
 
     @property
     def suggest(self) -> bool:
@@ -86,7 +95,7 @@ def speed_advice(
     for cap in caps:
         slow = Ctx(replace(ctx.trip, max_speed_kmh=cap), ctx.weather, ctx.rates, ctx.fuel)
         result = simulate_ev_leg(slow, ev, route, depart, leg.start_level_pct, chargers, arrival_target_pct,
-                                 leg.direction)
+                                 leg.direction, leg.parked_temp_c)
         options.append(option(cap, result))
     options.sort(key=lambda o: o.cap_kmh)
 
@@ -96,4 +105,5 @@ def speed_advice(
     best = min((o for o in options if o.feasible), key=key, default=baseline)
     if key(baseline) - key(best) < MIN_GAIN:
         best = baseline
-    return SpeedAdvice(leg.avg_temp_c, baseline, best, options)
+    cheapest = min((o for o in options if o.feasible), key=lambda o: (round(o.cost, 2), -o.cap_kmh), default=None)
+    return SpeedAdvice(leg.avg_temp_c, baseline, best, options, cheapest)

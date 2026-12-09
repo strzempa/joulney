@@ -272,6 +272,8 @@ class EVProfile:
     arrival_soc_pct: float = 15.0
     dc_max_pct: float = 80.0
     preconditioning: bool = True
+    start_in_garage: bool = False  # leaves home from a garage – warmer cabin and pack at the start
+    garage_temp_c: float = 8.0
     home_tariff: EnergyTariff | DynamicTariff = field(default_factory=lambda: EnergyTariff(1.0))
     home_charge_efficiency: float = 0.9
     brand: str = ""  # lower-case make, e.g. "tesla" – selects owner pricing on brand networks

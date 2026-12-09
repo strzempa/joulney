@@ -24,6 +24,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   time, chargers and consumption.
 - **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Cold start and garage** – a car that stood in the cold spends energy warming the cabin and the pack in
+  the first minutes; tick "leaving from a garage" (`start_in_garage = true`, `garage_temp_c = 8`) and it
+  starts warmer. Nights at the destination use the stay's own parking setting. The speed advice also shows
+  the most economical cruising speed (90–130 km/h) with what it saves and how much longer it takes.
 - **Other ways to charge** – next to the recommended plan, every EV gets the cheapest, the fastest and the
   fewest-stops plan, plus plans on the networks with the most chargers along the route (Superchargers first
   for a Tesla), each with its cost, time and stops; near-identical plans are merged. In the web app a click

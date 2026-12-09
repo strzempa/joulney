@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from joulney.config import trip_from_dict
 from joulney.http import Http
 from joulney.planner import Planner
@@ -122,3 +124,36 @@ async def test_charging_alternatives():
     stops = lambda q: sum(len(leg.stops) for leg in q.legs)  # noqa: E731
     assert stops(by["fewest_stops"]) <= stops(p)
     assert all(not a.plan.alternatives and not a.plan.speed_advice for a in alts[1:])
+
+
+async def test_garage_start_needs_less_warmup(monkeypatch):
+    from . import offline
+
+    flat = offline.flat_weather
+    monkeypatch.setattr(offline, "flat_weather", lambda _t, start: flat(-8, start))
+
+    async def leg0(garage):
+        trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                               "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1,
+                                             "start_in_garage": garage}]})
+        return (await fake_plan(Planner(Http()), trip)).plans[0].legs[0]
+
+    out, gar = await leg0(False), await leg0(True)
+    assert out.parked_temp_c is None and gar.parked_temp_c == 8.0
+    assert out.warmup_kwh > gar.warmup_kwh > 0
+    assert out.energy_used - gar.energy_used == pytest.approx(out.warmup_kwh - gar.warmup_kwh, abs=0.01)
+
+
+async def test_most_economical_speed(monkeypatch):
+    from . import offline
+
+    flat = offline.flat_weather
+    monkeypatch.setattr(offline, "flat_weather", lambda _t, start: flat(5, start))
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00",
+                                    "max_speed_kmh": 140},
+                           "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1}]})
+    a = (await fake_plan(Planner(Http()), trip)).plans[0].speed_advice[0]
+    feasible = [o for o in a.options if o.feasible]
+    assert a.cheapest.cost == min(o.cost for o in feasible)
+    assert a.cheapest.cap_kmh <= a.best.cap_kmh and a.economy_saving >= a.saving - 1e-9
+    assert a.economy_extra_min >= 0

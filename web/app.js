@@ -20,7 +20,7 @@ const T = {
     stopPh: "np. Poznań, hotel…", stopDepart: "Start z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
     stopPrice: "Cena za kWh", removeStop: "Usuń przystanek", needStop: "Przystanek potrzebuje miejsca i godziny wyjazdu.",
     stopOrder: "Godziny wyjazdu muszą iść po kolei: start, kolejne przystanki, powrót.", stopCharger_name: "Ładowarka – {p}",
-    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h",
+    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h", legEco: "najtaniej przy {v} km/h (−{c}, +{m})",
     maxSpeedHint: "Tyle jedziesz autostradą i ekspresówką, jeśli przepisy pozwalają. Dla elektryka podpowiemy, czy przy danej temperaturze warto zwolnić.", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
     currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
@@ -44,6 +44,7 @@ const T = {
     name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy", pse: "Cena dynamiczna (PSE RCE + opłaty)",
     onlySc: "Ładuj w trasie tylko na Superchargerach",
+    garageStart: "Wyjeżdżam z garażu (cieplejsza bateria i kabina na starcie)",
     fuelType: "Paliwo", fuel_pb95: "Benzyna Pb95", fuel_pb98: "Benzyna Pb98", fuel_diesel: "Diesel (ON)", fuel_lpg: "LPG",
     tank: "Bak (l)", avgCons: "Średnie spalanie w trasie (l/100 km)",
     avgConsHint: "Tyle, ile auto pali w trasie przy ok. 110 km/h. Szybsza jazda, mróz i deszcz podniosą je w obliczeniach.",
@@ -79,7 +80,7 @@ const T = {
     stopPh: "e.g. Poznań, hotel…", stopDepart: "Leave the stop", stopCharger: "There is an AC charger (11 kW)",
     stopPrice: "Price per kWh", removeStop: "Remove stop", needStop: "A stop needs a place and a departure time.",
     stopOrder: "Departure times must be in order: start, each stop, return.", stopCharger_name: "Charger – {p}",
-    outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h",
+    outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h", legEco: "cheapest at {v} km/h (−{c}, +{m})",
     maxSpeedHint: "Your cruising speed on motorways and expressways where the law allows. For an EV we suggest whether slowing down pays off at the day's temperature.", noPay: "nothing to pay en route", noStops: "no stops",
     currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
@@ -103,6 +104,7 @@ const T = {
     name: "Name", startLevel: "Start (%)", homePrice: "Home electricity per kWh", arrivalBuffer: "Arrival buffer (%)",
     cheapPrice: "Off-peak per kWh", cheapHours: "Off-peak hours", pse: "Dynamic price (PSE RCE + fees)",
     onlySc: "Charge en route at Superchargers only",
+    garageStart: "Leaving from a garage (warmer battery and cabin at the start)",
     fuelType: "Fuel", fuel_pb95: "Petrol 95", fuel_pb98: "Petrol 98", fuel_diesel: "Diesel", fuel_lpg: "LPG",
     tank: "Tank (l)", avgCons: "Average consumption on trips (l/100 km)",
     avgConsHint: "What the car burns on a trip at about 110 km/h. Faster driving, frost and rain add to it in the calculation.",
@@ -252,6 +254,7 @@ function addVehicle(v = {}) {
   $(".v-cheap-hours", card).value = v.cheapHours ?? "";
   $(".v-pse", card).checked = Boolean(v.pse);
   $(".v-sc", card).checked = Boolean(v.sc);
+  $(".v-garage", card).checked = Boolean(v.garage);
   $(".v-fuel", card).value = v.fuel ?? "";
   $(".v-fueltype", card).value = v.fuelType || presets[sel.value]?.fuel || "pb95";
   $(".v-avg", card).value = v.avg ?? "";
@@ -313,7 +316,7 @@ function readVehicles() {
   return $$("#vehicles .vehicle").map((c) => ({
     preset: $(".preset", c).value, name: $(".v-name", c).value.trim(), level: num($(".v-level", c).value),
     home: num($(".v-home", c).value), arrival: num($(".v-arrival", c).value), cheap: num($(".v-cheap", c).value),
-    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, sc: $(".v-sc", c).checked, fuel: num($(".v-fuel", c).value),
+    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, sc: $(".v-sc", c).checked, garage: $(".v-garage", c).checked, fuel: num($(".v-fuel", c).value),
     fuelType: $(".v-fueltype", c).value, avg: num($(".v-avg", c).value), tank: num($(".v-tank", c).value),
     scale: num($(".v-scale", c).value),
   }));
@@ -398,6 +401,7 @@ function toConfig(d) {
         out.start_soc_pct = v.level ?? 100;
         out.arrival_soc_pct = v.arrival ?? 15;
         if (v.sc && p.brand === "tesla") out.charging_networks = ["tesla"];
+        if (v.garage) out.start_in_garage = true;
         if (v.pse) out.home_tariff = { source: "pse", adder: 0.45, vat: 0.23 };
         else if (v.cheap !== null && v.cheapHours) {
           out.home_tariff = { price_per_kwh: v.home ?? 1, currency: d.currency,
@@ -613,7 +617,9 @@ function legSummary(p, r) {
   const simple = all.length === 2 && p.return;
   const legs = all.map((l, i) => [simple ? t(i ? "returnLeg" : "outbound") : `${l.from} → ${l.to}`, l, p.speed_advice?.[i]]);
   const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
-  const speed = (a) => (a && a.suggested_kmh < a.limit_kmh ? `<span>${fmt(t("legSpeed"), { v: a.suggested_kmh })}</span>` : "");
+  const speed = (a) => (a && a.suggested_kmh < a.limit_kmh ? `<span>${fmt(t("legSpeed"), { v: a.suggested_kmh })}</span>` : "")
+    + (a && a.economy_kmh && a.economy_kmh < a.suggested_kmh && a.economy_saving >= 1
+      ? `<span>${fmt(t("legEco"), { v: a.economy_kmh, c: money(a.economy_saving, r.currency), m: dur(Math.max(0, a.economy_extra_min)) })}</span>` : "");
   return `<dl class="legs">${legs.map(([k, l, a]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
     <span>${l.stops.length ? fmt(t("legStops"), { m: dur(l.stop_min) }) : t("noStops")}</span>
     <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span>${speed(a)}</dd></div>`).join("")}</dl>`;

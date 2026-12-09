@@ -134,6 +134,8 @@ def vehicle_from(v: dict[str, Any], currency: str) -> Vehicle:
             arrival_soc_pct=float(spec.get("arrival_soc_pct", 15)),
             dc_max_pct=float(spec.get("dc_max_pct", 80)),
             preconditioning=bool(spec.get("preconditioning", True)),
+            start_in_garage=bool(spec.get("start_in_garage", False)),
+            garage_temp_c=float(spec.get("garage_temp_c", 8)),
             home_tariff=tariff_from(spec.get("home_tariff", 1.0), currency),
             home_charge_efficiency=float(spec.get("home_charge_efficiency", 0.9)),
             brand=str(spec.get("brand") or spec.get("name", "").split(" ")[0]).lower(),
