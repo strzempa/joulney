@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import statistics
 import urllib.request
 from dataclasses import dataclass
@@ -32,6 +33,22 @@ SNAPSHOT_SCHEMA = 1
 FIELDS = ["lat", "lon", "kw", "points", "operator", "name", "city", "price_kwh"]
 DC_CONNECTOR_HINTS = ("CHADEMO", "COMBO", "CCS", "TESLA", "GBT_DC", "DC")
 _PRICE_MIN, _PRICE_MAX = 0.3, 6.0  # PLN/kWh – anything outside is a data-entry error
+# In the live register ``literal`` is free text: often an id or a time window, sometimes a promotion or a start fee.
+_NOT_REGULAR = re.compile(r"promo|rabat|zniżk|znizk|darmo|gratis|abonament|subskryp|startow|minimaln|aplikacj",
+                          re.I)
+_LEGAL_FORM = re.compile(r"[\s,]+(sp(?:ółka|olka)\s+(?:z\s*o\.?\s*o\.?|akcyjna|komandytowa|jawna|cywilna)|"
+                         r"sp\.?\s*z\s*o\.?\s*o\.?|sp\.?\s*k\.?|s\.?\s*a\.?|sp\.?\s*j\.?|s\.?\s*c\.?)"
+                         r"(?=[\s,.]|$).*$", re.I)
+
+
+_ADDRESS = re.compile(r"\b\d{2}-\d{3}\b")  # Polish postal code
+
+
+def _clean_operator(name: str | None) -> str | None:
+    """'GreenWay Polska Sp. z o.o.' -> 'GreenWay Polska'."""
+    if not name:
+        return None
+    return _LEGAL_FORM.sub("", " ".join(str(name).split())).strip(" ,.") or str(name).strip()
 
 
 def _dc_interface_ids(dictionary: dict[str, Any]) -> set[int]:
@@ -56,11 +73,14 @@ def _dc_power(point: dict[str, Any], dc_interfaces: set[int], dc_modes: set[int]
 
 
 def _kwh_price(entry: dict[str, Any] | None) -> float | None:
-    """The plain per-kWh price of a point (promotions, described in ``literal``, are skipped when possible)."""
+    """The regular per-kWh price of a point for a customer without a contract.
+
+    Promotions and start fees (recognised by their ``literal``) are skipped; of several regular prices (e.g. day
+    and night) the higher one is taken – an estimate should not promise the cheapest hour."""
     if not entry:
         return None
     rows = [p for p in entry.get("prices", []) if str(p.get("unit", "")).lower() == "kwh"]
-    plain = [p for p in rows if not p.get("literal")] or rows
+    plain = [p for p in rows if not _NOT_REGULAR.search(str(p.get("literal") or ""))] or rows
     values = []
     for p in plain:
         try:
@@ -69,7 +89,7 @@ def _kwh_price(entry: dict[str, Any] | None) -> float | None:
             continue
         if _PRICE_MIN <= v <= _PRICE_MAX:
             values.append(v)
-    return min(values) if values else None
+    return max(values) if values else None
 
 
 def build_snapshot(raw: dict[str, Any]) -> dict[str, Any]:
@@ -79,7 +99,7 @@ def build_snapshot(raw: dict[str, Any]) -> dict[str, Any]:
     dc_interfaces, dc_modes = _dc_interface_ids(dictionary), _dc_mode_ids(dictionary)
     operators = {o["id"]: o for o in data["operator"]}
     pools = {p["id"]: p for p in data["pool"]}
-    stations = {s["id"]: s for s in data["station"] if s.get("type", "E") == "E"}
+    stations = {s["id"]: s for s in data["station"] if s.get("type", "E") == "E" and not s.get("suspended")}
     dynamic = {d["point_id"]: d for d in data["dynamic"]}
 
     per_station: dict[int, dict[str, Any]] = {}
@@ -103,11 +123,14 @@ def build_snapshot(raw: dict[str, Any]) -> dict[str, Any]:
         if lat is None or lon is None:
             continue
         op = operators.get(pool.get("operator_id"), {})
-        operator = pool.get("operator_name") or op.get("short_name") or op.get("name") or None
+        operator = _clean_operator(pool.get("operator_name") or op.get("name") or op.get("short_name"))
         city = (st.get("location") or {}).get("city") or pool.get("city") or ""
         price = round(statistics.median(acc["prices"]), 2) if acc["prices"] else None
+        name = " ".join(str(pool.get("name") or "").split())
+        if not name or _ADDRESS.search(name):  # some sites are named by their street address
+            name = operator or "DC"
         rows.append([round(float(lat), 5), round(float(lon), 5), round(acc["kw"]), acc["points"], operator,
-                     pool.get("name") or operator or "EIPA", city, price])
+                     name, city, price])
     rows.sort(key=lambda r: (r[0], r[1]))
     generated = raw["point"].get("generated") if isinstance(raw.get("point"), dict) else None
     return {"schema": SNAPSHOT_SCHEMA, "source": "EIPA (UDT)", "generated": generated, "fields": FIELDS,

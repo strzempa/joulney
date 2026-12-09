@@ -195,7 +195,7 @@ def test_eipa_snapshot_keeps_dc_stations_with_power_and_plain_kwh_price():
     rows = [dict(zip(snap["fields"], r, strict=True)) for r in snap["stations"]]
     assert len(rows) == 1  # the AC-only town post and the gas station are left out
     st = rows[0]
-    assert st["kw"] == 150 and st["points"] == 2 and st["operator"] == "SzybkaSieć"
+    assert st["kw"] == 150 and st["points"] == 2 and st["operator"] == "Szybka Sieć"
     assert st["lat"] == 51.28 and st["city"] == "Kępno"  # station without coordinates uses its pool's
     assert st["price_kwh"] == 2.34  # median of 2.29 and 2.39; the night promo and per-minute price are skipped
 
