@@ -15,7 +15,7 @@ from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
 from .geo import resample
 from .http import BaseHttp, FetchError
-from .models import Charger, DynamicTariff, EVProfile, ICEProfile, Trip, Vehicle
+from .models import NETWORK_ALIASES, Charger, DynamicTariff, EVProfile, ICEProfile, Trip, Vehicle, in_network
 from .providers.chargers import Overpass
 from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate
 from .providers.eipa import EipaStations
@@ -85,6 +85,7 @@ class VehiclePlan:
     warnings: list[str] = field(default_factory=list)
     round_trip: bool = False
     speed_advice: list[SpeedAdvice | None] = field(default_factory=list)  # per leg (EVs)
+    alternatives: list[ChargingAlternative] = field(default_factory=list)  # other ways to charge (EVs)
 
     @property
     def outbound(self) -> LegResult:
@@ -121,6 +122,33 @@ class VehiclePlan:
     @property
     def label(self) -> str:
         return f"{self.vehicle.name} [{self.variant}]"
+
+
+@dataclass
+class ChargingAlternative:
+    """Another way to charge on the same route: a different objective or a single network."""
+
+    keys: list[str]  # "recommended", "cheapest", "fastest", "fewest_stops", "network:<name>", "any_network"
+    plan: VehiclePlan
+    fallback: bool = False  # the network alone could not do it – other chargers fill the gaps
+
+    def same_as(self, other: ChargingAlternative) -> bool:
+        """Practically the same plan: as many stops, within a few złoty and minutes."""
+        a, b = self.plan, other.plan
+        return (sum(len(x.stops) for x in a.legs) == sum(len(x.stops) for x in b.legs)
+                and abs(a.total_cost - b.total_cost) < ALT_SAME_COST and abs(a.total_min - b.total_min) < ALT_SAME_MIN)
+
+
+# How each alternative weighs money against time (trip currency per minute, in PLN) and extra stops (minutes).
+ALT_OBJECTIVES: dict[str, dict[str, float]] = {
+    "cheapest": {"time_value_pln_h": 0.6, "stop_hassle_min": 0.0},
+    "fastest": {"time_value_pln_h": 600.0},
+    "fewest_stops": {"stop_hassle_min": 90.0},
+}
+MAX_NETWORK_ALTERNATIVES = 3
+MIN_NETWORK_CHARGERS = 2
+ALT_SAME_COST = 5.0  # trip currency
+ALT_SAME_MIN = 5.0
 
 
 @dataclass
@@ -409,7 +437,7 @@ class Planner:
     def _home_price(self, ctx: Ctx, ev: EVProfile) -> float:
         return ctx.money(ev.home_tariff.cheapest_price(), ev.home_tariff.currency)
 
-    def _plan_ev(self, ctx: Ctx, ev: EVProfile, info: RouteInfo) -> VehiclePlan:
+    def _plan_ev(self, ctx: Ctx, ev: EVProfile, info: RouteInfo, extras: bool = True) -> VehiclePlan:
         """Every leg with its charging stops and every stay with its charging decision, chosen together: how
         full to arrive at a stop depends on what charging there and on the following legs costs."""
         trip = ctx.trip
@@ -484,8 +512,8 @@ class Planner:
             speed_advice(ctx, ev, info.legs[i], deps[i], leg, info.chargers[i],
                          max(ev.min_soc_pct, float(int(leg.end_level_pct))), energy_value)
             for i, leg in enumerate(legs)
-        ]
-        return VehiclePlan(
+        ] if extras else []
+        result = VehiclePlan(
             vehicle=ev,
             variant=info.variant,
             legs=legs,
@@ -499,6 +527,48 @@ class Planner:
             round_trip=trip.round_trip,
             speed_advice=advice,
         )
+        if extras:
+            result.alternatives = self._alternatives(ctx, ev, info, result)
+        return result
+
+    def _alternatives(self, ctx: Ctx, ev: EVProfile, info: RouteInfo, main: VehiclePlan) -> list[ChargingAlternative]:
+        """The same trip charged differently: cheapest, fastest, fewest stops, and on single networks."""
+        out = [ChargingAlternative(["recommended"], main)]
+
+        def add(key: str, plan: VehiclePlan, fallback: bool = False) -> None:
+            alt = ChargingAlternative([key], plan, fallback)
+            same = next((a for a in out if a.same_as(alt) and a.fallback == fallback), None)
+            if same is not None:
+                same.keys.append(key)
+            else:
+                out.append(alt)
+
+        for key, o in ALT_OBJECTIVES.items():
+            knobs = replace(ctx, time_value_per_min=ctx.money(o["time_value_pln_h"], "PLN") / 60
+                            if "time_value_pln_h" in o else ctx.time_value_per_min,
+                            stop_hassle_min=o.get("stop_hassle_min", ctx.stop_hassle_min))
+            add(key, self._plan_ev(knobs, ev, info, extras=False))
+
+        counts: dict[str, int] = {}
+        for chargers in info.chargers:
+            for c in {(c.name, round(c.lat or 0, 3), round(c.lon or 0, 3)): c for c in chargers}.values():
+                for n in NETWORK_ALIASES:
+                    if c.in_network([n]):
+                        counts[n] = counts.get(n, 0) + 1
+        nets = [n for n, k in sorted(counts.items(), key=lambda x: -x[1]) if k >= MIN_NETWORK_CHARGERS]
+        own = [n for n in nets if n == ev.brand]  # a brand network (Tesla) is always worth showing its owner
+        for n in (own + [n for n in nets if n not in own])[:MAX_NETWORK_ALTERNATIVES + len(own)]:
+            if ev.charging_networks == [n]:
+                continue
+            plan = self._plan_ev(ctx, replace(ev, charging_networks=[n]), info, extras=False)
+            stops = [st for leg in plan.legs for st in leg.stops]
+            on_net = sum(in_network(st.name, st.operator, [n]) for st in stops)
+            if stops and on_net * 2 < len(stops):  # mostly other networks – not really a plan on this one
+                continue
+            add(f"network:{n}", plan, on_net < len(stops))
+        if ev.charging_networks:
+            add("any_network", self._plan_ev(ctx, replace(ev, charging_networks=[]), info, extras=False))
+        return out
 
     def _plan_ice(self, ctx: Ctx, ice: ICEProfile, info: RouteInfo) -> VehiclePlan:
         trip = ctx.trip

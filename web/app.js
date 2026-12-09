@@ -56,6 +56,8 @@ const T = {
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
       simulation: "Symuluję jazdę, ładowanie i noc…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje",
+    alts: "Inne sposoby ładowania", altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
+    colAlt: "Wariant", colAltStops: "Postoje", altNoStops: "bez ładowania w trasie",
     strategy: "Strategia", checklist: "Checklista", infeasible: "nie dojedzie", best: "najtańszy",
     kindEv: "elektryczny", kindIce: "spalinowy",
     routeNames: { fastest: "najszybsza", no_tolls: "bez bramek" },
@@ -113,6 +115,8 @@ const T = {
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
       simulation: "Simulating driving, charging and the night…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops",
+    alts: "Other ways to charge", altsHint: "Click a row to see its stops on the map.",
+    colAlt: "Option", colAltStops: "Stops", altNoStops: "no charging en route",
     strategy: "Strategy", checklist: "Checklist", infeasible: "can't make it", best: "cheapest",
     kindEv: "electric", kindIce: "combustion",
     routeNames: { fastest: "fastest", no_tolls: "no tolls" },
@@ -559,18 +563,48 @@ function renderResult(r) {
         ${legSummary(p, r)}
         <h3>${t("strategy")}</h3>
         <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
+        ${altTable(p, i, r)}
         <h3>${t("checklist")}</h3>
         ${Object.entries(p.checklist).map(([sec, items]) => `<h4>${esc(sec.charAt(0) + sec.slice(1).toLowerCase())}</h4><ul class="checks">${items.map((it) =>
           `<li><label><input type="checkbox"> <span>${esc(it)}</span></label></li>`).join("")}</ul>`).join("")}
       </div>
     </details>`).join("");
   $$("#plans details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) selectPlan(Number(d.dataset.plan), false); }));
+  $$("#plans .alts tbody tr").forEach((tr) => tr.addEventListener("click", () => selectAlt(Number(tr.dataset.plan), Number(tr.dataset.alt))));
 
   const w = $("#warnings");
   w.hidden = !r.warnings.length;
   w.innerHTML = r.warnings.map((x) => `<p><svg aria-hidden="true"><use href="#i-warn"></use></svg><span>${esc(x)}</span></p>`).join("");
   $("#sources").innerHTML = Object.entries(r.sources).map(([k, v]) => `<li><span translate="no">${esc(k)}</span>: ${esc(v)}</li>`).join("");
   selectPlan(rows[0]?.i ?? 0, false);
+}
+
+function altTable(p, i, r) {
+  const alts = p.alternatives || [];
+  if (alts.length < 2) return "";
+  const base = alts[0];
+  const delta = (x, f) => `${x >= 0 ? "+" : "−"}${f(Math.abs(x))}`;
+  return `<h3>${t("alts")}</h3><p class="hint">${t("altsHint")}</p>
+    <div class="table-wrap"><table class="alts"><thead><tr><th scope="col">${t("colAlt")}</th>
+    <th scope="col" class="num">${t("colCost")}</th><th scope="col" class="num">${t("colTime")}</th>
+    <th scope="col" class="num">${t("colAltStops")}</th></tr></thead><tbody>${alts.map((a, k) => `
+    <tr data-plan="${i}" data-alt="${k}" class="${k ? "" : "sel"}">
+      <th scope="row"><button type="button" class="rowlink" aria-pressed="${!k}">${esc(a.label)}</button>
+        <span class="route-name">${a.stops.length ? a.stops.map((s) => `${esc(s.name)} ${s.level_in_pct}→${s.level_out_pct}%`).join(" · ") : t("altNoStops")}</span></th>
+      <td class="num">${money(a.cost_total, r.currency)}${k ? `<span class="route-name">${delta(a.cost_total - base.cost_total, (x) => money(x, r.currency))}</span>` : ""}</td>
+      <td class="num">${dur(a.time_min)}${k ? `<span class="route-name">${delta(a.time_min - base.time_min, dur)}</span>` : ""}</td>
+      <td class="num">${a.stops.length}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function selectAlt(i, k) {
+  const p = lastResult.plans[i];
+  $$(`#plans details[data-plan="${i}"] .alts tbody tr`).forEach((tr) => {
+    const on = Number(tr.dataset.alt) === k;
+    tr.classList.toggle("sel", on);
+    $(".rowlink", tr)?.setAttribute("aria-pressed", String(on));
+  });
+  drawMap(lastResult, p, p.alternatives[k]);
+  $("#map")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
 }
 
 function legSummary(p, r) {
@@ -593,6 +627,11 @@ function selectPlan(i, scroll = true) {
     tr.classList.toggle("sel", on);
     $(".rowlink", tr)?.setAttribute("aria-pressed", String(on));
   });
+  $$(`#plans details[data-plan="${i}"] .alts tbody tr`).forEach((tr) => {
+    const on = tr.dataset.alt === "0";
+    tr.classList.toggle("sel", on);
+    $(".rowlink", tr)?.setAttribute("aria-pressed", String(on));
+  });
   drawMap(r, p);
   if (scroll) {
     const d = $(`#plans details[data-plan="${i}"]`);
@@ -604,7 +643,7 @@ function selectPlan(i, scroll = true) {
   }
 }
 
-function drawMap(r, p) {
+function drawMap(r, p, alt = null) {
   if (!globalThis.L) return;
   if (!map) {
     map = L.map("map", { scrollWheelZoom: false });
@@ -625,7 +664,8 @@ function drawMap(r, p) {
   L.circleMarker(g[0], { radius: 7, color: "#22262b", weight: 2, fillColor: "#ffffff", fillOpacity: 1 }).addTo(mapLayers);
   geoms.slice(0, back && geoms.length > 1 ? -1 : undefined).forEach((gg) =>
     L.circleMarker(gg[gg.length - 1], { radius: 7, color: "#22262b", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(mapLayers));
-  for (const leg of p.legs || [p.outbound, p.return].filter(Boolean)) {
+  const legs = alt ? [{ stops: alt.stops.map((s) => ({ ...s, kind: "charge" })) }] : p.legs || [p.outbound, p.return].filter(Boolean);
+  for (const leg of legs) {
     for (const s of leg.stops) {
       if (s.lat == null) continue;
       const label = s.kind === "charge"

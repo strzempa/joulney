@@ -24,6 +24,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   time, chargers and consumption.
 - **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Other ways to charge** – next to the recommended plan, every EV gets the cheapest, the fastest and the
+  fewest-stops plan, plus plans on the networks with the most chargers along the route (Superchargers first
+  for a Tesla), each with its cost, time and stops; near-identical plans are merged. In the web app a click
+  on a row shows its stops on the map.
 - **Speed advice** – motorways and expressways are driven at your cruising speed (legal limits from the map
   apply), so driving fast costs what it really does; for an EV the planner re-runs each leg at 100–130 km/h
   and suggests a lower cruise-control limit when, at that day's temperature, it saves enough (often a whole

@@ -9,7 +9,7 @@ from .engine.legs import LegResult
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
 from .models import EVProfile, ICEProfile
-from .planner import PlanResult, VehiclePlan
+from .planner import ChargingAlternative, PlanResult, VehiclePlan
 
 MSG: dict[str, dict[str, str]] = {
     "pl": {
@@ -65,6 +65,13 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
         "speed_tip": "   ↳ przy {temp} jedź maks. {cap} km/h zamiast {top}: zużycie {c1} zamiast {c0} kWh/100 km{stops}, {saving} taniej, {extra}. Zużycie przy limicie: {table}.",
         "speed_stops": ", postojów {n1} zamiast {n0}",
+        "alts": "Inne sposoby ładowania – {v}",
+        "alt_recommended": "Polecany (plan wyżej)", "alt_cheapest": "Najtańszy", "alt_fastest": "Najszybszy",
+        "alt_fewest_stops": "Najmniej postojów", "alt_network": "Tylko {n}", "alt_any_network": "Wszystkie sieci",
+        "alt_fallback": " (sieć ma luki – część postojów u innych)",
+        "alt_line": "{label}: {cost}, {time}, postojów {n}{delta}",
+        "alt_delta": " ({dc} / {dt} wobec polecanego)",
+        "alt_no_stops": "bez ładowania w trasie",
         "speed_extra": "{d} dłużej", "speed_same": "w podobnym czasie",
         "ck_speed": "Tempomat maks. {cap} km/h{where} – powyżej zużycie przy {temp} rośnie szybciej niż zyskujesz czasu.",
         "ck_sentry_off": "Wyłącz Sentry Mode na noc – zaoszczędzisz ~{pct}% baterii ({why}).",
@@ -140,6 +147,13 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
         "speed_tip": "   ↳ at {temp} keep to {cap} km/h instead of {top}: {c1} instead of {c0} kWh/100 km{stops}, {saving} cheaper, {extra}. Consumption by limit: {table}.",
         "speed_stops": ", {n1} stops instead of {n0}",
+        "alts": "Other ways to charge – {v}",
+        "alt_recommended": "Recommended (plan above)", "alt_cheapest": "Cheapest", "alt_fastest": "Fastest",
+        "alt_fewest_stops": "Fewest stops", "alt_network": "{n} only", "alt_any_network": "Any network",
+        "alt_fallback": " (gaps in the network – some stops elsewhere)",
+        "alt_line": "{label}: {cost}, {time}, {n} stops{delta}",
+        "alt_delta": " ({dc} / {dt} vs recommended)",
+        "alt_no_stops": "no charging en route",
         "speed_extra": "{d} longer", "speed_same": "about the same time",
         "ck_speed": "Cruise control at most {cap} km/h{where} – above that, at {temp}, energy use grows faster than the time you gain.",
         "ck_sentry_off": "Turn Sentry Mode off overnight – saves ~{pct}% ({why}).",
@@ -330,6 +344,42 @@ def _windows_text(intervals: list[tuple[datetime, datetime]]) -> str:
     return ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in intervals)
 
 
+NETWORK_NAMES = {"tesla": "Tesla Supercharger", "ionity": "Ionity", "greenway": "GreenWay", "orlen": "Orlen Charge",
+                 "powerdot": "Powerdot", "eleport": "Eleport", "fastned": "Fastned", "allego": "Allego", "enbw": "EnBW"}
+
+
+def alt_label(a: ChargingAlternative, f: Fmt) -> str:
+    parts = []
+    for k in a.keys:
+        if k.startswith("network:"):
+            n = k.split(":", 1)[1]
+            parts.append(f.m("alt_network", n=NETWORK_NAMES.get(n, n)))
+        else:
+            parts.append(f.m("alt_" + k))
+    return " = ".join(parts) + (f.m("alt_fallback") if a.fallback else "")
+
+
+def _signed(f: Fmt, x: float, fmt: Any) -> str:
+    return ("+" if x >= 0 else "−") + fmt(abs(x))
+
+
+def alternative_lines(p: VehiclePlan, f: Fmt) -> list[str]:
+    if len(p.alternatives) < 2:
+        return []
+    base = p.alternatives[0].plan
+    out = []
+    for i, a in enumerate(p.alternatives):
+        q = a.plan
+        stops = [s for leg in q.legs for s in leg.stops]
+        delta = "" if i == 0 else f.m("alt_delta", dc=_signed(f, q.total_cost - base.total_cost, f.money),
+                                     dt=_signed(f, q.total_min - base.total_min, f.dur))
+        out.append(f.m("alt_line", label=alt_label(a, f), cost=f.money(q.total_cost), time=f.dur(q.total_min),
+                       n=len(stops), delta=delta))
+        out.append("   ↳ " + (" · ".join(f"{s.name} {s.level_in_pct:.0f}→{s.level_out_pct:.0f}%" for s in stops)
+                              or f.m("alt_no_stops")))
+    return out
+
+
 def place(loc: Any) -> str:
     """Short place name: what the user typed, else the geocoder's first component."""
     return str(loc.query or loc.name or "?").split(",")[0].strip()
@@ -502,6 +552,11 @@ def render_text(res: PlanResult) -> str:
         lines.append(f.m("strategy", v=f.label(p)))
         lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in strategy(p, res, f)]
         lines.append("")
+        alts = alternative_lines(p, f)
+        if alts:
+            lines.append(f.m("alts", v=f.label(p)))
+            lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in alts]
+            lines.append("")
         lines.append(f.m("checklist", v=f.label(p)))
         for section, items in checklist(p, res, f).items():
             lines.append(f"  {f.m(section)}:")
@@ -602,6 +657,17 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                              "total_min": round(o.total_min), "stops": o.stops, "cost": round(o.cost, 2),
                              "feasible": o.feasible} for o in a.options],
             } for a in p.speed_advice],
+            "alternatives": [{
+                "keys": a.keys, "label": alt_label(a, f), "fallback": a.fallback,
+                "cost_total": round(a.plan.total_cost, 2), "cost_en_route": round(a.plan.cost_en_route, 2),
+                "time_min": round(a.plan.total_min), "stop_min": round(a.plan.stop_min),
+                "feasible": a.plan.feasible,
+                "stops": [{"leg": i, "name": s.name, "operator": s.operator, "route_km": round(s.route_km, 1),
+                           "lat": s.lat, "lon": s.lon, "power_kw": s.power_kw,
+                           "level_in_pct": round(s.level_in_pct), "level_out_pct": round(s.level_out_pct),
+                           "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3)}
+                          for i, leg in enumerate(a.plan.legs) for s in leg.stops],
+            } for a in p.alternatives],
             "strategy": strategy(p, res, f),
             "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
         })

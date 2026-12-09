@@ -18,6 +18,9 @@ class Ctx:
     rates: Rates
     fuel: FuelPrices | None = None
     warnings: list[str] = field(default_factory=list)
+    # Objective knobs for alternative charging plans (None = the planner's defaults).
+    time_value_per_min: float | None = None
+    stop_hassle_min: float | None = None
 
     @property
     def currency(self) -> str:

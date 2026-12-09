@@ -183,12 +183,22 @@ class IdleFeeRule:
 
 
 # How a charging network shows up in operator / station names (OSM, EIPA, community data).
+def in_network(name: str, operator: str | None, networks: list[str]) -> bool:
+    """Whether a charger (by its name and operator) belongs to one of the named networks."""
+    who = f"{operator or ''} {name}".lower()
+    return any(alias in who for n in networks for alias in NETWORK_ALIASES.get(n.lower(), (n.lower(),)))
+
+
 NETWORK_ALIASES: dict[str, tuple[str, ...]] = {
     "tesla": ("tesla", "supercharger"),
     "ionity": ("ionity",),
     "greenway": ("greenway", "green way"),
     "orlen": ("orlen",),
     "powerdot": ("powerdot", "power dot"),
+    "eleport": ("eleport",),
+    "fastned": ("fastned",),
+    "allego": ("allego",),
+    "enbw": ("enbw",),
 }
 
 
@@ -217,8 +227,7 @@ class Charger:
         return self.tariff.currency
 
     def in_network(self, networks: list[str]) -> bool:
-        who = f"{self.operator or ''} {self.name}".lower()
-        return any(alias in who for n in networks for alias in NETWORK_ALIASES.get(n.lower(), (n.lower(),)))
+        return in_network(self.name, self.operator, networks)
 
     def for_brand(self, brand: str) -> Charger:
         """This charger as priced for a car of ``brand`` (owner pricing where the network has one)."""

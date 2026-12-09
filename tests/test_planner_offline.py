@@ -106,3 +106,19 @@ async def test_speed_advice_depends_on_temperature(monkeypatch):
     assert not warm.suggest
     speeds = [o.consumption_per_100 for o in cold.options]
     assert speeds == sorted(speeds)
+
+
+async def test_charging_alternatives():
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1}]})
+    p = (await fake_plan(Planner(Http()), trip)).plans[0]
+    alts = p.alternatives
+    assert alts[0].keys[0] == "recommended" and alts[0].plan is p
+    keys = [k for a in alts for k in a.keys]
+    assert len(keys) == len(set(keys)) and {"cheapest", "fastest", "fewest_stops"} <= set(keys)
+    by = {k: a.plan for a in alts for k in a.keys}
+    assert by["cheapest"].total_cost <= p.total_cost + 0.01
+    assert by["fastest"].total_min <= p.total_min + 0.5
+    stops = lambda q: sum(len(leg.stops) for leg in q.legs)  # noqa: E731
+    assert stops(by["fewest_stops"]) <= stops(p)
+    assert all(not a.plan.alternatives and not a.plan.speed_advice for a in alts[1:])

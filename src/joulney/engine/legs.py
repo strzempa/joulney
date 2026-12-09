@@ -129,6 +129,8 @@ def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime) -> tupl
 
 def time_value_per_min(ctx: Ctx) -> float:
     """What a minute is worth in trip currency (trading stop time against charging price)."""
+    if ctx.time_value_per_min is not None:
+        return ctx.time_value_per_min
     per_h = ctx.trip.time_value_per_hour
     if per_h is None:
         per_h = ctx.money(DEFAULT_TIME_VALUE_PLN_H, "PLN")
@@ -204,7 +206,8 @@ def _optimal_stops(
         minutes = (STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60
                    + times.minutes(c.power_kw, factor, ev.pct(arr), ev.pct(out)))
         money = ctx.money((out - arr) / DC_EFFICIENCY * c.tariff.price_at(plug) + c.session_fee, c.currency)
-        penalty = STOP_HASSLE_MIN + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
+        hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
+        penalty = hassle + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
         if ev.charging_networks and not c.in_network(ev.charging_networks):
             penalty += OFF_NETWORK_PENALTY_MIN
         return money + (minutes + penalty) * vot, minutes
