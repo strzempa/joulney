@@ -555,7 +555,8 @@ function renderResult(r) {
   $("#output").hidden = false;
   $("#empty").hidden = true;
   $("#verdict").textContent = r.verdict;
-  $("#routeVerdicts").innerHTML = r.route_verdicts.map((v) => `<li>${esc(v)}</li>`).join("");
+  $("#routeVerdicts").innerHTML = [...r.route_verdicts, ...(r.break_even_lines || [])]
+    .map((v) => `<li>${esc(v)}</li>`).join("");
   const rows = [...r.plans].map((p, i) => ({ p, i })).sort((a, b) => a.p.cost.total - b.p.cost.total);
   const cheapest = rows[0]?.p;
   $("#table").innerHTML = `<thead><tr><th scope="col">${t("colVehicle")}</th><th scope="col" class="num">${t("colCost")}</th>

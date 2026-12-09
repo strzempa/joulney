@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -24,6 +25,9 @@ MSG: dict[str, dict[str, str]] = {
         "verdict_route": "Trasa „{r}”: {cheap} taniej o {saving} niż {other}, {time}.",
         "verdict_head_slower": "Na tej samej trasie („{r}”) {cheap} wychodzi taniej o {saving} niż {other}, ale jedzie dłużej o {extra}.",
         "verdict_head_dominant": "Na tej samej trasie („{r}”) {cheap} wygrywa: taniej o {saving} niż {other} i nie wolniej.",
+        "be_ev_cheaper": "{ev} jest tańszy od {ice}, dopóki średnia cena na ładowarkach w trasie nie przekroczy {x}/kWh (teraz {y}/kWh za {kwh} kWh, przy tych samych postojach).",
+        "be_ice_cheaper": "{ev} byłby tańszy od {ice}, gdyby średnia cena na ładowarkach w trasie spadła poniżej {x}/kWh (teraz {y}/kWh za {kwh} kWh, przy tych samych postojach).",
+        "be_never": "{ev} nie wygra z {ice} nawet przy darmowych ładowarkach w trasie – różnicę robią pozostałe koszty.",
         "verdict_strategies": "Różne trasy, różne auta: najtańsza opcja to {cheap} ({c1}, {t1}), najszybsza – {fast} ({c2}, {t2}).",
         "slower_by": "wolniej o {d}", "faster_by": "szybciej o {d}", "same_time": "w podobnym czasie",
         "table": "Porównanie",
@@ -139,6 +143,9 @@ MSG: dict[str, dict[str, str]] = {
         "verdict_route": "Route “{r}”: {cheap} is {saving} cheaper than {other}, {time}.",
         "verdict_head_slower": "On the same route (“{r}”) {cheap} is {saving} cheaper than {other}, but takes {extra} longer.",
         "verdict_head_dominant": "On the same route (“{r}”) {cheap} wins: {saving} cheaper than {other} and no slower.",
+        "be_ev_cheaper": "{ev} is cheaper than {ice} as long as the average price at chargers on the way stays below {x}/kWh (now {y}/kWh for {kwh} kWh, with the same stops).",
+        "be_ice_cheaper": "{ev} would be cheaper than {ice} if the average price at chargers on the way fell below {x}/kWh (now {y}/kWh for {kwh} kWh, with the same stops).",
+        "be_never": "{ev} does not beat {ice} even with free chargers on the way – the other costs make the difference.",
         "verdict_strategies": "Across routes and cars: the cheapest option is {cheap} ({c1}, {t1}), the fastest is {fast} ({c2}, {t2}).",
         "slower_by": "{d} slower", "faster_by": "{d} faster", "same_time": "in about the same time",
         "table": "Comparison",
@@ -704,13 +711,56 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
     return out
 
 
+@dataclass
+class BreakEven:
+    ev: VehiclePlan
+    ice: VehiclePlan
+    kwh: float  # charged on the way
+    price_now: float  # average energy price there (session fees aside)
+    price_max: float  # the average price at which the EV costs as much as the ICE car
+
+
+def break_evens(res: PlanResult) -> list[BreakEven]:
+    """For each EV (its cheapest plan): the average charging price on the way at which it costs as much as the
+    cheapest combustion car on the same route – with the same stops, everything else unchanged."""
+    ices = [p for p in res.plans if p.vehicle.kind != "ev"]
+    if not ices:
+        return []
+    out, seen = [], set()
+    for ev in sorted((p for p in res.plans if p.vehicle.kind == "ev"), key=lambda p: p.total_cost):
+        if ev.vehicle.name in seen:
+            continue
+        seen.add(ev.vehicle.name)
+        stops = [s for leg in ev.legs for s in leg.stops if s.kind == "charge" and s.amount > 0]
+        kwh = sum(s.amount for s in stops)
+        if kwh < 1:
+            continue
+        ice = min([p for p in ices if p.variant == ev.variant] or ices, key=lambda p: p.total_cost)
+        now = sum(s.amount * s.unit_price for s in stops) / kwh
+        out.append(BreakEven(ev, ice, kwh, now, now + (ice.total_cost - ev.total_cost) / kwh))
+    return out
+
+
+def break_even_lines(res: PlanResult, f: Fmt) -> list[str]:
+    out = []
+    for b in break_evens(res):
+        args = {"ev": b.ev.vehicle.name, "ice": b.ice.vehicle.name, "x": f.money(b.price_max),
+                "y": f.money(b.price_now), "kwh": f.n(b.kwh, 0)}
+        if b.price_max <= 0:
+            out.append(f.m("be_never", **args))
+        else:
+            out.append(f.m("be_ev_cheaper" if b.price_max >= b.price_now else "be_ice_cheaper", **args))
+    return out
+
+
 def render_text(res: PlanResult) -> str:
     trip = res.trip
     f = Fmt(trip.lang, trip.currency)
     o = " → ".join([trip.origin.name or trip.origin.query or "", *(place(s.location) for s in trip.stops)])
     d = trip.destination.name or trip.destination.query or ""
     lines = [f.m("title", o=o, d=d) + f" ({f.m('round') if trip.round_trip else f.m('oneway')})", ""]
-    lines += ["» " + verdict(res, f), *["  " + x for x in route_verdicts(res, f)], "", f.m("table"),
+    lines += ["» " + verdict(res, f), *["  " + x for x in route_verdicts(res, f)],
+              *["  " + x for x in break_even_lines(res, f)], "", f.m("table"),
               *_table(res, f), ""]
     for p in sorted(res.plans, key=lambda p: p.total_cost):
         lines.append(f.m("strategy", v=f.label(p)))
@@ -884,6 +934,10 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
     return {
         "verdict": verdict(res, f),
         "route_verdicts": route_verdicts(res, f),
+        "break_even": [{"ev": b.ev.vehicle.name, "ice": b.ice.vehicle.name, "variant": b.ev.variant,
+                        "kwh": round(b.kwh, 1), "price_now": round(b.price_now, 2),
+                        "price_max": round(b.price_max, 2)} for b in break_evens(res)],
+        "break_even_lines": break_even_lines(res, f),
         "currency": res.trip.currency,
         "cheapest": f.label(cheap),
         "fastest": f.label(fast),

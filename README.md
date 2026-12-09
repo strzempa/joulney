@@ -24,6 +24,9 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   time, chargers and consumption.
 - **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Up to what charging price is the EV cheaper?** – under the verdict: the average price at chargers on the
+  way at which the EV costs as much as the cheapest combustion car on the same route (same stops, everything
+  else unchanged), next to today's average.
 - **Will I make it?** – the recommended plan is driven again in worse conditions than forecast (5°C colder,
   +10% consumption for headwind and wet roads, chargers 25% slower, a 10 min queue at every stop) with the same
   stops and charge-to levels. It says how low the battery gets and where, and if that is under 5% – which stop to

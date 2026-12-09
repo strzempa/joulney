@@ -283,3 +283,24 @@ def test_stress_test_flags_a_tight_plan():
     if low.fix_to_pct is not None:  # the advice raises the charge-to level where it matters
         assert low.fix_to_pct > low.fix_from_pct
     assert st.extra_min >= 10  # at least one queue
+
+
+def test_dc_price_break_even():
+    from types import SimpleNamespace as NS
+
+    from joulney.report import Fmt, break_even_lines, break_evens
+
+    def plan(kind, name, cost, stops=()):
+        legs = [NS(stops=[NS(kind="charge", amount=a, unit_price=p) for a, p in stops])]
+        return NS(vehicle=NS(kind=kind, name=name), variant="fastest", total_cost=cost, legs=legs)
+
+    ev = plan("ev", "EV", 500.0, [(100, 2.0), (100, 2.4)])  # 200 kWh at 2.20 on average + 60 zł else
+    res = NS(plans=[ev, plan("ice", "ICE", 560.0)])
+    (b,) = break_evens(res)
+    assert b.price_now == pytest.approx(2.2) and b.price_max == pytest.approx(2.5)  # 60 zł spare over 200 kWh
+    assert "nie przekroczy 2,50 zł/kWh" in break_even_lines(res, Fmt("pl", "PLN"))[0]
+    res = NS(plans=[ev, plan("ice", "ICE", 400.0)])
+    assert "spadła poniżej 1,70 zł/kWh" in break_even_lines(res, Fmt("pl", "PLN"))[0]
+    res = NS(plans=[ev, plan("ice", "ICE", 50.0)])  # cheaper than the EV's other costs
+    assert "nawet przy darmowych" in break_even_lines(res, Fmt("pl", "PLN"))[0]
+    assert break_evens(NS(plans=[plan("ev", "EV", 50.0), plan("ice", "ICE", 100.0)])) == []  # no charging on the way
