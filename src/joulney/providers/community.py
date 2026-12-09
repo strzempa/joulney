@@ -17,7 +17,7 @@ from ..models import EnergyTariff, IdleFeeRule, TimeWindow
 
 _LOGGER = logging.getLogger(__name__)
 
-DEFAULT_BASE_URL = "https://raw.githubusercontent.com/joulney/joulney/main/src/joulney/data/"
+DEFAULT_BASE_URL = "https://raw.githubusercontent.com/strzempa/joulney/main/src/joulney/data/"
 
 
 def _bundled(name: str) -> dict[str, Any]:

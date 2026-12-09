@@ -21,7 +21,7 @@ from . import __version__
 
 _LOGGER = logging.getLogger(__name__)
 
-DEFAULT_USER_AGENT = f"joulney/{__version__} (+https://github.com/joulney/joulney)"
+DEFAULT_USER_AGENT = f"joulney/{__version__} (+https://github.com/strzempa/joulney)"
 
 # Minimum seconds between requests to the same host (usage policies of public instances).
 HOST_MIN_INTERVAL = {

@@ -70,7 +70,7 @@ battery, consumption table per speed, charging curve, AC limit, home tariff with
 > The manifest requires the `joulney` package from PyPI, so publish it (`uv build && uv publish`) before
 > installing the integration in a real Home Assistant.
 
-Install via HACS as a custom repository (`https://github.com/joulney/joulney`, category *Integration*) or copy
+Install via HACS as a custom repository (`https://github.com/strzempa/joulney`, category *Integration*) or copy
 `custom_components/joulney` into your config directory.
 
 1. *Settings → Devices & services → Add integration → Joulney* – home location defaults to your HA home zone;

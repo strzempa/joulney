@@ -28,8 +28,8 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 joulney = "joulney.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/joulney/joulney"
-Issues = "https://github.com/joulney/joulney/issues"
+Homepage = "https://github.com/strzempa/joulney"
+Issues = "https://github.com/strzempa/joulney/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/joulney"]
