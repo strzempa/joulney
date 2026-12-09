@@ -18,7 +18,11 @@ MSG: dict[str, dict[str, str]] = {
         "verdict_tradeoff": "Wybór {cheap} oszczędzi Ci {saving} względem {fast}, ale wydłuży podróż łącznie o {extra}.",
         "verdict_dominant": "{best} wygrywa w obu kategoriach: najtańszy ({cost}) i najszybszy ({time}).",
         "verdict_single": "{best}: koszt {cost}, czas {time}.",
-        "verdict_route": "Trasa „{r}”: {cheap} taniej o {saving} niż {other}, różnica czasu {extra}.",
+        "verdict_route": "Trasa „{r}”: {cheap} taniej o {saving} niż {other}, {time}.",
+        "verdict_head_slower": "Na tej samej trasie („{r}”) {cheap} wychodzi taniej o {saving} niż {other}, ale jedzie dłużej o {extra}.",
+        "verdict_head_dominant": "Na tej samej trasie („{r}”) {cheap} wygrywa: taniej o {saving} niż {other} i nie wolniej.",
+        "verdict_strategies": "Różne trasy, różne auta: najtańsza opcja to {cheap} ({c1}, {t1}), najszybsza – {fast} ({c2}, {t2}).",
+        "slower_by": "wolniej o {d}", "faster_by": "szybciej o {d}", "same_time": "w podobnym czasie",
         "table": "Porównanie",
         "col_vehicle": "Pojazd [trasa]", "col_energy": "Energia/paliwo", "col_tolls": "Opłaty drog.",
         "col_total": "Razem", "col_drive": "Jazda", "col_stops": "Postoje", "col_time": "Czas łącznie",
@@ -26,7 +30,8 @@ MSG: dict[str, dict[str, str]] = {
         "strategy": "Strategia – {v}",
         "start_ev": "{t} start z {soc:.0f}% baterii ({temp} po drodze, śr. zużycie {cons} kWh/100 km).",
         "start_ice": "{t} start z {lvl:.0f}% baku (śr. spalanie {cons} l/100 km).",
-        "stop_charge": "{t} {name} ({kw:.0f} kW, km {km:.0f}): ładuj {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
+        "kw_assumed": "moc nieznana, przyjęto {kw:.0f} kW",
+        "stop_charge": "{t} {name} ({kw}, km {km:.0f}): ładuj {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
         "stop_refuel": "{t} tankowanie ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
         "last_stop": "   ↳ ostatni postój przed celem: ładuj tylko do {b:.0f}% – wystarczy na dojazd z ~{arr:.0f}% buforem; powyżej 80% moc spada, a koszt rośnie.",
         "cheaper_here": "   ↳ doładowanie tutaj do {b:.0f}% wychodzi taniej niż dokupienie tej energii u celu lub w drodze powrotnej.",
@@ -79,7 +84,11 @@ MSG: dict[str, dict[str, str]] = {
         "verdict_tradeoff": "Choosing {cheap} saves you {saving} compared with {fast}, but adds {extra} to the trip.",
         "verdict_dominant": "{best} wins on both: cheapest ({cost}) and fastest ({time}).",
         "verdict_single": "{best}: cost {cost}, time {time}.",
-        "verdict_route": "Route “{r}”: {cheap} is {saving} cheaper than {other}, time difference {extra}.",
+        "verdict_route": "Route “{r}”: {cheap} is {saving} cheaper than {other}, {time}.",
+        "verdict_head_slower": "On the same route (“{r}”) {cheap} is {saving} cheaper than {other}, but takes {extra} longer.",
+        "verdict_head_dominant": "On the same route (“{r}”) {cheap} wins: {saving} cheaper than {other} and no slower.",
+        "verdict_strategies": "Across routes and cars: the cheapest option is {cheap} ({c1}, {t1}), the fastest is {fast} ({c2}, {t2}).",
+        "slower_by": "{d} slower", "faster_by": "{d} faster", "same_time": "in about the same time",
         "table": "Comparison",
         "col_vehicle": "Vehicle [route]", "col_energy": "Energy/fuel", "col_tolls": "Tolls",
         "col_total": "Total", "col_drive": "Driving", "col_stops": "Stops", "col_time": "Total time",
@@ -87,7 +96,8 @@ MSG: dict[str, dict[str, str]] = {
         "strategy": "Strategy – {v}",
         "start_ev": "{t} depart with {soc:.0f}% ({temp} on the way, avg {cons} kWh/100 km).",
         "start_ice": "{t} depart with {lvl:.0f}% fuel (avg {cons} l/100 km).",
-        "stop_charge": "{t} {name} ({kw:.0f} kW, km {km:.0f}): charge {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
+        "kw_assumed": "power unknown, assuming {kw:.0f} kW",
+        "stop_charge": "{t} {name} ({kw}, km {km:.0f}): charge {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
         "stop_refuel": "{t} refuel ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
         "last_stop": "   ↳ last stop before the destination: charge only to {b:.0f}% – enough to arrive with a ~{arr:.0f}% buffer; above 80% power drops and cost rises.",
         "cheaper_here": "   ↳ topping up to {b:.0f}% here is cheaper than buying that energy at the destination or on the way back.",
@@ -179,10 +189,27 @@ def _pl_day(dt: datetime) -> str:
     return ["pon", "wt", "śr", "czw", "pt", "sob", "nd"][dt.weekday()]
 
 
+def _same_route_pair(res: PlanResult, variant: str) -> tuple[Any, Any] | None:
+    """Cheapest plan on a route and the cheapest plan of a *different vehicle* on the same route."""
+    ps = sorted((p for p in res.plans if p.variant == variant), key=lambda p: p.total_cost)
+    if not ps:
+        return None
+    other = next((p for p in ps[1:] if p.vehicle.name != ps[0].vehicle.name), None)
+    return (ps[0], other) if other else None
+
+
 def verdict(res: PlanResult, f: Fmt) -> str:
+    """Headline. With several vehicles it compares them on the same route – never a car on a toll-free
+    detour against another car on the motorway; that cross-strategy view is a separate line."""
     cheap, fast = res.cheapest, res.fastest
     if len(res.plans) == 1:
         return f.m("verdict_single", best=f.label(cheap), cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
+    pair = _same_route_pair(res, cheap.variant)
+    if pair:
+        a, b = pair
+        key = "verdict_head_dominant" if a.total_min <= b.total_min + 1 else "verdict_head_slower"
+        return f.m(key, r=f.route(a.variant), cheap=a.vehicle.name, other=b.vehicle.name,
+                   saving=f.money(b.total_cost - a.total_cost), extra=f.dur(a.total_min - b.total_min))
     if cheap is fast or (cheap.total_min <= fast.total_min + 1):
         return f.m("verdict_dominant", best=f.label(cheap), cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
     return f.m(
@@ -196,15 +223,22 @@ def verdict(res: PlanResult, f: Fmt) -> str:
 
 def route_verdicts(res: PlanResult, f: Fmt) -> list[str]:
     out = []
+    head_route = res.cheapest.variant if len(res.plans) > 1 and _same_route_pair(res, res.cheapest.variant) else None
     for variant in res.routes:
-        ps = sorted((p for p in res.plans if p.variant == variant), key=lambda p: p.total_cost)
-        if len(ps) < 2:
+        pair = _same_route_pair(res, variant)
+        if not pair or variant == head_route:
             continue
-        a, b = ps[0], ps[-1]
-        diff = a.total_min - b.total_min
+        a, b = pair
+        diff = round(a.total_min - b.total_min)
+        time = (f.m("same_time") if abs(diff) <= 1
+                else f.m("slower_by" if diff > 0 else "faster_by", d=f.dur(abs(diff))))
         out.append(f.m("verdict_route", r=f.route(variant), cheap=a.vehicle.name, other=b.vehicle.name,
-                       saving=f.money(b.total_cost - a.total_cost),
-                       extra=("+" if diff >= 0 else "−") + f.dur(abs(diff))))
+                       saving=f.money(b.total_cost - a.total_cost), time=time))
+    cheap, fast = res.cheapest, res.fastest
+    if head_route and cheap.variant != fast.variant and cheap.vehicle.name != fast.vehicle.name:
+        out.append(f.m("verdict_strategies", cheap=f.label(cheap), fast=f.label(fast),
+                       c1=f.money(cheap.total_cost), t1=f.dur(cheap.total_min),
+                       c2=f.money(fast.total_cost), t2=f.dur(fast.total_min)))
     return out
 
 
@@ -239,7 +273,8 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
     for s in leg.stops:
         conf = f.m("est") if s.price_confidence in ("estimate", "") else ""
         if s.kind == "charge":
-            out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=s.power_kw or 0, km=s.route_km,
+            kw = f.m("kw_assumed", kw=s.power_kw or 0) if s.power_assumed else f"{s.power_kw or 0:.0f}\u00a0kW"
+            out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=kw, km=s.route_km,
                            a=s.level_in_pct, b=s.level_out_pct, m=s.minutes, cost=f.money(s.cost),
                            price=f.money(s.unit_price), conf=conf))
             if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
@@ -425,13 +460,14 @@ def _leg_dict(leg: LegResult | None) -> dict[str, Any] | None:
         "consumption_per_100km": round(leg.consumption_per_100, 2),
         "avg_temp_c": round(leg.avg_temp_c, 1),
         "feasible": leg.feasible,
+        "stop_cost": round(leg.stop_cost, 2),
         "stops": [
             {
                 "kind": s.kind, "name": s.name, "operator": s.operator, "route_km": round(s.route_km, 1),
                 "lat": s.lat, "lon": s.lon, "arrive": s.arrive.isoformat(), "depart": s.depart.isoformat(),
                 "level_in_pct": round(s.level_in_pct, 1), "level_out_pct": round(s.level_out_pct, 1),
                 "amount": round(s.amount, 2), "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3),
-                "power_kw": s.power_kw, "price_confidence": s.price_confidence,
+                "power_kw": s.power_kw, "power_assumed": s.power_assumed, "price_confidence": s.price_confidence,
                 "last_before_destination": s.last_before_destination,
             }
             for s in leg.stops

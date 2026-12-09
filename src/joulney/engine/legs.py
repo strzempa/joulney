@@ -11,11 +11,24 @@ from ..models import Charger, EVProfile, ICEProfile
 from ..providers.routing import Route
 from .charging import simulate_charge
 from .context import Ctx
-from .physics import battery_temp_estimate, ev_segment_kwh, ice_segment_l, segment_hours
+from .physics import (
+    DC_EFFICIENCY,
+    battery_temp_estimate,
+    curve_kw,
+    dc_temp_factor,
+    ev_segment_kwh,
+    ice_segment_l,
+    segment_hours,
+)
 
 STOP_OVERHEAD_MIN = 4.0  # parking, plugging in, paying
 DETOUR_SPEED_KMH = 40.0
 LAST_STOP_MARGIN = 1.03
+# Planning-only weights (they steer the choice of stops, they are not added to the reported time):
+STOP_HASSLE_MIN = 6.0  # every extra stop is a nuisance beyond its minutes – avoids 3-km hops
+SLOW_CHARGER_PENALTY_MIN = 25.0  # a stop below Trip.min_charger_kw – used only when it clearly pays off
+MIN_CHARGE_PCT = 5.0
+DEFAULT_TIME_VALUE_PLN_H = 30.0
 
 
 @dataclass
@@ -32,6 +45,7 @@ class Stop:
     unit_price: float  # trip currency per kWh / l at arrival
     operator: str | None = None
     power_kw: float | None = None
+    power_assumed: bool = False
     lat: float | None = None
     lon: float | None = None
     country: str | None = None
@@ -112,6 +126,126 @@ def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime) -> tupl
     return _Profile(km, en, hr), temps
 
 
+def time_value_per_min(ctx: Ctx) -> float:
+    """What a minute is worth in trip currency (trading stop time against charging price)."""
+    per_h = ctx.trip.time_value_per_hour
+    if per_h is None:
+        per_h = ctx.money(DEFAULT_TIME_VALUE_PLN_H, "PLN")
+    return per_h / 60
+
+
+class _ChargeTimes:
+    """Minutes to charge between two SoCs on a charger of given power – cumulative tables, cached per power."""
+
+    def __init__(self, ev: EVProfile) -> None:
+        self.ev = ev
+        self._tables: dict[tuple[float, float], list[float]] = {}
+
+    def minutes(self, power_kw: float, temp_factor: float, a_pct: float, b_pct: float) -> float:
+        key = (power_kw, round(temp_factor, 2))
+        tab = self._tables.get(key)
+        if tab is None:
+            tab, acc = [0.0], 0.0
+            for i in range(200):
+                p = max(1.0, min(power_kw, curve_kw(self.ev.charge_curve, i * 0.5)) * temp_factor)
+                acc += self.ev.battery_kwh * 0.005 / p * 60
+                tab.append(acc)
+            self._tables[key] = tab
+        return self._at(tab, b_pct) - self._at(tab, a_pct)
+
+    @staticmethod
+    def _at(tab: list[float], pct: float) -> float:
+        x = min(200.0, max(0.0, pct * 2))
+        i = min(199, int(x))
+        return tab[i] + (tab[i + 1] - tab[i]) * (x - i)
+
+
+def _optimal_stops(
+    ctx: Ctx,
+    ev: EVProfile,
+    prof: _Profile,
+    depart: datetime,
+    start_kwh: float,
+    dc: list[Charger],
+    target_end: float,
+) -> list[tuple[Charger, float, bool]] | None:
+    """Choose charging stops for the whole leg at once (cheapest in time *and* money), not greedily.
+
+    Each stop charges just enough to reach the next one with the reserve (or the destination with the
+    target), so energy is bought where it is fast and cheap. Returns [(charger, charge_to_kwh, last)] or
+    None when no combination of stops reaches the destination.
+    """
+    end_km = prof.km[-1]
+    reserve = ev.kwh(ev.min_soc_pct)
+    cap = ev.battery_kwh
+    min_step = ev.kwh(MIN_CHARGE_PCT)
+    vot = time_value_per_min(ctx)
+    times = _ChargeTimes(ev)
+    min_kw = ctx.trip.min_charger_kw
+
+    # label: (objective, extra hours so far, arrival kWh, previous label key, charge_to at previous)
+    labels: dict[tuple[int, int], tuple[float, float, float, tuple[int, int] | None, float]] = {}
+    for j, c in enumerate(dc):
+        arr = start_kwh - prof.E(c.route_km)
+        if arr >= reserve - 1e-6:
+            labels[(j, round(ev.pct(arr)))] = (0.0, 0.0, arr, None, 0.0)
+    best_end: tuple[float, tuple[int, int], float] | None = None
+
+    def edge(i: int, arr: float, extra_h: float, out: float) -> tuple[float, float]:
+        """(objective, minutes) of charging at dc[i] from arr to out."""
+        c = dc[i]
+        plug = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
+        if ev.preconditioning:
+            factor = 1.0
+        else:
+            wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, plug)
+            factor = dc_temp_factor(battery_temp_estimate(wx.temp_c, prof.H(c.route_km), False))
+        minutes = (STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60
+                   + times.minutes(c.power_kw, factor, ev.pct(arr), ev.pct(out)))
+        money = ctx.money((out - arr) / DC_EFFICIENCY * c.tariff.price_at(plug) + c.session_fee, c.currency)
+        penalty = STOP_HASSLE_MIN + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
+        return money + (minutes + penalty) * vot, minutes
+
+    for i, c in enumerate(dc):
+        mine = [(k, v) for k, v in labels.items() if k[0] == i]
+        for key, (obj, extra_h, arr, _prev, _out) in mine:
+            # to the destination
+            need = (prof.E(end_km) - prof.E(c.route_km) + target_end) * LAST_STOP_MARGIN
+            if arr < need <= cap + 1e-6:
+                out = min(cap, max(need, arr + min_step))
+                o, _m = edge(i, arr, extra_h, out)
+                if best_end is None or obj + o < best_end[0]:
+                    best_end = (obj + o, key, out)
+            # to a later charger
+            for j in range(i + 1, len(dc)):
+                d = dc[j]
+                if d.route_km <= c.route_km + 0.5:
+                    continue
+                hop = prof.E(d.route_km) - prof.E(c.route_km)
+                need = hop + reserve
+                if need > cap + 1e-6:
+                    break
+                if need <= arr:
+                    continue  # no need to stop at c to reach d: that path is covered without this stop
+                out = min(cap, max(need, arr + min_step))
+                o, m = edge(i, arr, extra_h, out)
+                nkey = (j, round(ev.pct(out - hop)))
+                cand = (obj + o, extra_h + m / 60, out - hop, key, out)
+                if nkey not in labels or cand[0] < labels[nkey][0]:
+                    labels[nkey] = cand
+    if best_end is None:
+        return None
+    plan: list[tuple[Charger, float, bool]] = []
+    _o, key, out = best_end
+    last = True
+    k: tuple[int, int] | None = key
+    while k is not None:
+        plan.append((dc[k[0]], out, last))
+        _obj, _eh, _arr, prev, prev_out = labels[k]
+        k, out, last = prev, prev_out, False
+    return plan[::-1]
+
+
 def simulate_ev_leg(
     ctx: Ctx,
     ev: EVProfile,
@@ -135,9 +269,54 @@ def simulate_ev_leg(
     warnings: list[str] = []
     feasible = True
     min_soc = soc
-    dc = sorted((c for c in chargers if c.kind == "DC" and c.route_km is not None), key=lambda c: c.route_km)
+    dc = sorted((c.for_brand(ev.brand) for c in chargers if c.kind == "DC" and c.route_km is not None),
+                key=lambda c: c.route_km)
 
-    for _ in range(60):
+    def stop_at(c: Charger, soc_in: float, to_kwh: float, last: bool) -> None:
+        nonlocal extra_h
+        arrive = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
+        wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, arrive)
+        precond = ev.preconditioning
+        btemp = battery_temp_estimate(wx.temp_c, prof.H(c.route_km), precond)
+        detour_min = 2 * c.detour_km / DETOUR_SPEED_KMH * 60
+        plug = arrive + timedelta(minutes=detour_min / 2 + STOP_OVERHEAD_MIN)
+        sess = simulate_charge(ev, c, plug, ev.pct(soc_in), ev.pct(to_kwh), btemp, wx.temp_c)
+        leave = sess.done + timedelta(minutes=detour_min / 2)
+        stops.append(
+            Stop(
+                kind="charge",
+                name=c.name,
+                route_km=c.route_km,
+                arrive=arrive,
+                depart=leave,
+                level_in_pct=ev.pct(soc_in),
+                level_out_pct=ev.pct(to_kwh),
+                amount=sess.kwh_grid,
+                cost=ctx.money(sess.energy_cost + c.session_fee, c.currency),
+                unit_price=ctx.money(c.tariff.price_at(plug), c.currency),
+                operator=c.operator,
+                power_kw=c.power_kw,
+                power_assumed=c.power_assumed,
+                lat=c.lat,
+                lon=c.lon,
+                price_confidence=c.price_confidence,
+                last_before_destination=last,
+                battery_temp_c=btemp,
+                preconditioned=precond,
+            )
+        )
+        extra_h += (leave - arrive).total_seconds() / 3600
+
+    need_total = prof.E(end_km) - prof.E(pos)
+    plan = None if soc - need_total >= target_end - 1e-6 else _optimal_stops(ctx, ev, prof, depart, soc, dc,
+                                                                                target_end)
+    for c, to_kwh, last in plan or []:
+        soc_in = soc - (prof.E(c.route_km) - prof.E(pos))
+        min_soc = min(min_soc, soc_in)
+        stop_at(c, soc_in, to_kwh, last)
+        soc, pos = to_kwh, c.route_km
+
+    for _ in range(0 if plan is not None else 60):
         need_end = prof.E(end_km) - prof.E(pos)
         if soc - need_end >= target_end - 1e-6:
             break
@@ -154,7 +333,6 @@ def simulate_ev_leg(
         c = max(pool, key=lambda x: (min(x.power_kw, 150), -x.detour_km, x.route_km))
         soc_in = soc - (prof.E(c.route_km) - prof.E(pos))
         min_soc = min(min_soc, soc_in)
-        arrive = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
         need_after = (prof.E(end_km) - prof.E(c.route_km) + target_end) * LAST_STOP_MARGIN
         last = need_after <= dc_cap
         if last:
@@ -169,37 +347,7 @@ def simulate_ev_leg(
                 if need_after > cap:
                     warnings.append("full_charge_insufficient")
         to_kwh = min(cap, max(to_kwh, soc_in + ev.kwh(5)))
-        wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, arrive)
-        precond = ev.preconditioning
-        btemp = battery_temp_estimate(wx.temp_c, prof.H(c.route_km), precond)
-        detour_min = 2 * c.detour_km / DETOUR_SPEED_KMH * 60
-        plug = arrive + timedelta(minutes=detour_min / 2 + STOP_OVERHEAD_MIN)
-        sess = simulate_charge(ev, c, plug, ev.pct(soc_in), ev.pct(to_kwh), btemp, wx.temp_c)
-        leave = sess.done + timedelta(minutes=detour_min / 2)
-        cost = ctx.money(sess.energy_cost + c.session_fee, c.currency)
-        stops.append(
-            Stop(
-                kind="charge",
-                name=c.name,
-                route_km=c.route_km,
-                arrive=arrive,
-                depart=leave,
-                level_in_pct=ev.pct(soc_in),
-                level_out_pct=ev.pct(to_kwh),
-                amount=sess.kwh_grid,
-                cost=cost,
-                unit_price=ctx.money(c.tariff.price_at(plug), c.currency),
-                operator=c.operator,
-                power_kw=c.power_kw,
-                lat=c.lat,
-                lon=c.lon,
-                price_confidence=c.price_confidence,
-                last_before_destination=last,
-                battery_temp_c=btemp,
-                preconditioned=precond,
-            )
-        )
-        extra_h += (leave - arrive).total_seconds() / 3600
+        stop_at(c, soc_in, to_kwh, last)
         soc, pos = to_kwh, c.route_km
 
     end_soc = soc - (prof.E(end_km) - prof.E(pos))

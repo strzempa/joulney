@@ -99,6 +99,7 @@ async def test_overpass_merges_mirrors_and_ignores_slow_or_broken(monkeypatch):
     from joulney.providers import chargers
 
     monkeypatch.setattr(chargers, "MIRROR_DEADLINE_S", 0.2)
+    monkeypatch.setattr(chargers, "ALL_FAILED_RETRY_DELAY_S", 0)
     el = lambda i: {"type": "node", "id": i, "lat": 52.0, "lon": 16.0, "tags": {}}  # noqa: E731
 
     class FakeHttp:
@@ -152,3 +153,25 @@ async def test_overpass_reuses_merged_result():
     first = await ov.query("x", ttl=3600)
     second = await ov.query("x", ttl=3600)
     assert first == second and http.calls == 2  # second query answered from the merged cache
+
+
+def test_untagged_station_of_dc_network_is_kept_as_unknown_power_dc():
+    from joulney.providers.chargers import parse_element
+
+    el = {"type": "node", "id": 1, "lat": 51.6, "lon": 17.8,
+          "tags": {"amenity": "charging_station", "operator": "GreenWay"}}
+    _id, _name, _op, _lat, _lon, power, dc, _cap, _price = parse_element(el)
+    assert dc and power is None
+    city_post = {"type": "node", "id": 2, "lat": 51.6, "lon": 17.8,
+                 "tags": {"amenity": "charging_station", "operator": "Gmina", "socket:type2": "2"}}
+    assert parse_element(city_post)[6] is False
+
+
+async def test_tesla_owner_tariff_from_community_data():
+    from joulney.providers.community import CommunityData
+
+    cd = CommunityData(None, "")
+    brands, tariff = await cd.owner_tariff("Tesla", "PL", "DC", 250)
+    general, _idle, _conf = await cd.charger_tariff("Tesla", "PL", "DC", 250)
+    assert brands == ("tesla",) and tariff.price < general.price
+    assert await cd.owner_tariff("GreenWay", "PL", "DC", 50) is None

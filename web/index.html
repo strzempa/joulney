@@ -64,6 +64,9 @@
           <label><span data-i18n="currency"></span>
             <select name="currency"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select></label>
         </div>
+        <label class="with-hint"><span data-i18n="minKw"></span>
+          <input type="number" inputmode="numeric" name="min_kw" min="0" max="350" step="10" value="100" aria-describedby="minKwHint">
+          <small id="minKwHint" class="hint" data-i18n="minKwHint"></small></label>
       </section>
 
       <section aria-labelledby="h-vehicles">

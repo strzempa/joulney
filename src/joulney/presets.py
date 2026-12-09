@@ -12,30 +12,30 @@ _TESLA_CURVE = [(0, 170), (10, 250), (20, 240), (30, 200), (40, 160), (50, 130),
 
 PRESETS: dict[str, dict[str, Any]] = {
     "tesla-model-3-lr": {
-        "type": "ev", "name": "Tesla Model 3 Long Range", "battery_kwh": 75.0, "mass_kg": 1850,
+        "type": "ev", "brand": "tesla", "name": "Tesla Model 3 Long Range", "battery_kwh": 75.0, "mass_kg": 1850,
         "consumption": {50: 10.5, 90: 13.5, 110: 16.0, 130: 19.5, 150: 24.0},
         "charge_curve": _TESLA_CURVE, "ac_max_kw": 11, "heat_pump": True, "standby_w": 25, "sentry_w": 250,
     },
     "tesla-model-y-lr": {
-        "type": "ev", "name": "Tesla Model Y Long Range", "battery_kwh": 75.0, "mass_kg": 2000,
+        "type": "ev", "brand": "tesla", "name": "Tesla Model Y Long Range", "battery_kwh": 75.0, "mass_kg": 2000,
         "consumption": {50: 12.5, 90: 15.5, 110: 18.0, 130: 21.5, 150: 26.5},
         "charge_curve": _TESLA_CURVE, "ac_max_kw": 11, "heat_pump": True, "standby_w": 25, "sentry_w": 250,
     },
     "vw-id4-77": {
-        "type": "ev", "name": "Volkswagen ID.4 Pro 77 kWh", "battery_kwh": 77.0, "mass_kg": 2120,
+        "type": "ev", "brand": "volkswagen", "name": "Volkswagen ID.4 Pro 77 kWh", "battery_kwh": 77.0, "mass_kg": 2120,
         "consumption": {50: 13.5, 90: 16.5, 110: 19.5, 130: 23.5, 150: 28.5},
         "charge_curve": [(0, 110), (10, 135), (30, 130), (50, 100), (60, 85), (70, 70), (80, 55), (90, 25),
                          (100, 7)],
         "ac_max_kw": 11, "heat_pump": False, "standby_w": 20, "sentry_w": 0,
     },
     "hyundai-ioniq5-77": {
-        "type": "ev", "name": "Hyundai Ioniq 5 77 kWh", "battery_kwh": 74.0, "mass_kg": 2000,
+        "type": "ev", "brand": "hyundai", "name": "Hyundai Ioniq 5 77 kWh", "battery_kwh": 74.0, "mass_kg": 2000,
         "consumption": {50: 12.5, 90: 16.0, 110: 19.0, 130: 23.0, 150: 28.0},
         "charge_curve": [(0, 200), (10, 235), (50, 230), (65, 200), (75, 150), (80, 110), (90, 50), (100, 10)],
         "ac_max_kw": 11, "heat_pump": True, "standby_w": 20, "sentry_w": 0,
     },
     "generic-ev-60": {
-        "type": "ev", "name": "Generic EV 60 kWh", "battery_kwh": 60.0, "mass_kg": 1800,
+        "type": "ev", "brand": "generic", "name": "Generic EV 60 kWh", "battery_kwh": 60.0, "mass_kg": 1800,
         "consumption": {50: 12.5, 90: 15.5, 110: 18.5, 130: 22.0, 150: 27.0},
         "charge_curve": [(0, 100), (10, 120), (40, 110), (60, 85), (80, 50), (90, 25), (100, 7)],
         "ac_max_kw": 11, "heat_pump": False, "standby_w": 25, "sentry_w": 0,

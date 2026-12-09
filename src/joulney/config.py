@@ -130,6 +130,7 @@ def vehicle_from(v: dict[str, Any], currency: str) -> Vehicle:
             preconditioning=bool(spec.get("preconditioning", True)),
             home_tariff=tariff_from(spec.get("home_tariff", 1.0), currency),
             home_charge_efficiency=float(spec.get("home_charge_efficiency", 0.9)),
+            brand=str(spec.get("brand") or spec.get("name", "").split(" ")[0]).lower(),
         )
         if "consumption_scale" in spec:
             ev.consumption = {k: x * float(spec["consumption_scale"]) for k, x in ev.consumption.items()}
@@ -186,6 +187,8 @@ def trip_from_dict(d: dict[str, Any]) -> Trip:
         vehicles=vehicles,
         routes=routes,
         max_speed_kmh=float(t.get("max_speed_kmh", 130)),
+        min_charger_kw=float(t.get("min_charger_kw", 100)),
+        time_value_per_hour=None if t.get("time_value_per_hour") is None else float(t["time_value_per_hour"]),
         stay=stay,
         currency=currency,
         lang=d.get("lang", "pl"),

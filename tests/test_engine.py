@@ -151,3 +151,34 @@ def test_stay_sentry_drain():
     d = estimate_drain(ctx_for([ev], -5), ev, Stay(sentry=True), 52, 17, at(12, 18), at(13, 8))
     assert d.total_with_sentry > d.total_no_sentry * 5
     assert d.sentry_pct == pytest.approx(100 * 0.25 * 14 / 75, rel=0.01)
+
+
+def test_ev_leg_no_micro_hop_between_neighbouring_chargers():
+    """Review case: 64% → 80% at km 129, then 79% → 100% at a 50 kW charger 3 km later. One stop is enough."""
+    ctx = ctx_for([EV], temp=-1)
+    chargers = [
+        Charger("Fast", "DC", 150, EnergyTariff(2.59), lat=52, lon=17, route_km=129),
+        Charger("Slow next door", "DC", 50, EnergyTariff(2.59), lat=52, lon=17, route_km=132),
+        Charger("Fast later", "DC", 150, EnergyTariff(2.59), lat=52, lon=17, route_km=300),
+    ]
+    leg = simulate_ev_leg(ctx, EV, straight_route(430), at(12, 8), 100, chargers, arrival_target_pct=15)
+    assert leg.feasible
+    assert [s.name for s in leg.stops if s.name == "Slow next door"] == []
+    kms = [s.route_km for s in leg.stops]
+    assert all(b - a > 20 for a, b in zip(kms, kms[1:], strict=False))
+
+
+def test_ev_leg_prefers_fast_charger_over_slow_one():
+    ctx = ctx_for([EV], temp=0)
+    chargers = [Charger("Lidl", "DC", 50, EnergyTariff(2.40), lat=52, lon=17, route_km=220),
+                Charger("HPC", "DC", 250, EnergyTariff(2.69), lat=52, lon=17, route_km=240)]
+    leg = simulate_ev_leg(ctx, EV, straight_route(450), at(12, 8), 100, chargers, arrival_target_pct=15)
+    assert [s.name for s in leg.stops] == ["HPC"]
+
+
+def test_owner_price_applies_only_to_matching_brand():
+    owner = EnergyTariff(1.79)
+    sc = Charger("Supercharger", "DC", 250, EnergyTariff(2.60), owner_brands=("tesla",), owner_tariff=owner)
+    assert EV.brand == "tesla"
+    assert sc.for_brand(EV.brand).tariff is owner
+    assert sc.for_brand("hyundai").tariff.price == 2.60

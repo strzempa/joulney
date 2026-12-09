@@ -21,8 +21,15 @@ OVERPASS_ENDPOINTS = [
 
 MIRROR_TIMEOUT_S = 90  # one request to one mirror
 MIRROR_DEADLINE_S = 120  # one mirror including its retry; slower mirrors are ignored
+ALL_FAILED_RETRIES = 1
+ALL_FAILED_RETRY_DELAY_S = 8.0
 _LOGGER = logging.getLogger(__name__)
 DC_SOCKETS = ("type2_combo", "ccs", "chademo", "tesla_supercharger", "tesla_supercharger_ccs")
+# Networks that run (mostly) DC sites. A station of theirs mapped without socket tags is kept as a possible
+# DC charger of unknown power instead of being dropped as AC – OSM coverage of sockets is patchy.
+DC_NETWORKS = ("ionity", "tesla", "greenway", "powerdot", "orlen", "elocity", "noxo", "pevna", "fastned",
+               "allego", "ewe go", "enbw", "e.on", "shell recharge", "circle k", "plugee", "bp pulse", "aral pulse",
+               "electra", "atlante", "mer ", "zunder", "gaz-system", "moya", "revnet")
 _KW = re.compile(r"([\d.,]+)\s*(kw|w)?", re.I)
 _PRICE = re.compile(r"([\d]+[.,]?\d*)\s*([A-Z]{3}|zł|€)\s*/\s*kWh", re.I)
 
@@ -83,6 +90,9 @@ def parse_element(el: dict) -> tuple[str, str, str | None, float, float, float |
         dc = True
     name = tags.get("name") or tags.get("brand") or tags.get("operator") or "Charging station"
     operator = tags.get("operator") or tags.get("brand") or tags.get("network")
+    if not dc and power is None and not any(k.startswith("socket:") for k in tags):
+        who = " ".join(str(tags.get(k, "")) for k in ("operator", "brand", "network", "name")).lower() + " "
+        dc = any(n in who for n in DC_NETWORKS)
     try:
         cap = int(tags.get("capacity", ""))
     except ValueError:
@@ -111,8 +121,14 @@ class Overpass:
         merged_key = cache_key("OVERPASS-MERGED", "", None, {"q": ql, "mirrors": self.endpoints})
         if ttl > 0 and (hit := await self.http._cache_get(merged_key, ttl)) is not None:
             return json.loads(hit)
-        results = await asyncio.gather(*(self._query_one(u, ql, ttl) for u in self.endpoints),
-                                       return_exceptions=True)
+        results: list = []
+        for attempt in range(1 + ALL_FAILED_RETRIES):
+            if attempt:  # every mirror refused at once – usually a short overload, worth one more try
+                await asyncio.sleep(ALL_FAILED_RETRY_DELAY_S)
+            results = await asyncio.gather(*(self._query_one(u, ql, ttl) for u in self.endpoints),
+                                           return_exceptions=True)
+            if any(isinstance(r, dict) for r in results):
+                break
         ok = [r for r in results if isinstance(r, dict)]
         for url, r in zip(self.endpoints, results, strict=True):
             if not isinstance(r, dict):

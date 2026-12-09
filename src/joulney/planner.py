@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .engine.context import Ctx
-from .engine.legs import LegResult, simulate_ev_leg, simulate_ice_leg
+from .engine.legs import LegResult, simulate_ev_leg, simulate_ice_leg, time_value_per_min
 from .engine.stay import StayResult, plan_stay
 from .geo import resample
 from .http import BaseHttp, FetchError
@@ -193,6 +193,7 @@ class Planner:
         for c in osm:
             seg = min(route.segments, key=lambda s: abs((s.km0 + s.km1) / 2 - c.route_km))
             tariff, idle, conf = await self.community.charger_tariff(c.operator, seg.country, "DC", c.power_kw)
+            owners = await self.community.owner_tariff(c.operator, seg.country, "DC", c.power_kw)
             if c.price_hint:
                 tariff.price, tariff.currency, tariff.windows, conf = c.price_hint[0], c.price_hint[1], [], "osm"
             out.append(
@@ -200,6 +201,8 @@ class Planner:
                     name=c.name, kind="DC", power_kw=c.power_kw, tariff=tariff, operator=c.operator,
                     lat=c.lat, lon=c.lon, route_km=c.route_km, detour_km=c.detour_km, idle_fees=idle,
                     source=f"osm:{c.osm_id}", price_confidence=conf,  # type: ignore[arg-type]
+                    power_assumed=c.power_assumed,
+                    owner_brands=owners[0] if owners else (), owner_tariff=owners[1] if owners else None,
                 )
             )
         if out:
@@ -363,6 +366,7 @@ class Planner:
             return_legs[round(soc)] = leg
             return leg.stop_cost + home_refill(leg.end_level_pct), leg.total_min, leg.feasible
 
+        vot = time_value_per_min(ctx)
         best: tuple[LegResult, StayResult, float] | None = None
         best_key: tuple[int, float, float] | None = None
         targets = sorted({ev.arrival_soc_pct, *[t for t in (20.0, 30.0, 40.0, 50.0, 60.0) if t > ev.arrival_soc_pct]})
@@ -381,7 +385,8 @@ class Planner:
             total = out.stop_cost + st.best.total_with_followup
             minutes = out.total_min + st.best.followup_minutes
             feasible = out.feasible and st.best.feasible
-            key = (0 if feasible else 1, round(total, 1), minutes)
+            # money plus the value of the time it takes: 5 PLN is not worth an extra 40-minute stop
+            key = (0 if feasible else 1, round(total + minutes * vot, 1), minutes)
             if best_key is None or key < best_key:
                 best, best_key = (out, st, target), key
         assert best is not None

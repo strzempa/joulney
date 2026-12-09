@@ -248,3 +248,13 @@ tr.bad td { color: var(--asphalt-2); }
   .progress li::before { animation: none; border-right-color: var(--sign); opacity: .6; }
   * { scroll-behavior: auto !important; }
 }
+
+/* per-direction summary inside a plan */
+.legs { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .5rem 1.5rem; margin: 0 0 1rem; }
+.legs div { border-left: 3px solid var(--line); padding-left: .75rem; }
+.legs dt { font-size: var(--t-sm); color: var(--asphalt-2); }
+.legs dd { margin: 0; display: flex; flex-wrap: wrap; gap: .15rem .75rem; align-items: baseline; font-variant-numeric: tabular-nums; }
+.legs dd strong { font-size: 1.1rem; }
+.legs dd span { font-size: var(--t-sm); color: var(--asphalt-2); }
+.with-hint { display: block; margin-top: .75rem; }
+.with-hint .hint { display: block; margin-top: .3rem; font-size: var(--t-sm); color: var(--asphalt-2); line-height: 1.4; }

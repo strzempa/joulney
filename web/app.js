@@ -14,6 +14,9 @@ const T = {
     trip: "Podróż", origin: "Skąd", originPh: "np. Poznań, ul. Główna 1…", destination: "Dokąd",
     destinationPh: "np. hotel, adres albo miasto…", depart: "Wyjazd", returnDepart: "Powrót (opcjonalnie)",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
+    minKw: "Ładowarki w trasie od (kW)",
+    minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
+    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
     currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
     parking: "Parking", outdoor: "Pod chmurką", garage: "Garaż podziemny", sentry: "Tryb Wartownika (Sentry) w nocy",
@@ -58,6 +61,9 @@ const T = {
     trip: "Trip", origin: "From", originPh: "e.g. Poznań, Main St 1…", destination: "To",
     destinationPh: "e.g. a hotel, an address or a city…", depart: "Departure", returnDepart: "Return (optional)",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
+    minKw: "En-route chargers from (kW)",
+    minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
+    outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", noPay: "nothing to pay en route", noStops: "no stops",
     currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
     parking: "Parking", outdoor: "Outdoors", garage: "Underground garage", sentry: "Sentry Mode overnight",
@@ -174,7 +180,8 @@ function presetOptions(select, value) {
   for (const [key, p] of Object.entries(presets)) {
     const o = document.createElement("option");
     o.value = key;
-    o.textContent = `${p.name} (${p.type === "ev" ? `${p.battery_kwh} kWh` : `${p.fuel.toUpperCase()}, ${p.tank_l} l`})`;
+    const size = p.type === "ev" ? `${p.battery_kwh} kWh` : `${p.tank_l} l`;
+    o.textContent = /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
     select.append(o);
   }
   select.value = value in presets ? value : Object.keys(presets)[0];
@@ -263,7 +270,7 @@ function defaultForm() {
   r.setDate(r.getDate() + 1);
   r.setHours(10, 0, 0, 0);
   return { origin: "", destination: "", depart: localIso(d), return_depart: localIso(r), route_fastest: true,
-    route_no_tolls: true, max_speed: 130, currency: lang === "pl" ? "PLN" : "EUR", parking: "outdoor",
+    route_no_tolls: true, max_speed: 130, min_kw: 100, currency: lang === "pl" ? "PLN" : "EUR", parking: "outdoor",
     sentry: false, has_charger: false, vehicles: defaultVehicles() };
 }
 
@@ -288,7 +295,8 @@ function toConfig(d) {
   const cfg = {
     lang, currency: d.currency, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     trip: { origin: d.origin, destination: d.destination, depart: d.depart, routes,
-      max_speed_kmh: Number(d.max_speed) || 130 },
+      max_speed_kmh: Number(d.max_speed) || 130,
+      min_charger_kw: d.min_kw === "" || d.min_kw == null || Number.isNaN(Number(d.min_kw)) ? 100 : Number(d.min_kw) },
     stay: { parking: d.parking, sentry: d.sentry },
     vehicles: d.vehicles.map((v) => {
       const p = presets[v.preset];
@@ -433,6 +441,7 @@ function renderResult(r) {
         <strong>${esc(p.vehicle)}</strong> ${kindText(p)}<span class="route-name">${esc(routeName(p))}</span>
         <span class="sum"><span>${money(p.cost.total, r.currency)}</span><span>${dur(p.time_min.total)}</span></span></summary>
       <div class="body">
+        ${legSummary(p, r)}
         <h3>${t("strategy")}</h3>
         <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
         <h3>${t("checklist")}</h3>
@@ -447,6 +456,15 @@ function renderResult(r) {
   w.innerHTML = r.warnings.map((x) => `<p><svg aria-hidden="true"><use href="#i-warn"></use></svg><span>${esc(x)}</span></p>`).join("");
   $("#sources").innerHTML = Object.entries(r.sources).map(([k, v]) => `<li><span translate="no">${esc(k)}</span>: ${esc(v)}</li>`).join("");
   selectPlan(rows[0]?.i ?? 0, false);
+}
+
+function legSummary(p, r) {
+  const legs = [["outbound", p.outbound], ["returnLeg", p.return]].filter(([, l]) => l);
+  if (legs.length < 2) return "";
+  const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  return `<dl class="legs">${legs.map(([k, l]) => `<div><dt>${t(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
+    <span>${l.stops.length ? fmt(t("legStops"), { m: dur(l.stop_min) }) : t("noStops")}</span>
+    <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span></dd></div>`).join("")}</dl>`;
 }
 
 function selectPlan(i, scroll = true) {

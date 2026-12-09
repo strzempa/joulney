@@ -17,10 +17,10 @@ DRIVETRAIN_EFF = 0.90
 REGEN_RECOVERY = 0.60
 TEMP_REF_C = 20.0
 # Extra rolling/aero/battery-resistance losses per °C below reference (air density, tyres, cold cells).
-COLD_DRIVE_FACTOR_PER_C = 0.004
+COLD_DRIVE_FACTOR_PER_C = 0.006  # ~+13% at -1°C: denser air, winter tyres, wet/slushy roads, cold cells
 RAIN_FACTOR = 0.05
 CABIN_TARGET_C = 18.0
-HEATER_KW_PER_C_HEAT_PUMP = 0.07
+HEATER_KW_PER_C_HEAT_PUMP = 0.08
 HEATER_KW_PER_C_RESISTIVE = 0.12
 HEATER_KW_MAX = 4.0
 AC_COOLING_KW_PER_C = 0.08

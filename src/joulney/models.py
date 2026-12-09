@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from typing import Literal, Protocol
 
@@ -197,10 +197,20 @@ class Charger:
     idle_fees: list[IdleFeeRule] = field(default_factory=list)
     source: str = "user"  # user | osm | community | estimate
     price_confidence: Literal["user", "osm", "community", "estimate"] = "user"
+    power_assumed: bool = False  # OSM had no power tag; power_kw is a guess
+    # Some networks bill their own brand's cars less (Tesla Superchargers for Tesla owners).
+    owner_brands: tuple[str, ...] = ()
+    owner_tariff: EnergyTariff | None = None
 
     @property
     def currency(self) -> str:
         return self.tariff.currency
+
+    def for_brand(self, brand: str) -> Charger:
+        """This charger as priced for a car of ``brand`` (owner pricing where the network has one)."""
+        if self.owner_tariff is not None and brand and brand.lower() in self.owner_brands:
+            return replace(self, tariff=self.owner_tariff, owner_tariff=None, owner_brands=())
+        return self
 
     def idle_fee(self, plug_in: datetime, charge_done: datetime, unplug: datetime) -> float:
         return sum(r.fee(plug_in, charge_done, unplug) for r in self.idle_fees)
@@ -240,6 +250,7 @@ class EVProfile:
     preconditioning: bool = True
     home_tariff: EnergyTariff | DynamicTariff = field(default_factory=lambda: EnergyTariff(1.0))
     home_charge_efficiency: float = 0.9
+    brand: str = ""  # lower-case make, e.g. "tesla" – selects owner pricing on brand networks
     kind: Literal["ev"] = "ev"
 
     def kwh(self, pct: float) -> float:
@@ -293,6 +304,11 @@ class Trip:
     return_depart: datetime | None = None
     routes: list[RouteVariant] = field(default_factory=lambda: ["fastest"])
     max_speed_kmh: float = 130.0
+    # Chargers below this power are used en route only when they clearly save time or money; 0 = no preference.
+    min_charger_kw: float = 100.0
+    # What an hour of the driver's time is worth, in trip currency, when trading stop time against price.
+    # None = the equivalent of 30 PLN.
+    time_value_per_hour: float | None = None
     stay: Stay = field(default_factory=Stay)
     currency: str = "PLN"
     lang: str = "pl"

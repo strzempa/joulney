@@ -98,6 +98,25 @@ class CommunityData:
         spec = row.get(cls) or row["DC"]
         return _tariff(spec, row["currency"], f"default {cls} {cc}"), [], "estimate"
 
+    async def owner_tariff(
+        self, operator: str | None, country: str | None, kind: str, power_kw: float
+    ) -> tuple[tuple[str, ...], EnergyTariff] | None:
+        """Cheaper pricing a network gives its own brand's cars (e.g. Tesla owners at Superchargers)."""
+        data = await self.load("charging_tariffs.json")
+        op = (operator or "").lower()
+        cls = "AC" if kind == "AC" else ("HPC" if power_kw >= 150 else "DC")
+        cc = (country or "*").upper()
+        for entry in data.get("operators", []):
+            owners = entry.get("owners")
+            if not owners or not op or not any(m in op for m in entry["match"]):
+                continue
+            row = owners["countries"].get(cc) or owners["countries"].get("*")
+            spec = row and (row.get(cls) or row.get("DC" if cls == "HPC" else cls))
+            if spec:
+                label = f"{entry.get('label', operator)} – {owners.get('label', 'owner price')}"
+                return tuple(b.lower() for b in owners["brands"]), _tariff(spec, row["currency"], label)
+        return None
+
     # ------------------------------------------------------------------ tolls
     async def tolls(
         self,
