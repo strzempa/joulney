@@ -1,0 +1,91 @@
+"""Home Assistant integration tests (config flow, subentries, sensors, plan_trip action) – offline."""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+from homeassistant.config_entries import SOURCE_USER, ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from tests.offline import fake_plan
+
+DOMAIN = "joulney"
+HOME = {"language": "pl", "currency": "PLN", "home_price": 1.2, "home_cheap_price": 0.65,
+        "home_cheap_hours": "22:00-06:00"}
+VEHICLE = {"preset": "tesla-model-y-lr", "start_level": 90}
+ICE = {"preset": "generic-petrol", "start_level": 100}
+TRIP = {"destination": "Berlin", "depart": "2026-12-12 08:00:00", "return_depart": "2026-12-13 10:00:00",
+        "routes": ["fastest"], "max_speed": 130, "parking": "outdoor", "sentry": True,
+        "dest_charger": "Hotel post", "dest_power_kw": 11, "dest_price": 0.59, "dest_currency": "EUR",
+        "idle_trigger": "session_start", "idle_grace_minutes": 60, "idle_price_per_minute": 0.1,
+        "idle_free_hours": "22:00-07:00"}
+
+PATCH = "joulney.planner.Planner.plan"
+
+
+async def test_config_flow_and_subentries(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    bad = await hass.config_entries.flow.async_configure(result["flow_id"], {**HOME, "home_cheap_hours": "nonsense"})
+    assert bad["errors"] == {"home_cheap_hours": "invalid_hours"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], HOME)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+
+    with patch(PATCH, new=fake_plan):
+        res = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, "vehicle"), context={"source": SOURCE_USER}
+        )
+        assert res["type"] is FlowResultType.FORM
+        res = await hass.config_entries.subentries.async_configure(res["flow_id"], VEHICLE)
+        assert res["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        res = await hass.config_entries.subentries.async_init((entry.entry_id, "trip"), context={"source": SOURCE_USER})
+        res = await hass.config_entries.subentries.async_configure(res["flow_id"], TRIP)
+        assert res["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+    titles = sorted(s.title for s in entry.subentries.values())
+    assert titles == ["Berlin", "Tesla Model Y Long Range"]
+
+
+async def test_sensors_and_action(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Joulney",
+        data=HOME,
+        subentries_data=[
+            ConfigSubentryData(data=VEHICLE, subentry_type="vehicle", title="Model Y", unique_id=None),
+            ConfigSubentryData(data=ICE, subentry_type="vehicle", title="Octavia", unique_id=None),
+            ConfigSubentryData(data=TRIP, subentry_type="trip", title="Berlin", unique_id=None),
+        ],
+    )
+    entry.add_to_hass(hass)
+    with patch(PATCH, new=fake_plan):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        states = {s.entity_id: s for s in hass.states.async_all("sensor")}
+        verdict = [s for s in states.values() if "verdict" in s.attributes]
+        assert len(verdict) == 1 and verdict[0].state in ("Model Y [fastest]", "Octavia [fastest]")
+        costs = [s for s in states.values() if s.attributes.get("unit_of_measurement") == "PLN"]
+        assert len(costs) == 3  # savings + 2 vehicle costs
+        for s in costs:
+            assert float(s.state) >= 0
+        socs = [s for s in states.values() if s.attributes.get("unit_of_measurement") == "%"]
+        assert len(socs) == 2  # arrival + departure SoC for the EV only
+        cost_ev = next(s for s in costs if "strategy" in s.attributes and "Model Y" in s.name)
+        assert cost_ev.attributes["checklist"]
+
+        resp = await hass.services.async_call(
+            DOMAIN, "plan_trip",
+            {"destination": "Praha", "depart": "2026-12-20 07:00:00", "vehicles": ["Model Y"]},
+            blocking=True, return_response=True,
+        )
+        assert resp["plans"][0]["vehicle"] == "Model Y"
+        assert "text" in resp and resp["verdict"]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)

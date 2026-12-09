@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Joulney",
+        "description": "Lokalizacja domu pochodzi ze strefy Dom w Home Assistant. Pojazdy i podróże dodasz potem na stronie integracji.",
+        "data": {
+          "language": "Język raportu",
+          "currency": "Waluta (kod ISO)",
+          "home_price": "Cena prądu w domu za kWh",
+          "home_cheap_price": "Cena w strefie tańszej za kWh (opcjonalnie)",
+          "home_cheap_hours": "Godziny strefy tańszej",
+          "home_price_entity": "Sensor ceny prądu (opcjonalnie)"
+        },
+        "data_description": {
+          "home_cheap_hours": "Okna oddzielone przecinkami, np. 22:00-06:00, 13:00-15:00",
+          "home_price_entity": "Jeśli ustawiony, jego bieżąca wartość jest ceną prądu w domu za kWh."
+        }
+      },
+      "reconfigure": {
+        "title": "Joulney",
+        "data": {
+          "language": "Język raportu",
+          "currency": "Waluta (kod ISO)",
+          "home_price": "Cena prądu w domu za kWh",
+          "home_cheap_price": "Cena w strefie tańszej za kWh (opcjonalnie)",
+          "home_cheap_hours": "Godziny strefy tańszej",
+          "home_price_entity": "Sensor ceny prądu (opcjonalnie)"
+        },
+        "data_description": {
+          "home_cheap_hours": "Okna oddzielone przecinkami, np. 22:00-06:00, 13:00-15:00",
+          "home_price_entity": "Jeśli ustawiony, jego bieżąca wartość jest ceną prądu w domu za kWh."
+        }
+      }
+    },
+    "error": {
+      "invalid_hours": "Podaj okna HH:MM-HH:MM oddzielone przecinkami.",
+      "no_routes": "Wybierz co najmniej jeden wariant trasy.",
+      "no_vehicles": "Najpierw dodaj pojazd."
+    },
+    "abort": {
+      "reconfigure_successful": "Zapisano."
+    }
+  },
+  "config_subentries": {
+    "vehicle": {
+      "initiate_flow": {
+        "user": "Dodaj pojazd"
+      },
+      "entry_type": "Pojazd",
+      "step": {
+        "user": {
+          "title": "Dodaj pojazd",
+          "data": {
+            "preset": "Model pojazdu (preset)",
+            "name": "Nazwa",
+            "soc_entity": "Sensor poziomu baterii / paliwa (opcjonalnie)",
+            "start_level": "Poziom na start",
+            "arrival_soc": "Minimalny bufor na przyjazd",
+            "battery_kwh": "Pojemność netto (nadpisanie)",
+            "consumption_scale": "Mnożnik zużycia",
+            "home_fuel_price": "Cena paliwa w domu za litr (opcjonalnie)"
+          },
+          "data_description": {
+            "soc_entity": "Plan startuje z bieżącego poziomu zamiast stałej wartości.",
+            "consumption_scale": "Kalibracja presetu: 1,10 = zużywasz 10% więcej.",
+            "home_fuel_price": "Puste = średnia krajowa z biuletynu UE."
+          }
+        },
+        "reconfigure": {
+          "title": "Pojazd",
+          "data": {
+            "preset": "Model pojazdu (preset)",
+            "name": "Nazwa",
+            "soc_entity": "Sensor poziomu baterii / paliwa (opcjonalnie)",
+            "start_level": "Poziom na start",
+            "arrival_soc": "Minimalny bufor na przyjazd",
+            "battery_kwh": "Pojemność netto (nadpisanie)",
+            "consumption_scale": "Mnożnik zużycia",
+            "home_fuel_price": "Cena paliwa w domu za litr (opcjonalnie)"
+          },
+          "data_description": {
+            "soc_entity": "Plan startuje z bieżącego poziomu zamiast stałej wartości.",
+            "consumption_scale": "Kalibracja presetu: 1,10 = zużywasz 10% więcej.",
+            "home_fuel_price": "Puste = średnia krajowa z biuletynu UE."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Zapisano."
+      }
+    },
+    "trip": {
+      "initiate_flow": {
+        "user": "Dodaj podróż"
+      },
+      "entry_type": "Podróż",
+      "step": {
+        "user": {
+          "title": "Dodaj podróż",
+          "description": "Joulney porówna wybrane pojazdy na tej trasie i odświeża plan co godzinę.",
+          "data": {
+            "destination": "Cel",
+            "depart": "Wyjazd",
+            "return_depart": "Wyjazd w drogę powrotną (opcjonalnie)",
+            "vehicles": "Pojazdy do porównania",
+            "routes": "Warianty trasy",
+            "max_speed": "Maksymalna prędkość przelotowa",
+            "parking": "Parking na noc",
+            "sentry": "Tryb Wartownika w nocy",
+            "dest_charger": "Nazwa ładowarki u celu",
+            "dest_power_kw": "Moc ładowarki u celu",
+            "dest_price": "Cena ładowarki u celu za kWh",
+            "dest_currency": "Waluta ładowarki u celu",
+            "idle_trigger": "Opłata postojowa liczona od",
+            "idle_grace_minutes": "Darmowy czas postoju",
+            "idle_price_per_minute": "Opłata postojowa za minutę",
+            "idle_free_hours": "Godziny bez opłat postojowych"
+          },
+          "data_description": {
+            "vehicles": "Puste = wszystkie pojazdy.",
+            "idle_free_hours": "Okna oddzielone przecinkami, np. 22:00-06:00, 13:00-15:00",
+            "dest_price": "Zostaw puste, jeśli u celu nie ma ładowarki."
+          }
+        },
+        "reconfigure": {
+          "title": "Podróż",
+          "data": {
+            "destination": "Cel",
+            "depart": "Wyjazd",
+            "return_depart": "Wyjazd w drogę powrotną (opcjonalnie)",
+            "vehicles": "Pojazdy do porównania",
+            "routes": "Warianty trasy",
+            "max_speed": "Maksymalna prędkość przelotowa",
+            "parking": "Parking na noc",
+            "sentry": "Tryb Wartownika w nocy",
+            "dest_charger": "Nazwa ładowarki u celu",
+            "dest_power_kw": "Moc ładowarki u celu",
+            "dest_price": "Cena ładowarki u celu za kWh",
+            "dest_currency": "Waluta ładowarki u celu",
+            "idle_trigger": "Opłata postojowa liczona od",
+            "idle_grace_minutes": "Darmowy czas postoju",
+            "idle_price_per_minute": "Opłata postojowa za minutę",
+            "idle_free_hours": "Godziny bez opłat postojowych"
+          },
+          "data_description": {
+            "vehicles": "Puste = wszystkie pojazdy.",
+            "idle_free_hours": "Okna oddzielone przecinkami, np. 22:00-06:00, 13:00-15:00",
+            "dest_price": "Zostaw puste, jeśli u celu nie ma ładowarki."
+          }
+        }
+      },
+      "error": {
+        "invalid_hours": "Podaj okna HH:MM-HH:MM oddzielone przecinkami.",
+        "no_routes": "Wybierz co najmniej jeden wariant trasy.",
+        "no_vehicles": "Najpierw dodaj pojazd."
+      },
+      "abort": {
+        "reconfigure_successful": "Zapisano."
+      }
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "pl": "Polski",
+        "en": "English"
+      }
+    },
+    "routes": {
+      "options": {
+        "fastest": "Najszybsza",
+        "no_tolls": "Bez płatnych odcinków"
+      }
+    },
+    "parking": {
+      "options": {
+        "outdoor": "Pod chmurką",
+        "garage": "Garaż"
+      }
+    },
+    "idle_trigger": {
+      "options": {
+        "session_start": "Startu sesji (ograniczenie mocy nie pomaga)",
+        "charge_complete": "Zakończenia ładowania"
+      }
+    }
+  },
+  "services": {
+    "plan_trip": {
+      "name": "Zaplanuj podróż",
+      "description": "Porównaj pojazdy dla podróży i zwróć pełny plan (werdykt, koszty, strategia ładowania, checklista).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "Wpis Joulney (domyślnie pierwszy)."
+        },
+        "destination": {
+          "name": "Cel",
+          "description": "Adres lub nazwa miejsca."
+        },
+        "depart": {
+          "name": "Wyjazd",
+          "description": "Wyjazd"
+        },
+        "return_depart": {
+          "name": "Wyjazd w drogę powrotną (opcjonalnie)",
+          "description": "Ustaw dla podróży tam i z powrotem."
+        },
+        "vehicles": {
+          "name": "Pojazdy do porównania",
+          "description": "Nazwy pojazdów; puste = wszystkie."
+        },
+        "routes": {
+          "name": "Warianty trasy",
+          "description": "Warianty trasy"
+        },
+        "parking": {
+          "name": "Parking na noc",
+          "description": "Parking na noc"
+        },
+        "sentry": {
+          "name": "Tryb Wartownika w nocy",
+          "description": "Tryb Wartownika w nocy"
+        }
+      }
+    }
+  }
+}

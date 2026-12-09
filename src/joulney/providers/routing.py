@@ -1,0 +1,197 @@
+"""Routing via Valhalla (FOSSGIS public instance by default): distance, time, tolls, elevation."""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from ..geo import cumulative_km, decode_polyline, point_at_km
+from ..http import Http
+from ..models import Location, RouteVariant
+
+VALHALLA = "https://valhalla1.openstreetmap.de"
+CHUNK_KM = 10.0
+ELEVATION_INTERVAL_M = 50
+
+
+@dataclass
+class Segment:
+    km0: float
+    km1: float
+    duration_s: float
+    lat: float
+    lon: float
+    elev_gain_m: float = 0.0
+    elev_loss_m: float = 0.0
+    toll: bool = False
+    highway: bool = False
+    names: tuple[str, ...] = ()
+    country: str | None = None
+
+    @property
+    def length_km(self) -> float:
+        return self.km1 - self.km0
+
+    @property
+    def speed_kmh(self) -> float:
+        return self.length_km / (self.duration_s / 3600) if self.duration_s > 0 else 50.0
+
+
+@dataclass
+class Route:
+    variant: RouteVariant
+    origin: Location
+    destination: Location
+    distance_km: float
+    duration_s: float
+    shape: list[tuple[float, float]]
+    shape_km: list[float]
+    segments: list[Segment]
+    has_toll: bool
+    countries: list[str] = field(default_factory=list)
+    source: str = "valhalla"
+
+    def point_at(self, km: float) -> tuple[float, float]:
+        return point_at_km(self.shape, self.shape_km, km * self.shape_km[-1] / max(self.distance_km, 1e-6))
+
+    def reversed(self) -> Route:
+        """Approximate the way back by reversing (used only if a dedicated return route is unavailable)."""
+        total = self.distance_km
+        segs = [
+            Segment(
+                km0=total - s.km1,
+                km1=total - s.km0,
+                duration_s=s.duration_s,
+                lat=s.lat,
+                lon=s.lon,
+                elev_gain_m=s.elev_loss_m,
+                elev_loss_m=s.elev_gain_m,
+                toll=s.toll,
+                highway=s.highway,
+                names=s.names,
+                country=s.country,
+            )
+            for s in reversed(self.segments)
+        ]
+        shape = list(reversed(self.shape))
+        return Route(
+            self.variant, self.destination, self.origin, total, self.duration_s, shape,
+            cumulative_km(shape), segs, self.has_toll, list(reversed(self.countries)), self.source,
+        )
+
+
+def _smooth(values: list[float], k: int = 3) -> list[float]:
+    if len(values) < 2 * k + 1:
+        return values
+    out = []
+    for i in range(len(values)):
+        a, b = max(0, i - k), min(len(values), i + k + 1)
+        out.append(sum(values[a:b]) / (b - a))
+    return out
+
+
+class Valhalla:
+    def __init__(self, http: Http, base_url: str = VALHALLA) -> None:
+        self.http = http
+        self.base = base_url.rstrip("/")
+
+    async def route(
+        self,
+        origin: Location,
+        destination: Location,
+        variant: RouteVariant,
+        depart: datetime | None = None,
+        top_speed_kmh: float = 130,
+    ) -> Route:
+        req = {
+            "locations": [
+                {"lat": origin.lat, "lon": origin.lon},
+                {"lat": destination.lat, "lon": destination.lon},
+            ],
+            "costing": "auto",
+            "costing_options": {
+                "auto": {
+                    "use_tolls": 0.0 if variant == "no_tolls" else 1.0,
+                    "top_speed": int(top_speed_kmh),
+                }
+            },
+            "units": "kilometers",
+            "elevation_interval": ELEVATION_INTERVAL_M,
+            "directions_options": {"units": "kilometers"},
+        }
+        if depart is not None:
+            req["date_time"] = {"type": 1, "value": depart.strftime("%Y-%m-%dT%H:%M")}
+        data = await self.http.get_json(
+            f"{self.base}/route", {"json": json.dumps(req, separators=(",", ":"))}, ttl=7 * 86400
+        )
+        return self._parse(data, variant, origin, destination)
+
+    def _parse(self, data: dict, variant: RouteVariant, origin: Location, destination: Location) -> Route:
+        trip = data["trip"]
+        shape: list[tuple[float, float]] = []
+        segments: list[Segment] = []
+        km_offset = 0.0
+        for leg in trip["legs"]:
+            pts = decode_polyline(leg["shape"], 6)
+            cum = cumulative_km(pts)
+            geo_total = cum[-1] or 1.0
+            leg_len = leg["summary"]["length"]
+            elev = _smooth([float(e) for e in leg.get("elevation", [])])
+            elev_step_km = ELEVATION_INTERVAL_M / 1000
+
+            def elev_delta(k0: float, k1: float, elev: list[float] = elev, step: float = elev_step_km):
+                if len(elev) < 2:
+                    return 0.0, 0.0
+                i0 = max(0, min(len(elev) - 1, int(k0 / step)))
+                i1 = max(0, min(len(elev) - 1, int(math.ceil(k1 / step))))
+                gain = loss = 0.0
+                for a, b in zip(elev[i0:i1], elev[i0 + 1 : i1 + 1], strict=False):
+                    d = b - a
+                    if d > 0:
+                        gain += d
+                    else:
+                        loss -= d
+                return gain, loss
+
+            km = 0.0
+            for m in leg["maneuvers"]:
+                length, dur = float(m.get("length", 0.0)), float(m.get("time", 0.0))
+                if length <= 0:
+                    continue
+                n = max(1, math.ceil(length / CHUNK_KM))
+                for j in range(n):
+                    k0 = km + length * j / n
+                    k1 = km + length * (j + 1) / n
+                    lat, lon = point_at_km(pts, cum, (k0 + k1) / 2 * geo_total / max(leg_len, 1e-6))
+                    gain, loss = elev_delta(k0, k1)
+                    segments.append(
+                        Segment(
+                            km0=km_offset + k0,
+                            km1=km_offset + k1,
+                            duration_s=dur / n,
+                            lat=lat,
+                            lon=lon,
+                            elev_gain_m=gain,
+                            elev_loss_m=loss,
+                            toll=bool(m.get("toll")),
+                            highway=bool(m.get("highway")),
+                            names=tuple(m.get("street_names", []) or []),
+                        )
+                    )
+                km += length
+            shape.extend(pts)
+            km_offset += leg_len
+        summary = trip["summary"]
+        return Route(
+            variant=variant,
+            origin=origin,
+            destination=destination,
+            distance_km=float(summary["length"]),
+            duration_s=float(summary["time"]),
+            shape=shape,
+            shape_km=cumulative_km(shape),
+            segments=segments,
+            has_toll=bool(summary.get("has_toll")),
+        )

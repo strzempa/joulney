@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "joulney"
+version = "0.1.0"
+description = "Trip cost & logistics planner comparing EVs and combustion cars: live energy/fuel prices, tolls, weather, charging strategy and idle-fee traps."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{ name = "Joulney contributors" }]
+keywords = ["ev", "electric vehicle", "trip planner", "charging", "fuel", "tolls", "home-assistant"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering",
+]
+dependencies = ["aiohttp>=3.9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+
+[project.scripts]
+joulney = "joulney.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/joulney/joulney"
+Issues = "https://github.com/joulney/joulney/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/joulney"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["live: hits real public APIs (run with -m live)"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["SIM105"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/joulney/report.py" = ["E501"]  # message catalogue

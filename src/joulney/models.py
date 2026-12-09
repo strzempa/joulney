@@ -1,0 +1,303 @@
+"""Domain model: locations, tariffs, idle-fee rules, vehicles, trips."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta
+from typing import Literal, Protocol
+
+DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+_DAY_ALIASES = {
+    "all": set(range(7)),
+    "daily": set(range(7)),
+    "weekdays": set(range(5)),
+    "workdays": set(range(5)),
+    "weekend": {5, 6},
+}
+
+
+def parse_days(spec: str | list[str] | None) -> frozenset[int]:
+    """Parse "mon-fri", "sat,sun", "weekend", ["mon", "tue"] into weekday numbers (Mon=0)."""
+    if spec is None:
+        return frozenset(range(7))
+    parts = spec if isinstance(spec, list) else re.split(r"[,\s]+", spec.strip().lower())
+    days: set[int] = set()
+    for part in parts:
+        part = part.strip().lower()
+        if not part:
+            continue
+        if part in _DAY_ALIASES:
+            days |= _DAY_ALIASES[part]
+        elif "-" in part:
+            a, b = (DAY_NAMES.index(p[:3]) for p in part.split("-", 1))
+            d = a
+            while True:
+                days.add(d)
+                if d == b:
+                    break
+                d = (d + 1) % 7
+        else:
+            days.add(DAY_NAMES.index(part[:3]))
+    return frozenset(days)
+
+
+def parse_hhmm(s: str) -> time:
+    h, m = s.strip().split(":")
+    h_i = int(h)
+    return time(0, 0) if h_i == 24 else time(h_i, int(m))
+
+
+@dataclass(frozen=True)
+class TimeWindow:
+    """Recurring daily window, e.g. 22:00-06:00 on weekdays. ``days`` are the days on which it *starts*.
+
+    ``start == end`` means the whole day.
+    """
+
+    start: time
+    end: time
+    days: frozenset[int] = frozenset(range(7))
+
+    @classmethod
+    def parse(cls, hours: str, days: str | list[str] | None = None) -> TimeWindow:
+        a, b = hours.split("-")
+        return cls(parse_hhmm(a), parse_hhmm(b), parse_days(days))
+
+    def contains(self, dt: datetime) -> bool:
+        t, wd = dt.time(), dt.weekday()
+        if self.start == self.end:
+            return wd in self.days
+        if self.start < self.end:
+            return wd in self.days and self.start <= t < self.end
+        if t >= self.start:
+            return wd in self.days
+        if t < self.end:
+            return (wd - 1) % 7 in self.days
+        return False
+
+    def __str__(self) -> str:
+        return f"{self.start:%H:%M}-{self.end:%H:%M}"
+
+
+class PriceSource(Protocol):
+    currency: str
+
+    def price_at(self, dt: datetime) -> float: ...
+
+    def cheapest_price(self) -> float: ...
+
+
+@dataclass
+class EnergyTariff:
+    """Price per unit (kWh) with optional time-of-use windows; first matching window wins."""
+
+    price: float
+    currency: str = "PLN"
+    windows: list[tuple[TimeWindow, float]] = field(default_factory=list)
+    label: str = ""
+
+    def price_at(self, dt: datetime) -> float:
+        for win, p in self.windows:
+            if win.contains(dt):
+                return p
+        return self.price
+
+    def cheapest_price(self) -> float:
+        return min([self.price, *[p for _, p in self.windows]])
+
+    def cheap_window_starts(self) -> list[TimeWindow]:
+        cheapest = self.cheapest_price()
+        return [w for w, p in self.windows if p <= cheapest + 1e-9]
+
+
+@dataclass
+class DynamicTariff:
+    """Tariff driven by a time series (e.g. day-ahead market price + fixed adders)."""
+
+    series: dict[datetime, float]  # interval start (local, naive or aware consistently) -> price per kWh
+    currency: str = "PLN"
+    interval: timedelta = timedelta(minutes=15)
+    fallback: float = 1.0
+    label: str = ""
+    provider: str | None = None  # e.g. "pse" – filled in by the planner from live data
+    params: dict[str, float] = field(default_factory=dict)
+
+    def price_at(self, dt: datetime) -> float:
+        if not self.series:
+            return self.fallback
+        key = dt.replace(minute=(dt.minute // 15) * 15, second=0, microsecond=0)
+        if key in self.series:
+            return self.series[key]
+        # Outside the published horizon: reuse the same time of day from the latest published day.
+        same_tod = [v for k, v in self.series.items() if k.hour == key.hour and k.minute == key.minute]
+        return same_tod[-1] if same_tod else self.fallback
+
+    def cheapest_price(self) -> float:
+        return min(self.series.values()) if self.series else self.fallback
+
+
+@dataclass
+class IdleFeeRule:
+    """Blocking / idle fee.
+
+    trigger:
+      * ``session_start`` – billing starts ``grace_minutes`` after plugging in, whether or not the car still
+        charges (throttling the car's charging power does NOT avoid it).
+      * ``charge_complete`` – billing starts ``grace_minutes`` after the battery stops taking energy.
+    Minutes falling inside ``free_windows`` are never billed.
+    """
+
+    trigger: Literal["session_start", "charge_complete"]
+    grace_minutes: float
+    price_per_minute: float
+    free_windows: list[TimeWindow] = field(default_factory=list)
+    cap: float | None = None
+
+    def billed_intervals(
+        self, plug_in: datetime, charge_done: datetime, unplug: datetime
+    ) -> list[tuple[datetime, datetime]]:
+        start = (plug_in if self.trigger == "session_start" else charge_done) + timedelta(
+            minutes=self.grace_minutes
+        )
+        out: list[tuple[datetime, datetime]] = []
+        t = start
+        cur: datetime | None = None
+        step = timedelta(minutes=1)
+        while t < unplug:
+            free = any(w.contains(t) for w in self.free_windows)
+            if not free and cur is None:
+                cur = t
+            elif free and cur is not None:
+                out.append((cur, t))
+                cur = None
+            t += step
+        if cur is not None:
+            out.append((cur, unplug))
+        return out
+
+    def fee(self, plug_in: datetime, charge_done: datetime, unplug: datetime) -> float:
+        minutes = sum((b - a).total_seconds() / 60 for a, b in self.billed_intervals(plug_in, charge_done, unplug))
+        fee = minutes * self.price_per_minute
+        return min(fee, self.cap) if self.cap is not None else fee
+
+
+@dataclass
+class Charger:
+    name: str
+    kind: Literal["AC", "DC"]
+    power_kw: float
+    tariff: EnergyTariff | DynamicTariff
+    operator: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    route_km: float | None = None
+    detour_km: float = 0.0
+    session_fee: float = 0.0
+    idle_fees: list[IdleFeeRule] = field(default_factory=list)
+    source: str = "user"  # user | osm | community | estimate
+    price_confidence: Literal["user", "osm", "community", "estimate"] = "user"
+
+    @property
+    def currency(self) -> str:
+        return self.tariff.currency
+
+    def idle_fee(self, plug_in: datetime, charge_done: datetime, unplug: datetime) -> float:
+        return sum(r.fee(plug_in, charge_done, unplug) for r in self.idle_fees)
+
+
+@dataclass
+class Location:
+    query: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    name: str = ""
+    country_code: str | None = None
+
+    @property
+    def resolved(self) -> bool:
+        return self.lat is not None and self.lon is not None
+
+
+FuelType = Literal["pb95", "pb98", "diesel", "lpg"]
+
+
+@dataclass
+class EVProfile:
+    name: str
+    battery_kwh: float
+    consumption: dict[float, float]  # km/h -> kWh/100 km at ~20°C, no HVAC, flat road
+    charge_curve: list[tuple[float, float]]  # (SoC %, max DC kW)
+    ac_max_kw: float = 11.0
+    mass_kg: float = 2000.0
+    heat_pump: bool = True
+    standby_w: float = 30.0
+    sentry_w: float = 250.0
+    start_soc_pct: float = 100.0
+    min_soc_pct: float = 10.0
+    arrival_soc_pct: float = 15.0
+    dc_max_pct: float = 80.0
+    preconditioning: bool = True
+    home_tariff: EnergyTariff | DynamicTariff = field(default_factory=lambda: EnergyTariff(1.0))
+    home_charge_efficiency: float = 0.9
+    kind: Literal["ev"] = "ev"
+
+    def kwh(self, pct: float) -> float:
+        return self.battery_kwh * pct / 100
+
+    def pct(self, kwh: float) -> float:
+        return 100 * kwh / self.battery_kwh
+
+
+@dataclass
+class ICEProfile:
+    name: str
+    fuel: FuelType
+    tank_l: float
+    consumption: dict[float, float]  # km/h -> l/100 km
+    mass_kg: float = 1500.0
+    start_fuel_pct: float = 100.0
+    reserve_pct: float = 12.0
+    home_fuel_price: float | None = None  # per litre in trip currency; None = fetched national average
+    refuel_minutes: float = 10.0
+    kind: Literal["ice"] = "ice"
+
+
+Vehicle = EVProfile | ICEProfile
+
+
+@dataclass
+class Stay:
+    parking: Literal["garage", "outdoor"] = "outdoor"
+    garage_temp_c: float = 8.0
+    sentry: bool = False
+    chargers: list[Charger] = field(default_factory=list)
+    awake_from: time = time(7, 0)
+    awake_until: time = time(23, 0)
+    min_departure_soc_pct: float = 20.0
+    until: datetime | None = None  # end of stay for one-way trips
+
+    def is_awake(self, dt: datetime) -> bool:
+        return TimeWindow(self.awake_from, self.awake_until).contains(dt)
+
+
+RouteVariant = Literal["fastest", "no_tolls"]
+
+
+@dataclass
+class Trip:
+    origin: Location
+    destination: Location
+    depart: datetime
+    vehicles: list[Vehicle]
+    return_depart: datetime | None = None
+    routes: list[RouteVariant] = field(default_factory=lambda: ["fastest"])
+    max_speed_kmh: float = 130.0
+    stay: Stay = field(default_factory=Stay)
+    currency: str = "PLN"
+    lang: str = "pl"
+    timezone: str = "Europe/Warsaw"
+
+    @property
+    def round_trip(self) -> bool:
+        return self.return_depart is not None

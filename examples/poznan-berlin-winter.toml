@@ -1,0 +1,46 @@
+# Joulney – przykładowa podróż: Poznań → Berlin i z powrotem, zimą, EV vs auto benzynowe.
+# Uruchom:  joulney plan examples/poznan-berlin-winter.toml
+lang = "pl"
+currency = "PLN"
+timezone = "Europe/Warsaw"
+
+[trip]
+origin = "Poznań, Polska"
+destination = "Alexanderplatz, Berlin"
+depart = "2026-12-12T08:00"
+return_depart = "2026-12-13T10:00"
+routes = ["fastest", "no_tolls"]   # A2 płatna vs omijanie bramek
+max_speed_kmh = 130
+
+[stay]
+parking = "outdoor"          # "garage" | "outdoor"
+sentry = true                # Tryb Wartownika włączony na noc?
+awake_from = "07:00"         # kiedy możesz podejść do auta (podłączyć / odłączyć)
+awake_until = "23:00"
+min_departure_soc_pct = 20
+
+# Słupek miejski przy hotelu: opłata postojowa liczona 60 min od startu sesji, ale nie w nocy 22–07.
+[[stay.chargers]]
+name = "Słupek AC przy hotelu"
+kind = "AC"
+power_kw = 11
+currency = "EUR"
+price_per_kwh = 0.59
+[[stay.chargers.idle_fees]]
+trigger = "session_start"     # session_start | charge_complete
+grace_minutes = 60
+price_per_minute = 0.10
+free_windows = ["22:00-07:00"]
+
+[[vehicles]]
+preset = "tesla-model-y-lr"
+start_soc_pct = 100
+arrival_soc_pct = 15
+# Taryfa G12 (przykład) – lub: home_tariff = { source = "pse", adder = 0.45, vat = 0.23 } (ceny dynamiczne RCE)
+home_tariff = { price_per_kwh = 1.25, windows = [ { hours = "22:00-06:00", price = 0.68 }, { hours = "13:00-15:00", price = 0.68 } ] }
+
+[[vehicles]]
+preset = "generic-petrol"
+name = "Skoda Octavia 1.5 TSI"
+consumption = { 50 = 5.6, 90 = 5.9, 110 = 6.6, 130 = 8.0, 150 = 9.4 }
+# home_fuel_price = 5.89   # puste = średnia krajowa z biuletynu UE

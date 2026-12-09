@@ -1,0 +1,112 @@
+# Joulney
+
+**Joule + journey.** An open-source trip cost & logistics planner that compares an EV with a combustion car (or
+any number of vehicles) *before* you leave: energy and fuel, tolls, weather, charging stops, the night at the
+destination and the idle-fee traps of public chargers. It answers the question a navigation app can't:
+
+> “Choosing the Tesla saves you 182 zł compared with the Octavia, but adds 41 min to the trip.”
+
+🇵🇱 *Joulney to otwartoźródłowy planer kosztów i logistyki podróży: porównuje EV z autem spalinowym (i dowolną
+liczbą innych aut), liczy energię/paliwo, opłaty drogowe, pogodę, postoje na ładowanie, noc u celu (Sentry,
+mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produktu: [docs/vision.pl.md](docs/vision.pl.md).*
+
+## What it does
+
+- **Total trip cost per vehicle** – energy bought at home (refill to the starting level), en route, at the
+  destination, plus tolls/vignettes; round trips and one-way.
+- **Route variants** – fastest vs avoiding toll roads (e.g. paid A2 vs free S5/A4), each with its own tolls,
+  time, chargers and consumption.
+- **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
+  (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Charging strategy** – picks real fast chargers along the route (OpenStreetMap), charges only as much as
+  needed on the last stop (“to 22 %, not to 100 %”), shows SoC on arrival.
+- **Night at the destination** – vampire drain, Sentry Mode on/off, garage vs outdoors, reversible cold
+  capacity loss; decides between AC overnight, no charging, or DC on the way back.
+- **Idle-fee trap detection** – models fees billed from session start vs after charging completes, free night
+  windows and caps; finds *when to plug in and unplug* and warns e.g. that 17:00→09:00 on a city post costs
+  6 h of blocking fees (18–22 and 07–09) even though nights are free – and that throttling the car doesn't help.
+- **Checklist** – what to do before leaving, on the road, overnight and before returning.
+- **Home Assistant** – vehicles and trips as config subentries, sensors for cost/time/SoC/verdict, a
+  `joulney.plan_trip` action with a full response, live SoC and electricity price from your entities.
+
+## Live data sources
+
+Everything is fetched at runtime; nothing is hard-coded in the engine.
+
+| Data | Source | Key needed |
+|---|---|---|
+| Geocoding, country lookup | OpenStreetMap **Nominatim** | no |
+| Route, time, toll flags, elevation | **Valhalla** (FOSSGIS public server) | no |
+| Weather along the route & overnight | **Open-Meteo** forecast (≤16 days), archive as proxy beyond | no |
+| Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes) | no |
+| Exchange rates | **NBP** table A | no |
+| Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |
+| Fast chargers along the route | OpenStreetMap **Overpass** | no |
+| Tolls, vignettes, charging price hints | community files in this repo (`src/joulney/data/*.json`), fetched from GitHub with a bundled fallback | no |
+
+**Honest limitations.** There is no free, open, pan-European API for ad-hoc charging prices or for road tolls.
+Joulney therefore keeps them in community-maintained JSON files (with source URL and verification date for every
+entry), fetched from the repository at runtime so updates reach everyone without a release. Prices marked
+`estimate` are shown with a warning – override them in your trip file (your destination charger, your
+operator’s app price) and please contribute corrections. Paid providers (e.g. TollGuru, OCPI hubs) can be added
+as optional providers.
+
+## Quick start (CLI)
+
+```bash
+uv venv && uv pip install -e '.[dev]'
+.venv/bin/joulney presets
+.venv/bin/joulney plan examples/poznan-berlin-winter.toml          # Polish report
+.venv/bin/joulney plan examples/poznan-berlin-winter.toml --lang en --json
+```
+
+A trip file is plain TOML – see [examples/poznan-berlin-winter.toml](examples/poznan-berlin-winter.toml):
+origin/destination (address or lat/lon), departure and return times, route variants, the stay (parking,
+Sentry, destination chargers with tariffs and idle-fee rules) and vehicles (presets or full profiles:
+battery, consumption table per speed, charging curve, AC limit, home tariff with time windows or PSE dynamic).
+
+## Home Assistant
+
+> The manifest requires the `joulney` package from PyPI, so publish it (`uv build && uv publish`) before
+> installing the integration in a real Home Assistant.
+
+Install via HACS as a custom repository (`https://github.com/joulney/joulney`, category *Integration*) or copy
+`custom_components/joulney` into your config directory.
+
+1. *Settings → Devices & services → Add integration → Joulney* – home location defaults to your HA home zone;
+   optionally pick an electricity-price sensor (e.g. Tibber/Nord Pool/PSE) used as your home tariff.
+2. On the integration, **Add vehicle** – choose a preset, optionally link a battery-level sensor (Tesla, Kia,
+   VW…) so plans start from the real SoC.
+3. **Add trip** – destination, departure/return, parking, Sentry, destination charger tariff & idle fees.
+   Each trip gets sensors: recommended vehicle, savings, and per vehicle total cost, total time, arrival SoC
+   and morning SoC (full strategy & checklist in attributes). Refreshed hourly as forecasts change.
+4. Automations/scripts: `joulney.plan_trip` returns the whole plan as response data.
+
+```yaml
+action: joulney.plan_trip
+data:
+  destination: "Alexanderplatz, Berlin"
+  depart: "2026-12-12 08:00"
+  return_depart: "2026-12-13 10:00"
+response_variable: plan
+```
+
+## Development
+
+```bash
+.venv/bin/pytest            # unit tests (offline)
+.venv/bin/pytest -m live    # hits the real public APIs
+.venv/bin/ruff check .
+# Home Assistant integration tests (separate venv)
+uv venv .venv-ha && uv pip install --python .venv-ha/bin/python pytest-homeassistant-custom-component -e .
+.venv-ha/bin/pytest tests_ha -o addopts=""
+```
+
+Layout: `src/joulney/providers` (I/O – one module per data source), `src/joulney/engine` (pure simulation:
+physics, charging, legs, stay), `planner.py` (orchestration), `report.py` (pl/en text + JSON),
+`custom_components/joulney` (Home Assistant). Be gentle with the free public services: responses are cached
+(`~/.cache/joulney`) and requests are rate limited per host.
+
+## License
+
+MIT

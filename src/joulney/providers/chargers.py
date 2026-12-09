@@ -1,0 +1,164 @@
+"""Charging stations along a route from OpenStreetMap via the Overpass API."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+
+from ..geo import haversine_km, nearest_on_route
+from ..http import FetchError, Http
+
+OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+DC_SOCKETS = ("type2_combo", "ccs", "chademo", "tesla_supercharger", "tesla_supercharger_ccs")
+_KW = re.compile(r"([\d.,]+)\s*(kw|w)?", re.I)
+_PRICE = re.compile(r"([\d]+[.,]?\d*)\s*([A-Z]{3}|zł|€)\s*/\s*kWh", re.I)
+
+
+@dataclass
+class OsmCharger:
+    osm_id: str
+    name: str
+    operator: str | None
+    lat: float
+    lon: float
+    power_kw: float
+    dc: bool
+    route_km: float
+    detour_km: float
+    capacity: int | None
+    price_hint: tuple[float, str] | None
+    power_assumed: bool
+
+
+def _parse_kw(v: str) -> float | None:
+    best = None
+    for part in re.split(r"[;,/]", v):
+        m = _KW.search(part.strip())
+        if not m:
+            continue
+        try:
+            x = float(m.group(1).replace(",", "."))
+        except ValueError:
+            continue
+        if (m.group(2) or "").lower() == "w" or x > 1000:
+            x /= 1000
+        best = x if best is None else max(best, x)
+    return best
+
+
+def _parse_price(tags: dict[str, str]) -> tuple[float, str] | None:
+    for key in ("charge", "charge:conditional", "fee:conditional"):
+        m = _PRICE.search(tags.get(key, ""))
+        if m:
+            cur = {"zł": "PLN", "€": "EUR"}.get(m.group(2), m.group(2).upper())
+            return float(m.group(1).replace(",", ".")), cur
+    return None
+
+
+def parse_element(el: dict) -> tuple[str, str, str | None, float, float, float | None, bool, int | None,
+                                     tuple[float, str] | None]:
+    tags = el.get("tags", {})
+    lat = el.get("lat") or el.get("center", {}).get("lat")
+    lon = el.get("lon") or el.get("center", {}).get("lon")
+    powers = [p for k, v in tags.items() if k.endswith(":output") and (p := _parse_kw(v)) is not None]
+    for k in ("charging_station:output", "maxpower"):
+        if k in tags and (p := _parse_kw(tags[k])) is not None:
+            powers.append(p)
+    dc = any(f"socket:{s}" in tags for s in DC_SOCKETS)
+    power = max(powers) if powers else None
+    if power is not None and power >= 50:
+        dc = True
+    name = tags.get("name") or tags.get("brand") or tags.get("operator") or "Charging station"
+    operator = tags.get("operator") or tags.get("brand") or tags.get("network")
+    try:
+        cap = int(tags.get("capacity", ""))
+    except ValueError:
+        cap = None
+    return f"{el['type']}/{el['id']}", name, operator, float(lat), float(lon), power, dc, cap, _parse_price(tags)
+
+
+class Overpass:
+    def __init__(self, http: Http, endpoints: list[str] | None = None) -> None:
+        self.http = http
+        self.endpoints = endpoints or OVERPASS_ENDPOINTS
+
+    async def query(self, ql: str, ttl: float) -> dict:
+        last: Exception | None = None
+        for url in self.endpoints:
+            try:
+                data = await self.http.post_json(url, {"data": ql}, ttl=ttl, retries=1)
+            except (FetchError, ValueError) as err:
+                last = err
+                continue
+            remark = str(data.get("remark", ""))
+            if "error" in remark.lower():
+                last = FetchError(remark)
+                continue
+            return data
+        raise FetchError(f"Overpass unavailable: {last}")
+
+    async def chargers_along(
+        self,
+        samples: list[tuple[float, float]],
+        sample_km: list[float],
+        radius_m: int = 2000,
+        min_kw: float = 50,
+        dc_only: bool = True,
+    ) -> list[OsmCharger]:
+        # A union of small bounding boxes along the corridor is much cheaper for Overpass than `around:` with
+        # a long polyline; exact distance to the route is filtered locally afterwards.
+        pad_lat = radius_m / 111_000
+        boxes = []
+        group = 5
+        for i in range(0, len(samples), group):
+            chunk = samples[max(0, i - 1): i + group]
+            lats, lons = [p[0] for p in chunk], [p[1] for p in chunk]
+            pad_lon = pad_lat / max(0.2, math.cos(math.radians(sum(lats) / len(lats))))
+            boxes.append(f"{min(lats) - pad_lat:.4f},{min(lons) - pad_lon:.4f},"
+                         f"{max(lats) + pad_lat:.4f},{max(lons) + pad_lon:.4f}")
+        body = "".join(f'nwr["amenity"="charging_station"]({b});' for b in boxes)
+        ql = f"[out:json][timeout:60];({body});out tags center;"
+        data = await self.query(ql, ttl=7 * 86400)
+        found = self._to_chargers(data, samples, sample_km, min_kw, dc_only)
+        return [c for c in found if c.detour_km <= radius_m / 1000 * 1.2]
+
+    async def chargers_near(
+        self, lat: float, lon: float, radius_m: int = 3000, min_kw: float = 0, dc_only: bool = False
+    ) -> list[OsmCharger]:
+        ql = (
+            f'[out:json][timeout:60];nwr["amenity"="charging_station"](around:{radius_m},{lat:.5f},{lon:.5f});'
+            "out tags center;"
+        )
+        data = await self.query(ql, ttl=7 * 86400)
+        return self._to_chargers(data, [(lat, lon)], [0.0], min_kw, dc_only)
+
+    def _to_chargers(self, data: dict, samples, sample_km, min_kw: float, dc_only: bool) -> list[OsmCharger]:
+        out: list[OsmCharger] = []
+        for el in data.get("elements", []):
+            try:
+                oid, name, op, lat, lon, power, dc, cap, price = parse_element(el)
+            except (TypeError, ValueError, KeyError):
+                continue
+            assumed = power is None
+            if power is None:
+                power = 50.0 if dc else 11.0
+            if dc_only and not dc:
+                continue
+            if power < min_kw:
+                continue
+            km, off = nearest_on_route(samples, sample_km, lat, lon)
+            out.append(OsmCharger(oid, name, op, lat, lon, power, dc, km, off, cap, price, assumed))
+        # de-duplicate stations mapped both as a site and as individual chargers
+        out.sort(key=lambda c: (-c.power_kw, c.detour_km))
+        unique: list[OsmCharger] = []
+        for c in out:
+            if all(haversine_km(c.lat, c.lon, u.lat, u.lon) > 0.25 for u in unique):
+                unique.append(c)
+        unique.sort(key=lambda c: c.route_km)
+        return unique

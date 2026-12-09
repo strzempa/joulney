@@ -1,0 +1,489 @@
+"""Human-readable verdict, comparison table, step-by-step strategy and checklist (pl/en), plus JSON."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from .engine.legs import LegResult
+from .engine.stay import StayOption, StayResult
+from .models import EVProfile, ICEProfile
+from .planner import PlanResult, VehiclePlan
+
+MSG: dict[str, dict[str, str]] = {
+    "pl": {
+        "title": "Joulney – plan podróży {o} → {d}",
+        "round": "tam i z powrotem",
+        "oneway": "w jedną stronę",
+        "verdict_tradeoff": "Wybór {cheap} oszczędzi Ci {saving} względem {fast}, ale wydłuży podróż łącznie o {extra}.",
+        "verdict_dominant": "{best} wygrywa w obu kategoriach: najtańszy ({cost}) i najszybszy ({time}).",
+        "verdict_single": "{best}: koszt {cost}, czas {time}.",
+        "verdict_route": "Trasa „{r}”: {cheap} taniej o {saving} niż {other}, różnica czasu {extra}.",
+        "table": "Porównanie",
+        "col_vehicle": "Pojazd [trasa]", "col_energy": "Energia/paliwo", "col_tolls": "Opłaty drog.",
+        "col_total": "Razem", "col_drive": "Jazda", "col_stops": "Postoje", "col_time": "Czas łącznie",
+        "breakdown": "  dom {home} · trasa {route} · u celu {dest} · drogi {tolls}",
+        "strategy": "Strategia – {v}",
+        "start_ev": "{t} start z {soc:.0f}% baterii ({temp} po drodze, śr. zużycie {cons} kWh/100 km).",
+        "start_ice": "{t} start z {lvl:.0f}% baku (śr. spalanie {cons} l/100 km).",
+        "stop_charge": "{t} {name} ({kw:.0f} kW, km {km:.0f}): ładuj {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
+        "stop_refuel": "{t} tankowanie ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
+        "last_stop": "   ↳ ostatni postój przed celem: ładuj tylko do {b:.0f}% – wystarczy na dojazd z ~{arr:.0f}% buforem; powyżej 80% moc spada, a koszt rośnie.",
+        "cheaper_here": "   ↳ doładowanie tutaj do {b:.0f}% wychodzi taniej niż dokupienie tej energii u celu lub w drodze powrotnej.",
+        "arrive": "{t} przyjazd do celu z ~{soc:.0f}%.",
+        "arrive_ice": "{t} przyjazd do celu z {lvl:.0f}% baku.",
+        "night": "Noc u celu ({h:.0f} h, min. {tmin}, {parking}): ubytek ~{d}% bez Sentry / ~{ds}% z Sentry; mróz chwilowo „zamrozi” jeszcze ~{cold:.0f}% (wróci po rozgrzaniu).",
+        "garage": "garaż", "outdoor": "pod chmurką",
+        "stay_none": "Nie ładuj u celu: rano będzie ~{soc:.0f}%. Najtańsza opcja w bilansie całej podróży.",
+        "stay_ac": "Ładuj na „{name}”: podłącz o {plug}, ładowanie skończy się ok. {done}, odłącz o {unplug} (do {target:.0f}%, energia {energy}, opłata postojowa {idle}). Rano ~{soc:.0f}%.",
+        "trap": "⚠ Pułapka: „{name}” podłączone od {plug} do {unplug} = {fee} opłat postojowych za {windows}. {why}",
+        "why_session": "Opłata liczy się od startu sesji – ograniczenie mocy ładowania w aucie jej NIE omija.",
+        "why_complete": "Opłata liczy się po zakończeniu ładowania.",
+        "depart_back": "{t} wyjazd w drogę powrotną z ~{soc:.0f}%.",
+        "home": "{t} powrót do domu z ~{lvl:.0f}%; dobicie do {start:.0f}% w domu: {cost}.",
+        "checklist": "Checklista – {v}",
+        "ck_before": "Przed startem",
+        "ck_route": "W trasie",
+        "ck_night": "Na noclegu",
+        "ck_return": "Przed powrotem",
+        "ck_charge_home": "Naładuj do {soc:.0f}% w najtańszym oknie taryfy domowej ({win}, {price}/kWh).",
+        "ck_charge_home_flat": "Naładuj do {soc:.0f}% w domu ({price}/kWh).",
+        "ck_precond_home": "Rozgrzej kabinę i baterię na kablu 20–30 min przed wyjazdem (na zewnątrz {temp}).",
+        "ck_nav_charger": "Ustaw ładowarkę jako cel w nawigacji auta – bateria sama się przygotuje do szybkiego ładowania.",
+        "ck_stop": "Postój: {name} – do {b:.0f}%.",
+        "ck_sentry_off": "Wyłącz Sentry Mode na noc – zaoszczędzisz ~{pct}% baterii ({why}).",
+        "ck_sentry_garage": "parking w garażu", "ck_sentry_cold": "mróz i długi postój",
+        "ck_plug": "Podłącz „{name}” o {plug}, odłącz o {unplug}.",
+        "ck_avoid": "Unikaj podłączenia w godzinach: {windows}.",
+        "ck_no_charge": "Nie ładuj u celu – rano ~{soc:.0f}%, wystarczy do pierwszej ładowarki w drodze powrotnej.",
+        "ck_precond_back": "Rano włącz klimatyzację/ogrzewanie z wyprzedzeniem; nawiguj do pierwszej ładowarki ({name}).",
+        "ck_refuel": "Tankuj: {where} ({price}/l).",
+        "ck_cheapest_country": "Najtańsze paliwo na trasie: {cc} ({price}/l) – tankuj do pełna przed opuszczeniem tego kraju.",
+        "ck_tolls": "Opłaty drogowe: {items}.",
+        "warnings": "Uwagi",
+        "w_weather_proxy": "Data poza zasięgiem 16-dniowej prognozy – pogoda z tego samego okresu rok wcześniej.",
+        "w_chargers_assumed": "Brak danych o ładowarkach dla trasy „{v}” – przyjęto ładowarkę DC co ~60 km.",
+        "w_toll_unknown": "Płatny odcinek bez danych cenowych w {cc} (~{km} km) – pomoż uzupełnić data/tolls.json.",
+        "w_unreachable": "{v}: przy tych ustawieniach nie dojedziesz – brakuje ładowarek w zasięgu.",
+        "w_arrival_below_target": "{v}: dojazd poniżej zakładanego bufora.",
+        "w_full_charge_insufficient": "{v}: nawet 100% może nie wystarczyć na odcinek bez ładowarek.",
+        "w_return_before_arrival": "{v}: godzina powrotu jest wcześniejsza niż przewidywany przyjazd.",
+        "w_price_estimate": "Ceny ładowarek w trasie są szacunkowe (brak otwartego API cen) – zweryfikuj w aplikacji operatora.",
+        "sources": "Źródła danych",
+        "est": " · szacunek",
+    },
+    "en": {
+        "title": "Joulney – trip plan {o} → {d}",
+        "round": "round trip",
+        "oneway": "one way",
+        "verdict_tradeoff": "Choosing {cheap} saves you {saving} compared with {fast}, but adds {extra} to the trip.",
+        "verdict_dominant": "{best} wins on both: cheapest ({cost}) and fastest ({time}).",
+        "verdict_single": "{best}: cost {cost}, time {time}.",
+        "verdict_route": "Route “{r}”: {cheap} is {saving} cheaper than {other}, time difference {extra}.",
+        "table": "Comparison",
+        "col_vehicle": "Vehicle [route]", "col_energy": "Energy/fuel", "col_tolls": "Tolls",
+        "col_total": "Total", "col_drive": "Driving", "col_stops": "Stops", "col_time": "Total time",
+        "breakdown": "  home {home} · en route {route} · destination {dest} · tolls {tolls}",
+        "strategy": "Strategy – {v}",
+        "start_ev": "{t} depart with {soc:.0f}% ({temp} on the way, avg {cons} kWh/100 km).",
+        "start_ice": "{t} depart with {lvl:.0f}% fuel (avg {cons} l/100 km).",
+        "stop_charge": "{t} {name} ({kw:.0f} kW, km {km:.0f}): charge {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
+        "stop_refuel": "{t} refuel ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
+        "last_stop": "   ↳ last stop before the destination: charge only to {b:.0f}% – enough to arrive with a ~{arr:.0f}% buffer; above 80% power drops and cost rises.",
+        "cheaper_here": "   ↳ topping up to {b:.0f}% here is cheaper than buying that energy at the destination or on the way back.",
+        "arrive": "{t} arrive with ~{soc:.0f}%.",
+        "arrive_ice": "{t} arrive with {lvl:.0f}% fuel.",
+        "night": "Night at destination ({h:.0f} h, min {tmin}, {parking}): drain ~{d}% without Sentry / ~{ds}% with Sentry; cold will also hide ~{cold:.0f}% temporarily.",
+        "garage": "garage", "outdoor": "outdoors",
+        "stay_none": "Do not charge at the destination: ~{soc:.0f}% in the morning. Cheapest over the whole trip.",
+        "stay_ac": "Charge at “{name}”: plug in at {plug}, done around {done}, unplug at {unplug} (to {target:.0f}%, energy {energy}, idle fee {idle}). ~{soc:.0f}% in the morning.",
+        "trap": "⚠ Trap: “{name}” plugged in {plug}–{unplug} = {fee} idle fees for {windows}. {why}",
+        "why_session": "Billed from session start – throttling the car's charging power does NOT avoid it.",
+        "why_complete": "Billed after charging completes.",
+        "depart_back": "{t} head back with ~{soc:.0f}%.",
+        "home": "{t} home with ~{lvl:.0f}%; topping up to {start:.0f}% at home: {cost}.",
+        "checklist": "Checklist – {v}",
+        "ck_before": "Before departure", "ck_route": "On the road", "ck_night": "Overnight", "ck_return": "Before returning",
+        "ck_charge_home": "Charge to {soc:.0f}% in the cheapest home window ({win}, {price}/kWh).",
+        "ck_charge_home_flat": "Charge to {soc:.0f}% at home ({price}/kWh).",
+        "ck_precond_home": "Pre-heat cabin and battery while plugged in 20–30 min before leaving ({temp} outside).",
+        "ck_nav_charger": "Navigate to the charger in the car so the battery preconditions for fast charging.",
+        "ck_stop": "Stop: {name} – to {b:.0f}%.",
+        "ck_sentry_off": "Turn Sentry Mode off overnight – saves ~{pct}% ({why}).",
+        "ck_sentry_garage": "garage parking", "ck_sentry_cold": "frost and a long stop",
+        "ck_plug": "Plug in “{name}” at {plug}, unplug at {unplug}.",
+        "ck_avoid": "Avoid being plugged in during: {windows}.",
+        "ck_no_charge": "No charging at the destination – ~{soc:.0f}% in the morning is enough to reach the first charger.",
+        "ck_precond_back": "Pre-heat in the morning; navigate to the first charger ({name}).",
+        "ck_refuel": "Refuel: {where} ({price}/l).",
+        "ck_cheapest_country": "Cheapest fuel on the route: {cc} ({price}/l) – fill up before leaving it.",
+        "ck_tolls": "Road charges: {items}.",
+        "warnings": "Notes",
+        "w_weather_proxy": "Date beyond the 16-day forecast – using weather from the same dates last year.",
+        "w_chargers_assumed": "No charger data for route “{v}” – assuming a DC charger every ~60 km.",
+        "w_toll_unknown": "Tolled road without price data in {cc} (~{km} km) – please contribute to data/tolls.json.",
+        "w_unreachable": "{v}: not reachable with these settings – no charger in range.",
+        "w_arrival_below_target": "{v}: arrival below the requested buffer.",
+        "w_full_charge_insufficient": "{v}: even 100% may not cover a stretch without chargers.",
+        "w_return_before_arrival": "{v}: return time is before the expected arrival.",
+        "w_price_estimate": "Charging prices en route are estimates (no open price API) – check the operator's app.",
+        "sources": "Data sources",
+        "est": " · estimate",
+    },
+}
+
+
+class Fmt:
+    def __init__(self, lang: str, currency: str) -> None:
+        self.lang = lang if lang in MSG else "en"
+        self.cur = currency
+
+    def m(self, key: str, **kw: Any) -> str:
+        return MSG[self.lang][key].format(**kw)
+
+    def money(self, x: float) -> str:
+        if self.lang == "pl":
+            s = f"{x:,.2f}".replace(",", " ").replace(".", ",")
+            return f"{s} zł" if self.cur == "PLN" else f"{s} {self.cur}"
+        return f"{x:,.2f} {self.cur}"
+
+    def n(self, x: float, d: int = 1) -> str:
+        s = f"{x:.{d}f}"
+        return s.replace(".", ",") if self.lang == "pl" else s
+
+    def temp(self, x: float) -> str:
+        return f"{int(round(x)) + 0:+d}°C"
+
+    def dur(self, minutes: float) -> str:
+        minutes = round(minutes)
+        h, mm = divmod(abs(minutes), 60)
+        return f"{h} h {mm:02d} min" if h else f"{mm} min"
+
+    def t(self, dt: datetime) -> str:
+        return dt.strftime("%a %H:%M") if self.lang == "en" else _pl_day(dt) + dt.strftime(" %H:%M")
+
+
+def _pl_day(dt: datetime) -> str:
+    return ["pon", "wt", "śr", "czw", "pt", "sob", "nd"][dt.weekday()]
+
+
+def verdict(res: PlanResult, f: Fmt) -> str:
+    cheap, fast = res.cheapest, res.fastest
+    if len(res.plans) == 1:
+        return f.m("verdict_single", best=cheap.label, cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
+    if cheap is fast or (cheap.total_min <= fast.total_min + 1):
+        return f.m("verdict_dominant", best=cheap.label, cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
+    return f.m(
+        "verdict_tradeoff",
+        cheap=cheap.label,
+        fast=fast.label,
+        saving=f.money(fast.total_cost - cheap.total_cost),
+        extra=f.dur(cheap.total_min - fast.total_min),
+    )
+
+
+def route_verdicts(res: PlanResult, f: Fmt) -> list[str]:
+    out = []
+    for variant in res.routes:
+        ps = sorted((p for p in res.plans if p.variant == variant), key=lambda p: p.total_cost)
+        if len(ps) < 2:
+            continue
+        a, b = ps[0], ps[-1]
+        diff = a.total_min - b.total_min
+        out.append(f.m("verdict_route", r=variant, cheap=a.vehicle.name, other=b.vehicle.name,
+                       saving=f.money(b.total_cost - a.total_cost),
+                       extra=("+" if diff >= 0 else "−") + f.dur(abs(diff))))
+    return out
+
+
+def _table(res: PlanResult, f: Fmt) -> list[str]:
+    head = [f.m("col_vehicle"), f.m("col_energy"), f.m("col_tolls"), f.m("col_total"), f.m("col_drive"),
+            f.m("col_stops"), f.m("col_time")]
+    rows = []
+    for p in sorted(res.plans, key=lambda p: p.total_cost):
+        rows.append([
+            p.label + ("" if p.feasible else " ✗"),
+            f.money(p.cost_home + p.cost_en_route + p.cost_destination),
+            f.money(p.cost_tolls),
+            f.money(p.total_cost),
+            f.dur(p.drive_min),
+            f.dur(p.stop_min),
+            f.dur(p.total_min),
+        ])
+    widths = [max(len(str(r[i])) for r in [head, *rows]) for i in range(len(head))]
+    line = lambda r: "  ".join(str(c).ljust(widths[i]) if i == 0 else str(c).rjust(widths[i])  # noqa: E731
+                                for i, c in enumerate(r))
+    out = [line(head), "  ".join("-" * w for w in widths)]
+    for p, r in zip(sorted(res.plans, key=lambda p: p.total_cost), rows, strict=True):
+        out.append(line(r))
+        out.append(f.m("breakdown", home=f.money(p.cost_home), route=f.money(p.cost_en_route),
+                       dest=f.money(p.cost_destination), tolls=f.money(p.cost_tolls)))
+    return out
+
+
+def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
+    out: list[str] = []
+    v = p.vehicle
+    for s in leg.stops:
+        conf = f.m("est") if s.price_confidence in ("estimate", "") else ""
+        if s.kind == "charge":
+            out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=s.power_kw or 0, km=s.route_km,
+                           a=s.level_in_pct, b=s.level_out_pct, m=s.minutes, cost=f.money(s.cost),
+                           price=f.money(s.unit_price), conf=conf))
+            if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
+                if leg.end_level_pct <= v.arrival_soc_pct + 5 or leg.direction == "return":
+                    out.append(f.m("last_stop", b=s.level_out_pct, arr=leg.end_level_pct))
+                else:
+                    out.append(f.m("cheaper_here", b=s.level_out_pct))
+        else:
+            out.append(f.m("stop_refuel", t=f.t(s.arrive), cc=s.country or "?", km=s.route_km, l=s.amount,
+                           price=f.money(s.unit_price), cost=f.money(s.cost), conf=conf))
+    return out
+
+
+def _windows_text(intervals: list[tuple[datetime, datetime]]) -> str:
+    return ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in intervals)
+
+
+def _stay_lines(st: StayResult, ev: EVProfile, f: Fmt) -> list[str]:
+    d = st.drain
+    out = [f.m("night", h=d.hours, tmin=f.temp(d.min_temp_c), parking=f.m(st.parking),
+               d=f.n(d.total_no_sentry), ds=f.n(d.total_with_sentry), cold=d.cold_capacity_pct)]
+    b = st.best
+    out.append(_stay_option_text(b, f))
+    for name, naive in st.naive_by_charger.items():
+        if naive.idle_fee > 0.5 and (b.charger is None or b.charger.name != name or naive.idle_fee > b.idle_fee + 0.5):
+            why = ""
+            if naive.charger and naive.charger.idle_fees:
+                why = f.m("why_session") if any(r.trigger == "session_start" for r in naive.charger.idle_fees) \
+                    else f.m("why_complete")
+            out.append(f.m("trap", name=name, plug=f.t(naive.plug_in), unplug=f.t(naive.unplug),  # type: ignore[arg-type]
+                           fee=f.money(naive.idle_fee), windows=_windows_text(naive.idle_intervals), why=why))
+    return out
+
+
+def _stay_option_text(o: StayOption, f: Fmt) -> str:
+    if o.charger is None:
+        return f.m("stay_none", soc=o.soc_departure_pct)
+    return f.m("stay_ac", name=o.charger.name, plug=f.t(o.plug_in), done=f.t(o.charge_done),  # type: ignore[arg-type]
+               unplug=f.t(o.unplug), target=o.soc_target_pct, energy=f.money(o.energy_cost),  # type: ignore[arg-type]
+               idle=f.money(o.idle_fee), soc=o.soc_departure_pct)
+
+
+def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
+    v = p.vehicle
+    out: list[str] = []
+    leg = p.outbound
+    if isinstance(v, EVProfile):
+        out.append(f.m("start_ev", t=f.t(leg.depart), soc=leg.start_level_pct, temp=f.temp(leg.avg_temp_c),
+                       cons=f.n(leg.consumption_per_100)))
+    else:
+        out.append(f.m("start_ice", t=f.t(leg.depart), lvl=leg.start_level_pct, cons=f.n(leg.consumption_per_100)))
+    out += _leg_lines(leg, p, f)
+    out.append(f.m("arrive", t=f.t(leg.arrive), soc=leg.end_level_pct) if isinstance(v, EVProfile)
+               else f.m("arrive_ice", t=f.t(leg.arrive), lvl=leg.end_level_pct))
+    if p.stay is not None and isinstance(v, EVProfile):
+        out += _stay_lines(p.stay, v, f)
+    if p.return_leg:
+        r = p.return_leg
+        out.append(f.m("depart_back", t=f.t(r.depart), soc=r.start_level_pct))
+        out += _leg_lines(r, p, f)
+    last = p.return_leg or (None if p.stay else p.outbound)
+    if last is not None:
+        start = v.start_soc_pct if isinstance(v, EVProfile) else v.start_fuel_pct
+        out.append(f.m("home", t=f.t(last.arrive), lvl=last.end_level_pct, start=start, cost=f.money(p.cost_home)))
+    return out
+
+
+def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
+    v = p.vehicle
+    ck: dict[str, list[str]] = {"ck_before": [], "ck_route": [], "ck_night": [], "ck_return": []}
+    info = res.routes[p.variant]
+    if isinstance(v, EVProfile):
+        tariff = v.home_tariff
+        wins = getattr(tariff, "windows", [])
+        if wins:
+            cheapest = min(wins, key=lambda w: w[1])
+            ck["ck_before"].append(f.m("ck_charge_home", soc=v.start_soc_pct, win=str(cheapest[0]),
+                                       price=f.money(cheapest[1])))
+        else:
+            ck["ck_before"].append(f.m("ck_charge_home_flat", soc=v.start_soc_pct,
+                                       price=f.money(tariff.cheapest_price())))
+        if p.outbound.min_temp_c < 8:
+            ck["ck_before"].append(f.m("ck_precond_home", temp=f.temp(p.outbound.min_temp_c)))
+        if p.outbound.stops and p.outbound.avg_temp_c < 15:
+            ck["ck_route"].append(f.m("ck_nav_charger"))
+        for s in p.outbound.stops:
+            ck["ck_route"].append(f.m("ck_stop", name=s.name, b=s.level_out_pct))
+        st = p.stay
+        if st is not None:
+            d = st.drain
+            if st.sentry and (st.parking == "garage" or d.min_temp_c < 0):
+                why = f.m("ck_sentry_garage") if st.parking == "garage" else f.m("ck_sentry_cold")
+                ck["ck_night"].append(f.m("ck_sentry_off", pct=f.n(d.sentry_pct), why=why))
+            b = st.best
+            if b.charger is not None:
+                ck["ck_night"].append(f.m("ck_plug", name=b.charger.name, plug=f.t(b.plug_in), unplug=f.t(b.unplug)))  # type: ignore[arg-type]
+                naive = st.naive_by_charger.get(b.charger.name)
+                if naive and naive.idle_intervals and naive.idle_fee > b.idle_fee + 0.5:
+                    ck["ck_night"].append(f.m("ck_avoid", windows=_windows_text(naive.idle_intervals)))
+            elif p.return_leg is not None:
+                ck["ck_night"].append(f.m("ck_no_charge", soc=b.soc_departure_pct))
+        if p.return_leg and p.return_leg.stops:
+            ck["ck_return"].append(f.m("ck_precond_back", name=p.return_leg.stops[0].name))
+    else:
+        assert isinstance(v, ICEProfile)
+        for leg in filter(None, [p.outbound, p.return_leg]):
+            for s in leg.stops:
+                ck["ck_route"].append(f.m("ck_refuel", where=f"{s.country or '?'} km {s.route_km:.0f}",
+                                          price=f.money(s.unit_price)))
+        countries = info.outbound.countries
+        if len(countries) > 1:
+            prices = {cc: res.fuel_prices[cc][v.fuel] for cc in countries
+                      if v.fuel in res.fuel_prices.get(cc, {})}
+            if len(prices) > 1:
+                cc = min(prices, key=lambda k: prices[k])
+                ck["ck_before"].append(f.m("ck_cheapest_country", cc=cc, price=f.money(prices[cc])))
+    if info.tolls.items:
+        items = ", ".join(f"{i.label} ({i.amount:.2f} {i.currency})" for i in info.tolls.items)
+        ck["ck_before"].append(f.m("ck_tolls", items=items))
+    return {k: x for k, x in ck.items() if x}
+
+
+def _warnings(res: PlanResult, f: Fmt) -> list[str]:
+    out = []
+    for w in res.warnings:
+        if w == "weather_proxy":
+            out.append(f.m("w_weather_proxy"))
+        elif w.startswith("chargers_assumed:"):
+            out.append(f.m("w_chargers_assumed", v=w.split(":", 1)[1]))
+        elif w.startswith("toll_unknown:"):
+            _, cc, km = w.split(":")
+            out.append(f.m("w_toll_unknown", cc=cc, km=km))
+    for p in res.plans:
+        for w in dict.fromkeys(p.warnings):
+            key = f"w_{w}"
+            if key in MSG[f.lang]:
+                out.append(f.m(key, v=p.label))
+    if any(s.price_confidence == "estimate" for p in res.plans for leg in filter(None, [p.outbound, p.return_leg])
+           for s in leg.stops if s.kind == "charge"):
+        out.append(f.m("w_price_estimate"))
+    return out
+
+
+def render_text(res: PlanResult) -> str:
+    trip = res.trip
+    f = Fmt(trip.lang, trip.currency)
+    o = trip.origin.name or trip.origin.query or ""
+    d = trip.destination.name or trip.destination.query or ""
+    lines = [f.m("title", o=o, d=d) + f" ({f.m('round') if trip.round_trip else f.m('oneway')})", ""]
+    lines += ["» " + verdict(res, f), *["  " + x for x in route_verdicts(res, f)], "", f.m("table"),
+              *_table(res, f), ""]
+    for p in sorted(res.plans, key=lambda p: p.total_cost):
+        lines.append(f.m("strategy", v=p.label))
+        lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in strategy(p, res, f)]
+        lines.append("")
+        lines.append(f.m("checklist", v=p.label))
+        for section, items in checklist(p, res, f).items():
+            lines.append(f"  {f.m(section)}:")
+            lines += [f"    ☐ {i}" for i in items]
+        lines.append("")
+    warns = _warnings(res, f)
+    if warns:
+        lines.append(f.m("warnings") + ":")
+        lines += [f"  - {w}" for w in warns]
+        lines.append("")
+    lines.append(f.m("sources") + ": " + "; ".join(f"{k}: {v}" for k, v in res.sources.items()))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------- JSON
+def _leg_dict(leg: LegResult | None) -> dict[str, Any] | None:
+    if leg is None:
+        return None
+    return {
+        "depart": leg.depart.isoformat(),
+        "arrive": leg.arrive.isoformat(),
+        "distance_km": round(leg.distance_km, 1),
+        "drive_min": round(leg.drive_min),
+        "stop_min": round(leg.stop_min),
+        "start_level_pct": round(leg.start_level_pct, 1),
+        "end_level_pct": round(leg.end_level_pct, 1),
+        "min_level_pct": round(leg.min_level_pct, 1),
+        "consumption_per_100km": round(leg.consumption_per_100, 2),
+        "avg_temp_c": round(leg.avg_temp_c, 1),
+        "feasible": leg.feasible,
+        "stops": [
+            {
+                "kind": s.kind, "name": s.name, "operator": s.operator, "route_km": round(s.route_km, 1),
+                "lat": s.lat, "lon": s.lon, "arrive": s.arrive.isoformat(), "depart": s.depart.isoformat(),
+                "level_in_pct": round(s.level_in_pct, 1), "level_out_pct": round(s.level_out_pct, 1),
+                "amount": round(s.amount, 2), "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3),
+                "power_kw": s.power_kw, "price_confidence": s.price_confidence,
+                "last_before_destination": s.last_before_destination,
+            }
+            for s in leg.stops
+        ],
+    }
+
+
+def to_dict(res: PlanResult) -> dict[str, Any]:
+    f = Fmt(res.trip.lang, res.trip.currency)
+    plans = []
+    for p in res.plans:
+        st = p.stay
+        plans.append({
+            "vehicle": p.vehicle.name,
+            "kind": p.vehicle.kind,
+            "route": p.variant,
+            "feasible": p.feasible,
+            "cost": {
+                "home": round(p.cost_home, 2), "en_route": round(p.cost_en_route, 2),
+                "destination": round(p.cost_destination, 2), "tolls": round(p.cost_tolls, 2),
+                "total": round(p.total_cost, 2),
+            },
+            "time_min": {"drive": round(p.drive_min), "stops": round(p.stop_min), "total": round(p.total_min)},
+            "arrival_target_pct": p.arrival_target_pct,
+            "outbound": _leg_dict(p.outbound),
+            "return": _leg_dict(p.return_leg),
+            "stay": None if st is None else {
+                "arrive": st.arrive.isoformat(), "depart": st.depart.isoformat(), "parking": st.parking,
+                "soc_arrival_pct": round(st.soc_arrival_pct, 1),
+                "drain_pct_no_sentry": round(st.drain.total_no_sentry, 2),
+                "drain_pct_sentry": round(st.drain.total_with_sentry, 2),
+                "cold_capacity_pct": round(st.drain.cold_capacity_pct, 1),
+                "min_temp_c": round(st.drain.min_temp_c, 1),
+                "best": _stay_option_text(st.best, f),
+                "soc_departure_pct": round(st.best.soc_departure_pct, 1),
+                "destination_cost": round(st.best.cost, 2),
+                "idle_fee": round(st.best.idle_fee, 2),
+            },
+            "strategy": strategy(p, res, f),
+            "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
+        })
+    cheap, fast = res.cheapest, res.fastest
+    return {
+        "verdict": verdict(res, f),
+        "route_verdicts": route_verdicts(res, f),
+        "currency": res.trip.currency,
+        "cheapest": cheap.label,
+        "fastest": fast.label,
+        "savings": round(fast.total_cost - cheap.total_cost, 2),
+        "extra_minutes": round(cheap.total_min - fast.total_min),
+        "routes": {
+            k: {
+                "distance_km": round(i.outbound.distance_km, 1),
+                "duration_min": round(i.outbound.duration_s / 60),
+                "countries": i.outbound.countries,
+                "tolls": [{"label": t.label, "amount": t.amount, "currency": t.currency, "kind": t.kind,
+                           "source": t.source} for t in i.tolls.items],
+                "toll_cost": round(i.toll_cost, 2),
+                "chargers_found": len(i.chargers_out),
+            }
+            for k, i in res.routes.items()
+        },
+        "plans": plans,
+        "warnings": _warnings(res, f),
+        "sources": res.sources,
+        "generated": res.generated.isoformat(),
+    }

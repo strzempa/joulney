@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "updated": "2026-12-09",
+  "note": "Community-maintained toll & vignette data for passenger cars (category 1). Fetched at runtime from the main branch; this bundled copy is the offline fallback. Please send a PR when prices change.",
+  "countries": {
+    "PL": {
+      "currency": "PLN",
+      "note": "State-run A2 Konin–Stryków and A4 Wrocław–Sośnica are free for cars since 2023-09. Only concession sections are tolled.",
+      "sections": [
+        {
+          "id": "PL-A2-AWSA",
+          "refs": ["A2", "A 2", "E30", "E 30"],
+          "name": "A2 Świecko–Konin (Autostrada Wielkopolska)",
+          "length_km": 255,
+          "price": 138.0,
+          "bbox": [52.0, 14.5, 52.6, 18.3],
+          "source": "https://cuk.pl/porady/oplaty-na-autostradzie-a2",
+          "verified": "2026-12-09",
+          "confidence": "press"
+        },
+        {
+          "id": "PL-A4-SAM",
+          "refs": ["A4", "A 4", "E40", "E 40"],
+          "name": "A4 Katowice–Kraków (Stalexport Autostrada Małopolska)",
+          "length_km": 61,
+          "price": 36.0,
+          "bbox": [49.95, 19.0, 50.3, 19.9],
+          "source": "https://www.eska.pl/news/biznes/kierowcy-zaplaca-wiecej-na-autostradach-a2-i-a4-rzad-analizuje-umowy-z-koncesjonariuszami-aa-qLJw-LDPU-mogq.html",
+          "verified": "2026-12-09",
+          "confidence": "press"
+        },
+        {
+          "id": "PL-A1-AMBER",
+          "refs": ["A1", "A 1", "E75", "E 75"],
+          "name": "A1 Rusocin–Nowa Wieś (Amber One)",
+          "length_km": 152,
+          "price": 29.9,
+          "bbox": [52.95, 18.4, 54.3, 19.0],
+          "source": "https://www.otomoto.pl/news/oplaty-za-autostrady-w-wakacje-2026",
+          "verified": "2026-12-09",
+          "confidence": "press"
+        }
+      ]
+    },
+    "DE": { "currency": "EUR", "free_for_cars": true },
+    "NL": { "currency": "EUR", "free_for_cars": true },
+    "BE": { "currency": "EUR", "free_for_cars": true },
+    "LT": { "currency": "EUR", "free_for_cars": true },
+    "CZ": {
+      "currency": "CZK",
+      "vignette": { "label": "e-dálniční známka 10 dní", "price": 270, "confidence": "estimate", "source": "https://edalnice.cz" }
+    },
+    "SK": {
+      "currency": "EUR",
+      "vignette": { "label": "e-známka 10 dní", "price": 12.0, "confidence": "estimate", "source": "https://eznamka.sk" }
+    },
+    "AT": {
+      "currency": "EUR",
+      "vignette": { "label": "Digitale Vignette 10 Tage", "price": 12.8, "confidence": "estimate", "source": "https://www.asfinag.at" }
+    },
+    "HU": {
+      "currency": "HUF",
+      "vignette": { "label": "e-matrica D1 10 nap", "price": 6400, "confidence": "estimate", "source": "https://ematrica.nemzetiutdij.hu" }
+    },
+    "SI": {
+      "currency": "EUR",
+      "vignette": { "label": "e-vinjeta 7 dni", "price": 16.0, "confidence": "estimate", "source": "https://evinjeta.dars.si" }
+    },
+    "CH": {
+      "currency": "CHF",
+      "vignette": { "label": "E-Vignette (rok)", "price": 40.0, "confidence": "estimate", "source": "https://via.admin.ch" }
+    }
+  }
+}

@@ -1,0 +1,111 @@
+"""Energy / fuel consumption, cold-weather and charging-speed models.
+
+The models are deliberately simple and transparent – every coefficient is a named constant so it can be
+calibrated with real logs (Home Assistant history, TeslaMate, ABRP exports) later.
+"""
+
+from __future__ import annotations
+
+import bisect
+
+from ..models import EVProfile, ICEProfile
+from ..providers.routing import Segment
+from ..providers.weather import WeatherSample
+
+G = 9.81
+DRIVETRAIN_EFF = 0.90
+REGEN_RECOVERY = 0.60
+TEMP_REF_C = 20.0
+# Extra rolling/aero/battery-resistance losses per °C below reference (air density, tyres, cold cells).
+COLD_DRIVE_FACTOR_PER_C = 0.004
+RAIN_FACTOR = 0.05
+CABIN_TARGET_C = 18.0
+HEATER_KW_PER_C_HEAT_PUMP = 0.07
+HEATER_KW_PER_C_RESISTIVE = 0.12
+HEATER_KW_MAX = 4.0
+AC_COOLING_KW_PER_C = 0.08
+FUEL_KWH_PER_L = {"pb95": 8.9, "pb98": 8.9, "diesel": 9.9, "lpg": 6.6}
+ICE_EFF = 0.30
+ICE_COLD_FACTOR_PER_C = 0.002
+ICE_RAIN_FACTOR = 0.03
+DC_EFFICIENCY = 0.94
+AC_EFFICIENCY = 0.88
+# Reversible "frozen" capacity: share of usable capacity the BMS hides when the pack is cold.
+COLD_CAPACITY_PER_C = 0.004
+COLD_CAPACITY_MAX = 0.20
+COLD_CAPACITY_REF_C = 10.0
+# Battery heating while charging on AC in frost (kW drawn by the pack heater instead of the pack).
+AC_COLD_HEATER_KW = 1.0
+
+
+def interp(table: dict[float, float], x: float) -> float:
+    keys = sorted(table)
+    if x <= keys[0]:
+        return table[keys[0]]
+    if x >= keys[-1]:
+        # extrapolate quadratically-ish for speeds above the table (aero drag)
+        k0, k1 = keys[-2], keys[-1]
+        slope = (table[k1] - table[k0]) / (k1 - k0)
+        return table[k1] + slope * (x - k1) * 1.2
+    i = bisect.bisect_right(keys, x) - 1
+    a, b = keys[i], keys[i + 1]
+    return table[a] + (table[b] - table[a]) * (x - a) / (b - a)
+
+
+def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+    speed = min(seg.speed_kmh, speed_cap)
+    hours = segment_hours(seg, speed_cap)
+    base = interp(ev.consumption, speed) * seg.length_km / 100
+    mult = 1 + COLD_DRIVE_FACTOR_PER_C * max(0.0, TEMP_REF_C - wx.temp_c)
+    if wx.precip_mm > 0.3:
+        mult += RAIN_FACTOR
+    per_c = HEATER_KW_PER_C_HEAT_PUMP if ev.heat_pump else HEATER_KW_PER_C_RESISTIVE
+    hvac_kw = min(HEATER_KW_MAX, max(0.0, CABIN_TARGET_C - wx.temp_c) * per_c)
+    hvac_kw += max(0.0, wx.temp_c - 26) * AC_COOLING_KW_PER_C
+    climb = ev.mass_kg * G * seg.elev_gain_m / 3.6e6 / DRIVETRAIN_EFF
+    descent = ev.mass_kg * G * seg.elev_loss_m / 3.6e6 * REGEN_RECOVERY
+    return max(0.02 * seg.length_km, base * mult + hvac_kw * hours + climb - descent)
+
+
+def ice_segment_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+    speed = min(seg.speed_kmh, speed_cap)
+    base = interp(ice.consumption, speed) * seg.length_km / 100
+    mult = 1 + ICE_COLD_FACTOR_PER_C * max(0.0, 15 - wx.temp_c)
+    if wx.precip_mm > 0.3:
+        mult += ICE_RAIN_FACTOR
+    climb_l = ice.mass_kg * G * seg.elev_gain_m / 3.6e6 / (FUEL_KWH_PER_L[ice.fuel] * ICE_EFF)
+    return base * mult + climb_l
+
+
+def segment_hours(seg: Segment, speed_cap: float) -> float:
+    natural = seg.duration_s / 3600
+    capped = seg.length_km / speed_cap if speed_cap > 0 else natural
+    return max(natural, capped)
+
+
+def cold_capacity_loss_pct(temp_c: float) -> float:
+    """Percentage points of displayed SoC temporarily unavailable when the pack is cold (comes back when warm)."""
+    return 100 * min(COLD_CAPACITY_MAX, max(0.0, COLD_CAPACITY_REF_C - temp_c) * COLD_CAPACITY_PER_C)
+
+
+def dc_temp_factor(battery_temp_c: float) -> float:
+    """Share of the nominal charging curve available at a given pack temperature."""
+    if battery_temp_c >= 20:
+        return 1.0
+    return max(0.25, 0.30 + 0.035 * battery_temp_c)
+
+
+def battery_temp_estimate(ambient_c: float, hours_driving: float, preconditioned: bool) -> float:
+    if preconditioned:
+        return 25.0
+    return min(25.0, ambient_c + 8.0 * hours_driving)
+
+
+def curve_kw(curve: list[tuple[float, float]], soc_pct: float) -> float:
+    pts = sorted(curve)
+    if soc_pct <= pts[0][0]:
+        return pts[0][1]
+    for (s0, p0), (s1, p1) in zip(pts, pts[1:], strict=False):
+        if s0 <= soc_pct <= s1:
+            return p0 + (p1 - p0) * (soc_pct - s0) / (s1 - s0) if s1 > s0 else p1
+    return pts[-1][1]

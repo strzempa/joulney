@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Joulney",
+        "description": "Home location is taken from your Home Assistant home zone. Add vehicles and trips afterwards on the integration page.",
+        "data": {
+          "language": "Report language",
+          "currency": "Currency (ISO code)",
+          "home_price": "Home electricity price per kWh",
+          "home_cheap_price": "Off-peak price per kWh (optional)",
+          "home_cheap_hours": "Off-peak hours",
+          "home_price_entity": "Electricity price sensor (optional)"
+        },
+        "data_description": {
+          "home_cheap_hours": "Comma separated windows, e.g. 22:00-06:00, 13:00-15:00",
+          "home_price_entity": "If set, its current value is used as your home price per kWh."
+        }
+      },
+      "reconfigure": {
+        "title": "Joulney",
+        "data": {
+          "language": "Report language",
+          "currency": "Currency (ISO code)",
+          "home_price": "Home electricity price per kWh",
+          "home_cheap_price": "Off-peak price per kWh (optional)",
+          "home_cheap_hours": "Off-peak hours",
+          "home_price_entity": "Electricity price sensor (optional)"
+        },
+        "data_description": {
+          "home_cheap_hours": "Comma separated windows, e.g. 22:00-06:00, 13:00-15:00",
+          "home_price_entity": "If set, its current value is used as your home price per kWh."
+        }
+      }
+    },
+    "error": {
+      "invalid_hours": "Use HH:MM-HH:MM windows separated by commas.",
+      "no_routes": "Pick at least one route variant.",
+      "no_vehicles": "Add a vehicle first."
+    },
+    "abort": {
+      "reconfigure_successful": "Saved."
+    }
+  },
+  "config_subentries": {
+    "vehicle": {
+      "initiate_flow": {
+        "user": "Add vehicle"
+      },
+      "entry_type": "Vehicle",
+      "step": {
+        "user": {
+          "title": "Add vehicle",
+          "data": {
+            "preset": "Vehicle model (preset)",
+            "name": "Name",
+            "soc_entity": "Battery / fuel level sensor (optional)",
+            "start_level": "Start level",
+            "arrival_soc": "Minimum arrival buffer",
+            "battery_kwh": "Usable battery (override)",
+            "consumption_scale": "Consumption multiplier",
+            "home_fuel_price": "Home fuel price per litre (optional)"
+          },
+          "data_description": {
+            "soc_entity": "Plans start from the live level instead of the fixed start level.",
+            "consumption_scale": "Calibrate the preset: 1.10 = you use 10% more.",
+            "home_fuel_price": "Empty = national average from the EU Oil Bulletin."
+          }
+        },
+        "reconfigure": {
+          "title": "Vehicle",
+          "data": {
+            "preset": "Vehicle model (preset)",
+            "name": "Name",
+            "soc_entity": "Battery / fuel level sensor (optional)",
+            "start_level": "Start level",
+            "arrival_soc": "Minimum arrival buffer",
+            "battery_kwh": "Usable battery (override)",
+            "consumption_scale": "Consumption multiplier",
+            "home_fuel_price": "Home fuel price per litre (optional)"
+          },
+          "data_description": {
+            "soc_entity": "Plans start from the live level instead of the fixed start level.",
+            "consumption_scale": "Calibrate the preset: 1.10 = you use 10% more.",
+            "home_fuel_price": "Empty = national average from the EU Oil Bulletin."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    },
+    "trip": {
+      "initiate_flow": {
+        "user": "Add trip"
+      },
+      "entry_type": "Trip",
+      "step": {
+        "user": {
+          "title": "Add trip",
+          "description": "Joulney compares the selected vehicles on this trip and refreshes the plan every hour.",
+          "data": {
+            "destination": "Destination",
+            "depart": "Departure",
+            "return_depart": "Return departure (optional)",
+            "vehicles": "Vehicles to compare",
+            "routes": "Route variants",
+            "max_speed": "Maximum cruising speed",
+            "parking": "Overnight parking",
+            "sentry": "Sentry Mode overnight",
+            "dest_charger": "Destination charger name",
+            "dest_power_kw": "Destination charger power",
+            "dest_price": "Destination charger price per kWh",
+            "dest_currency": "Destination charger currency",
+            "idle_trigger": "Idle fee starts after",
+            "idle_grace_minutes": "Idle fee grace period",
+            "idle_price_per_minute": "Idle fee per minute",
+            "idle_free_hours": "Hours without idle fees"
+          },
+          "data_description": {
+            "vehicles": "Empty = all vehicles.",
+            "idle_free_hours": "Comma separated windows, e.g. 22:00-06:00, 13:00-15:00",
+            "dest_price": "Leave empty if there is no charger at the destination."
+          }
+        },
+        "reconfigure": {
+          "title": "Trip",
+          "data": {
+            "destination": "Destination",
+            "depart": "Departure",
+            "return_depart": "Return departure (optional)",
+            "vehicles": "Vehicles to compare",
+            "routes": "Route variants",
+            "max_speed": "Maximum cruising speed",
+            "parking": "Overnight parking",
+            "sentry": "Sentry Mode overnight",
+            "dest_charger": "Destination charger name",
+            "dest_power_kw": "Destination charger power",
+            "dest_price": "Destination charger price per kWh",
+            "dest_currency": "Destination charger currency",
+            "idle_trigger": "Idle fee starts after",
+            "idle_grace_minutes": "Idle fee grace period",
+            "idle_price_per_minute": "Idle fee per minute",
+            "idle_free_hours": "Hours without idle fees"
+          },
+          "data_description": {
+            "vehicles": "Empty = all vehicles.",
+            "idle_free_hours": "Comma separated windows, e.g. 22:00-06:00, 13:00-15:00",
+            "dest_price": "Leave empty if there is no charger at the destination."
+          }
+        }
+      },
+      "error": {
+        "invalid_hours": "Use HH:MM-HH:MM windows separated by commas.",
+        "no_routes": "Pick at least one route variant.",
+        "no_vehicles": "Add a vehicle first."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "pl": "Polski",
+        "en": "English"
+      }
+    },
+    "routes": {
+      "options": {
+        "fastest": "Fastest",
+        "no_tolls": "Avoid toll roads"
+      }
+    },
+    "parking": {
+      "options": {
+        "outdoor": "Outdoors",
+        "garage": "Garage"
+      }
+    },
+    "idle_trigger": {
+      "options": {
+        "session_start": "Session start (throttling doesn't help)",
+        "charge_complete": "Charging complete"
+      }
+    }
+  },
+  "services": {
+    "plan_trip": {
+      "name": "Plan trip",
+      "description": "Compare vehicles for a trip and return the full plan (verdict, costs, charging strategy, checklist).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "Joulney entry to use (defaults to the first one)."
+        },
+        "destination": {
+          "name": "Destination",
+          "description": "Address or place name."
+        },
+        "depart": {
+          "name": "Departure",
+          "description": "Departure"
+        },
+        "return_depart": {
+          "name": "Return departure (optional)",
+          "description": "Set for a round trip."
+        },
+        "vehicles": {
+          "name": "Vehicles to compare",
+          "description": "Vehicle names; empty = all."
+        },
+        "routes": {
+          "name": "Route variants",
+          "description": "Route variants"
+        },
+        "parking": {
+          "name": "Overnight parking",
+          "description": "Overnight parking"
+        },
+        "sentry": {
+          "name": "Sentry Mode overnight",
+          "description": "Sentry Mode overnight"
+        }
+      }
+    }
+  }
+}

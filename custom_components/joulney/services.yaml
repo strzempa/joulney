@@ -1,0 +1,38 @@
+plan_trip:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: joulney
+    destination:
+      required: true
+      example: "Alexanderplatz, Berlin"
+      selector:
+        text:
+    depart:
+      required: true
+      selector:
+        datetime:
+    return_depart:
+      selector:
+        datetime:
+    vehicles:
+      selector:
+        text:
+          multiple: true
+    routes:
+      selector:
+        select:
+          multiple: true
+          options:
+            - fastest
+            - no_tolls
+    parking:
+      selector:
+        select:
+          options:
+            - outdoor
+            - garage
+    sentry:
+      selector:
+        boolean:

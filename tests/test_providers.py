@@ -1,0 +1,57 @@
+"""Offline tests of data parsing (fixtures) and community data."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from joulney.geo import decode_polyline
+from joulney.providers.chargers import parse_element
+from joulney.providers.community import CommunityData
+from joulney.providers.fuel import parse_bulletin_xlsx
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def test_oil_bulletin_parse():
+    fp = parse_bulletin_xlsx((FIX / "oil_bulletin_2026-11-30.xlsx").read_bytes())
+    assert fp.as_of is not None and fp.as_of.isoformat() == "2026-11-30"
+    pl95, exact = fp.price_eur("PL", "pb95")
+    assert exact and 1.0 < pl95 < 2.0
+    assert fp.price_eur("DE", "diesel")[0] > 1.5
+    assert fp.price_eur("PL", "lpg")[0] < pl95
+    ch, exact_ch = fp.price_eur("CH", "pb95")  # not in the bulletin -> EU average
+    assert not exact_ch and ch == pytest.approx(fp.eu_average["pb95"])
+    assert fp.price_eur("PL", "pb98")[0] > pl95
+
+
+def test_polyline6():
+    # Valhalla example: two points
+    assert decode_polyline("_izlhA~rlgdF_{geC~ywl@", 6) == [(38.5, -120.2), (40.7, -120.95)]
+
+
+def test_overpass_parse_supercharger():
+    el = {"type": "node", "id": 1, "lat": 52.4, "lon": 16.9, "tags": {
+        "amenity": "charging_station", "brand": "Tesla Supercharger", "operator": "Tesla",
+        "name": "Poznan Supercharger", "socket:type2_combo": "6", "socket:type2_combo:output": "150 kW",
+        "charge": "2,10 PLN/kWh"}}
+    _, name, op, lat, lon, power, dc, _cap, price = parse_element(el)
+    assert name == "Poznan Supercharger" and op == "Tesla" and dc and power == 150
+    assert price == (2.10, "PLN")
+
+
+async def test_community_tolls_and_tariffs_bundled():
+    cd = CommunityData(http=None, base_url="")
+    # 60 km of tolled A2 near Poznań
+    chunks = [(52.35, 16.0 + i * 0.1, 10.0, ("A2",), "PL") for i in range(6)]
+    est = await cd.tolls(chunks, {"PL", "DE", "CZ"})
+    labels = [i.label for i in est.items]
+    assert any("A2" in label for label in labels)
+    a2 = next(i for i in est.items if "A2" in i.label)
+    assert a2.amount == pytest.approx(138 * 60 / 255, rel=0.01)
+    assert any(i.kind == "vignette" and i.country == "CZ" for i in est.items)
+    tariff, _idle, conf = await cd.charger_tariff("Tesla", "PL", "DC", 250)
+    assert tariff.currency == "PLN" and conf == "estimate"
+    t2, _, _ = await cd.charger_tariff(None, "FR", "AC", 11)
+    assert t2.currency == "EUR"
