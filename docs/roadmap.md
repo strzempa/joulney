@@ -28,5 +28,5 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
   prix-carburants (station-level fuel prices), ENTSO-E day-ahead prices for other countries.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.
 - Hybrids/PHEV, trailers, payload, wind direction along the route.
-- Web UI (static page calling the library via Pyodide or a small API) and a Lovelace card.
+- ~~Web UI~~ – done: PWA on GitHub Pages (Pyodide). Next: Lovelace card.
 - Publish `joulney` to PyPI (required by the Home Assistant manifest) and submit to HACS default.

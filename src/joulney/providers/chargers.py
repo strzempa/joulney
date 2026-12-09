@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from ..geo import haversine_km, nearest_on_route
-from ..http import FetchError, Http
+from ..http import BaseHttp, FetchError
 
 OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
@@ -84,7 +84,7 @@ def parse_element(el: dict) -> tuple[str, str, str | None, float, float, float |
 
 
 class Overpass:
-    def __init__(self, http: Http, endpoints: list[str] | None = None) -> None:
+    def __init__(self, http: BaseHttp, endpoints: list[str] | None = None) -> None:
         self.http = http
         self.endpoints = endpoints or OVERPASS_ENDPOINTS
 
@@ -103,6 +103,37 @@ class Overpass:
             return data
         raise FetchError(f"Overpass unavailable: {last}")
 
+    @staticmethod
+    def corridor_boxes(samples: list[tuple[float, float]], radius_m: int = 2000) -> list[str]:
+        """Small bounding boxes along a polyline (cheaper for Overpass than ``around:`` with a long line)."""
+        pad_lat = radius_m / 111_000
+        boxes = []
+        group = 5
+        for i in range(0, len(samples), group):
+            chunk = samples[max(0, i - 1): i + group]
+            lats, lons = [p[0] for p in chunk], [p[1] for p in chunk]
+            pad_lon = pad_lat / max(0.2, math.cos(math.radians(sum(lats) / len(lats))))
+            boxes.append(f"{min(lats) - pad_lat:.3f},{min(lons) - pad_lon:.3f},"
+                         f"{max(lats) + pad_lat:.3f},{max(lons) + pad_lon:.3f}")
+        return boxes
+
+    async def stations_in(self, boxes: list[str]) -> dict:
+        """One Overpass request for every box (duplicates removed, e.g. outbound and return corridors)."""
+        body = "".join(f'nwr["amenity"="charging_station"]({b});' for b in dict.fromkeys(boxes))
+        return await self.query(f"[out:json][timeout:90];({body});out tags center;", ttl=7 * 86400)
+
+    def along(
+        self,
+        data: dict,
+        samples: list[tuple[float, float]],
+        sample_km: list[float],
+        radius_m: int = 2000,
+        min_kw: float = 50,
+        dc_only: bool = True,
+    ) -> list[OsmCharger]:
+        found = self._to_chargers(data, samples, sample_km, min_kw, dc_only)
+        return [c for c in found if c.detour_km <= radius_m / 1000 * 1.2]
+
     async def chargers_along(
         self,
         samples: list[tuple[float, float]],
@@ -111,22 +142,8 @@ class Overpass:
         min_kw: float = 50,
         dc_only: bool = True,
     ) -> list[OsmCharger]:
-        # A union of small bounding boxes along the corridor is much cheaper for Overpass than `around:` with
-        # a long polyline; exact distance to the route is filtered locally afterwards.
-        pad_lat = radius_m / 111_000
-        boxes = []
-        group = 5
-        for i in range(0, len(samples), group):
-            chunk = samples[max(0, i - 1): i + group]
-            lats, lons = [p[0] for p in chunk], [p[1] for p in chunk]
-            pad_lon = pad_lat / max(0.2, math.cos(math.radians(sum(lats) / len(lats))))
-            boxes.append(f"{min(lats) - pad_lat:.4f},{min(lons) - pad_lon:.4f},"
-                         f"{max(lats) + pad_lat:.4f},{max(lons) + pad_lon:.4f}")
-        body = "".join(f'nwr["amenity"="charging_station"]({b});' for b in boxes)
-        ql = f"[out:json][timeout:60];({body});out tags center;"
-        data = await self.query(ql, ttl=7 * 86400)
-        found = self._to_chargers(data, samples, sample_km, min_kw, dc_only)
-        return [c for c in found if c.detour_km <= radius_m / 1000 * 1.2]
+        data = await self.stations_in(self.corridor_boxes(samples, radius_m))
+        return self.along(data, samples, sample_km, radius_m, min_kw, dc_only)
 
     async def chargers_near(
         self, lat: float, lon: float, radius_m: int = 3000, min_kw: float = 0, dc_only: bool = False

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Build the static web app into web/: the joulney wheel (loaded by Pyodide), build info with presets,
+# and today's EU fuel-price snapshot (the EC site can't be fetched from browsers).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PY=${PYTHON:-.venv/bin/python}
+rm -rf web/py && mkdir -p web/py web/data
+uv build --wheel --out-dir web/py >/dev/null
+WHEEL=$(basename web/py/joulney-*.whl)
+"$PY" - "$WHEEL" <<'PYEOF'
+import json, subprocess, sys
+from joulney import __version__
+from joulney.presets import PRESETS
+sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+json.dump({"wheel": sys.argv[1], "version": __version__, "commit": sha, "presets": PRESETS},
+          open("web/py/build.json", "w"))
+PYEOF
+"$PY" -m joulney.cli fuel-snapshot web/data/fuel.json
+echo "web/ ready: $WHEEL"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -12,12 +13,12 @@ from .engine.context import Ctx
 from .engine.legs import LegResult, simulate_ev_leg, simulate_ice_leg
 from .engine.stay import StayResult, plan_stay
 from .geo import resample
-from .http import FetchError, Http
+from .http import BaseHttp, FetchError
 from .models import Charger, DynamicTariff, EVProfile, ICEProfile, Trip, Vehicle
 from .providers.chargers import Overpass
 from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate
 from .providers.electricity import PSE
-from .providers.fuel import OilBulletin
+from .providers.fuel import FuelPrices, OilBulletin
 from .providers.fx import NBP
 from .providers.geocoding import Nominatim
 from .providers.routing import VALHALLA, Route, Valhalla
@@ -103,13 +104,25 @@ class PlanResult:
 
 
 class Planner:
+    """Fetches live data and runs the simulation.
+
+    progress: optional callback receiving stage keys ("geocoding", "routing", "countries", "weather",
+    "chargers", "simulation") so a UI can show what is happening.
+    fuel_snapshot_url: JSON produced by ``joulney fuel-snapshot`` – used where the EU bulletin itself cannot be
+    fetched (browsers: the EC site does not allow cross-origin requests).
+    """
+
     def __init__(
         self,
-        http: Http,
+        http: BaseHttp,
         community_base_url: str = DEFAULT_BASE_URL,
         valhalla_url: str = VALHALLA,
+        progress: Callable[[str], None] | None = None,
+        fuel_snapshot_url: str | None = None,
     ) -> None:
         self.http = http
+        self.progress = progress or (lambda _stage: None)
+        self.fuel_snapshot_url = fuel_snapshot_url
         self.geo = Nominatim(http)
         self.router = Valhalla(http, valhalla_url)
         self.weather = OpenMeteo(http)
@@ -122,6 +135,17 @@ class Planner:
     # ------------------------------------------------------------------ data
     async def _assign_countries(self, route: Route) -> None:
         if not route.segments:
+            return
+        try:
+            spans = await self.router.countries_by_km(route)
+        except FetchError as err:
+            _LOGGER.debug("trace_attributes failed, falling back to Nominatim: %s", err)
+            spans = []
+        if spans:
+            for s in route.segments:
+                mid = (s.km0 + s.km1) / 2
+                s.country = next((cc for km_, cc in reversed(spans) if km_ <= mid), spans[0][1])
+            route.countries = list(dict.fromkeys(cc for _, cc in spans))
             return
         samples: list[tuple[float, str | None]] = []
         km = 0.0
@@ -148,14 +172,23 @@ class Planner:
                 seen.append(cc)
         route.countries = seen
 
-    async def _route_chargers(self, ctx: Ctx, route: Route) -> tuple[list[Charger], bool]:
+    @staticmethod
+    def _samples(route: Route) -> tuple[list[tuple[float, float]], list[float]]:
         samples = resample(route.shape, route.shape_km, 3.0)
-        sample_km = [i * route.distance_km / max(len(samples) - 1, 1) for i in range(len(samples))]
+        return samples, [i * route.distance_km / max(len(samples) - 1, 1) for i in range(len(samples))]
+
+    async def _corridor_stations(self, routes: list[Route]) -> dict | None:
+        """All charging stations near every route in a single Overpass request (None if Overpass is down)."""
+        boxes = [b for r in routes for b in self.overpass.corridor_boxes(self._samples(r)[0])]
         try:
-            osm = await self.overpass.chargers_along(samples, sample_km)
+            return await self.overpass.stations_in(boxes)
         except FetchError as err:
             _LOGGER.warning("Overpass failed: %s", err)
-            osm = []
+            return None
+
+    async def _route_chargers(self, ctx: Ctx, route: Route, stations: dict | None) -> tuple[list[Charger], bool]:
+        samples, sample_km = self._samples(route)
+        osm = self.overpass.along(stations, samples, sample_km) if stations else []
         out: list[Charger] = []
         for c in osm:
             seg = min(route.segments, key=lambda s: abs((s.km0 + s.km1) / 2 - c.route_km))
@@ -195,14 +228,21 @@ class Planner:
                 )
                 t.series, t.fallback = live.series, live.fallback
 
+    async def _fuel_prices(self) -> FuelPrices:
+        if self.fuel_snapshot_url:
+            return FuelPrices.from_dict(await self.http.get_json(self.fuel_snapshot_url, ttl=6 * 3600))
+        return await self.fuel.prices()
+
     # ------------------------------------------------------------------ main
     async def plan(self, trip: Trip) -> PlanResult:
         tz = ZoneInfo(trip.timezone)
         warnings: list[str] = []
+        self.progress("geocoding")
         trip.origin = await self.geo.geocode(trip.origin)
         trip.destination = await self.geo.geocode(trip.destination)
 
         routes: dict[str, tuple[Route, Route | None]] = {}
+        self.progress("routing")
         for variant in dict.fromkeys(trip.routes):
             out = await self.router.route(trip.origin, trip.destination, variant, trip.depart, trip.max_speed_kmh)
             back = None
@@ -213,6 +253,7 @@ class Planner:
                     )
                 except FetchError:
                     back = out.reversed()
+            self.progress("countries")
             await self._assign_countries(out)
             if back is not None:
                 await self._assign_countries(back)
@@ -225,10 +266,11 @@ class Planner:
         points = resample(first_out.shape, first_out.shape_km, max(25.0, first_out.distance_km / WEATHER_POINTS))
         points.append((trip.destination.lat, trip.destination.lon))  # type: ignore[arg-type]
         has_ice = any(isinstance(v, ICEProfile) for v in trip.vehicles)
+        self.progress("weather")
         weather, rates, fuel = await asyncio.gather(
             self.weather.grid(points, trip.depart - timedelta(hours=2), approx_end),
             self.fx.rates(),
-            self.fuel.prices() if has_ice else _none(),
+            self._fuel_prices() if has_ice else _none(),
         )
         if "weather_proxy" in weather.notes:
             warnings.append("weather_proxy")
@@ -237,6 +279,10 @@ class Planner:
 
         infos: dict[str, RouteInfo] = {}
         has_ev = any(isinstance(v, EVProfile) for v in trip.vehicles)
+        stations = None
+        if has_ev:
+            self.progress("chargers")
+            stations = await self._corridor_stations([r for pair in routes.values() for r in pair if r is not None])
         for variant, (out, back) in routes.items():
             chunks = [(s.lat, s.lon, s.length_km, s.names, s.country) for s in out.segments if s.toll]
             hw = {s.country for s in out.segments if s.highway and s.country}
@@ -249,8 +295,8 @@ class Planner:
             ch_back: list[Charger] = []
             assumed = False
             if has_ev:
-                ch_out, a1 = await self._route_chargers(ctx, out)
-                ch_back, a2 = (await self._route_chargers(ctx, back)) if back else ([], False)
+                ch_out, a1 = await self._route_chargers(ctx, out, stations)
+                ch_back, a2 = (await self._route_chargers(ctx, back, stations)) if back else ([], False)
                 assumed = a1 or a2
             infos[variant] = RouteInfo(variant, out, back, tolls, toll_cost, ch_out, ch_back, assumed)
             if assumed:
@@ -258,6 +304,7 @@ class Planner:
             warnings.extend(tolls.warnings)
 
         plans: list[VehiclePlan] = []
+        self.progress("simulation")
         for v in trip.vehicles:
             for info in infos.values():
                 if isinstance(v, EVProfile):

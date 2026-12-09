@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from ..geo import haversine_km
-from ..http import Http
+from ..http import BaseHttp
 
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
@@ -49,7 +49,7 @@ class WeatherGrid:
 
 
 class OpenMeteo:
-    def __init__(self, http: Http) -> None:
+    def __init__(self, http: BaseHttp) -> None:
         self.http = http
 
     async def grid(self, points: list[tuple[float, float]], start: datetime, end: datetime) -> WeatherGrid:

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any
 
-from ..http import FetchError, Http
+from ..http import BaseHttp, FetchError
 from ..models import EnergyTariff, IdleFeeRule, TimeWindow
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ class TollEstimate:
 
 
 class CommunityData:
-    def __init__(self, http: Http | None, base_url: str = DEFAULT_BASE_URL) -> None:
+    def __init__(self, http: BaseHttp | None, base_url: str = DEFAULT_BASE_URL) -> None:
         self.http = http
         self.base_url = base_url
         self._cache: dict[str, dict[str, Any]] = {}

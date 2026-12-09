@@ -29,16 +29,23 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
 - **Home Assistant** – vehicles and trips as config subentries, sensors for cost/time/SoC/verdict, a
   `joulney.plan_trip` action with a full response, live SoC and electricity price from your entities.
 
+## Use it in the browser
+
+**[strzempa.github.io/joulney](https://strzempa.github.io/joulney/)** – an installable web app (PWA) for desktop
+and phone. The same Python engine runs inside your browser via [Pyodide](https://pyodide.org); there is no
+backend, no account and no tracking. Your trip stays on your device – only the requests to the public data
+services below leave it. The first start downloads the engine (~10 MB, cached afterwards).
+
 ## Live data sources
 
 Everything is fetched at runtime; nothing is hard-coded in the engine.
 
 | Data | Source | Key needed |
 |---|---|---|
-| Geocoding, country lookup | OpenStreetMap **Nominatim** | no |
-| Route, time, toll flags, elevation | **Valhalla** (FOSSGIS public server) | no |
+| Geocoding | OpenStreetMap **Nominatim** | no |
+| Route, time, toll flags, elevation, countries on the route | **Valhalla** (FOSSGIS public server) | no |
 | Weather along the route & overnight | **Open-Meteo** forecast (≤16 days), archive as proxy beyond | no |
-| Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes) | no |
+| Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes); the web app reads a daily snapshot of it, because the EC site blocks browser requests | no |
 | Exchange rates | **NBP** table A | no |
 | Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |
 | Fast chargers along the route | OpenStreetMap **Overpass** | no |
@@ -102,8 +109,13 @@ uv venv .venv-ha && uv pip install --python .venv-ha/bin/python pytest-homeassis
 .venv-ha/bin/pytest tests_ha -o addopts=""
 ```
 
+Web app: `./scripts/build_web.sh` builds the wheel and the fuel snapshot into `web/`, then serve it with
+`python3 -m http.server -d web 8765`. `.github/workflows/pages.yml` deploys it on every push to `main` and
+daily (fresh fuel prices).
+
 Layout: `src/joulney/providers` (I/O – one module per data source), `src/joulney/engine` (pure simulation:
 physics, charging, legs, stay), `planner.py` (orchestration), `report.py` (pl/en text + JSON),
+`http.py` (transport: aiohttp for CLI/Home Assistant, `web.py` uses the browser's `fetch`), `web/` (PWA),
 `custom_components/joulney` (Home Assistant). Be gentle with the free public services: responses are cached
 (`~/.cache/joulney`) and requests are rate limited per host.
 

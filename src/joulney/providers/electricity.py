@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from ..http import FetchError, Http
+from ..http import BaseHttp, FetchError
 from ..models import DynamicTariff
 
 PSE_RCE = "https://api.raporty.pse.pl/api/rce-pln"
@@ -16,7 +16,7 @@ PL_TZ = ZoneInfo("Europe/Warsaw")
 
 
 class PSE:
-    def __init__(self, http: Http) -> None:
+    def __init__(self, http: BaseHttp) -> None:
         self.http = http
 
     async def rce_pln_mwh(self, day: date) -> dict[datetime, float]:

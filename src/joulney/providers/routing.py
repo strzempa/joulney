@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..geo import cumulative_km, decode_polyline, point_at_km
-from ..http import Http
+from ..http import BaseHttp
 from ..models import Location, RouteVariant
 
 VALHALLA = "https://valhalla1.openstreetmap.de"
@@ -52,6 +52,7 @@ class Route:
     has_toll: bool
     countries: list[str] = field(default_factory=list)
     source: str = "valhalla"
+    encoded_shape: str | None = None  # single-leg polyline6, used for trace_attributes
 
     def point_at(self, km: float) -> tuple[float, float]:
         return point_at_km(self.shape, self.shape_km, km * self.shape_km[-1] / max(self.distance_km, 1e-6))
@@ -93,7 +94,7 @@ def _smooth(values: list[float], k: int = 3) -> list[float]:
 
 
 class Valhalla:
-    def __init__(self, http: Http, base_url: str = VALHALLA) -> None:
+    def __init__(self, http: BaseHttp, base_url: str = VALHALLA) -> None:
         self.http = http
         self.base = base_url.rstrip("/")
 
@@ -184,6 +185,7 @@ class Valhalla:
             shape.extend(pts)
             km_offset += leg_len
         summary = trip["summary"]
+        legs = trip["legs"]
         return Route(
             variant=variant,
             origin=origin,
@@ -194,4 +196,30 @@ class Valhalla:
             shape_km=cumulative_km(shape),
             segments=segments,
             has_toll=bool(summary.get("has_toll")),
+            encoded_shape=legs[0]["shape"] if len(legs) == 1 else None,
         )
+
+    async def countries_by_km(self, route: Route) -> list[tuple[float, str]]:
+        """[(route_km_where_country_starts, ISO code)] from one ``trace_attributes`` call."""
+        if not route.encoded_shape:
+            return []
+        req = {
+            "encoded_polyline": route.encoded_shape,
+            "costing": "auto",
+            "shape_match": "edge_walk",
+            "units": "kilometers",
+            "filters": {"attributes": ["admin.country_code", "edge.length", "node.admin_index"],
+                        "action": "include"},
+        }
+        data = await self.http.post_json(f"{self.base}/trace_attributes", json_body=req, ttl=30 * 86400)
+        admins = [a.get("country_code") for a in data.get("admins", [])]
+        out: list[tuple[float, str]] = []
+        km = 0.0
+        scale = route.distance_km / max(sum(e.get("length", 0.0) for e in data.get("edges", [])), 1e-6)
+        for e in data.get("edges", []):
+            idx = e.get("end_node", {}).get("admin_index")
+            cc = (admins[idx] or "").upper() if idx is not None and idx < len(admins) else ""
+            if cc and (not out or out[-1][1] != cc):
+                out.append((km, cc))
+            km += e.get("length", 0.0) * scale
+        return out

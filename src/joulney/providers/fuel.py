@@ -12,7 +12,7 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from ..http import Http
+from ..http import BaseHttp
 from ..models import FuelType
 
 LATEST_WITH_TAXES = (
@@ -38,6 +38,15 @@ class FuelPrices:
     eur_per_litre: dict[str, dict[str, float]]  # country -> fuel -> EUR/l
     eu_average: dict[str, float] = field(default_factory=dict)
     source: str = "EC Weekly Oil Bulletin"
+
+    def to_dict(self) -> dict:
+        return {"schema": 1, "as_of": self.as_of.isoformat() if self.as_of else None, "source": self.source,
+                "unit": "EUR/l", "prices": self.eur_per_litre, "eu_average": self.eu_average}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> FuelPrices:
+        return cls(date.fromisoformat(d["as_of"]) if d.get("as_of") else None, d["prices"],
+                   d.get("eu_average", {}), d.get("source", "EC Weekly Oil Bulletin"))
 
     def price_eur(self, country: str | None, fuel: FuelType) -> tuple[float, bool]:
         """(EUR/l, exact) – falls back to the EU average for countries outside the bulletin."""
@@ -88,7 +97,7 @@ def parse_bulletin_xlsx(blob: bytes) -> FuelPrices:
 
 
 class OilBulletin:
-    def __init__(self, http: Http, url: str = LATEST_WITH_TAXES) -> None:
+    def __init__(self, http: BaseHttp, url: str = LATEST_WITH_TAXES) -> None:
         self.http = http
         self.url = url
 

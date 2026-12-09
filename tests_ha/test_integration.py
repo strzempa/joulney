@@ -70,7 +70,7 @@ async def test_sensors_and_action(hass: HomeAssistant) -> None:
 
         states = {s.entity_id: s for s in hass.states.async_all("sensor")}
         verdict = [s for s in states.values() if "verdict" in s.attributes]
-        assert len(verdict) == 1 and verdict[0].state in ("Model Y [fastest]", "Octavia [fastest]")
+        assert len(verdict) == 1 and verdict[0].state in ("Model Y [najszybsza]", "Octavia [najszybsza]")
         costs = [s for s in states.values() if s.attributes.get("unit_of_measurement") == "PLN"]
         assert len(costs) == 3  # savings + 2 vehicle costs
         for s in costs:

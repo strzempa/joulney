@@ -12,3 +12,6 @@ build/
 .cache/
 my-trips/
 .venv-ha/
+web/py/
+web/data/
+.claude/

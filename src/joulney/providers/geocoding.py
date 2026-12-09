@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from ..http import FetchError, Http
+from ..http import BaseHttp, FetchError
 from ..models import Location
 
 NOMINATIM = "https://nominatim.openstreetmap.org"
 
 
 class Nominatim:
-    def __init__(self, http: Http, base_url: str = NOMINATIM) -> None:
+    def __init__(self, http: BaseHttp, base_url: str = NOMINATIM) -> None:
         self.http = http
         self.base = base_url.rstrip("/")
 

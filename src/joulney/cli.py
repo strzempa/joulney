@@ -15,6 +15,7 @@ from .http import FetchError, Http
 from .planner import Planner
 from .presets import PRESETS
 from .providers.community import DEFAULT_BASE_URL
+from .providers.fuel import OilBulletin
 from .report import render_text, to_dict
 
 DEFAULT_CACHE = Path("~/.cache/joulney")
@@ -35,6 +36,15 @@ async def _plan(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _fuel_snapshot(out: Path) -> int:
+    async with Http() as http:
+        prices = await OilBulletin(http).prices()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(prices.to_dict(), indent=1))
+    print(f"fuel prices as of {prices.as_of} -> {out} ({len(prices.eur_per_litre)} countries)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="joulney", description="EV vs ICE trip cost & charging strategy planner")
     ap.add_argument("--version", action="version", version=f"joulney {__version__}")
@@ -48,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--bundled-data", action="store_true", help="do not fetch community data from GitHub")
     sub.add_parser("presets", help="list vehicle presets")
+    fs = sub.add_parser("fuel-snapshot", help="save EU Oil Bulletin prices as JSON (used by the web app)")
+    fs.add_argument("out", type=Path)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING)
     if args.cmd == "presets":
@@ -55,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
             extra = f"{v['battery_kwh']} kWh" if v["type"] == "ev" else f"{v['fuel']}, {v['tank_l']} l"
             print(f"{key:20s} {v['type']:4s} {v['name']} ({extra})")
         return 0
+    if args.cmd == "fuel-snapshot":
+        return asyncio.run(_fuel_snapshot(args.out))
     try:
         return asyncio.run(_plan(args))
     except (ConfigError, FileNotFoundError) as err:

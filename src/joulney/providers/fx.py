@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..http import Http
+from ..http import BaseHttp
 
 NBP_TABLE_A = "https://api.nbp.pl/api/exchangerates/tables/A/"
 
@@ -26,7 +26,7 @@ class Rates:
 
 
 class NBP:
-    def __init__(self, http: Http) -> None:
+    def __init__(self, http: BaseHttp) -> None:
         self.http = http
 
     async def rates(self) -> Rates:

@@ -1,0 +1,16 @@
+{
+  "name": "Joulney – EV vs ICE trip planner",
+  "short_name": "Joulney",
+  "description": "Compare an EV and a combustion car before a trip: energy, fuel, tolls, weather, charging stops and idle-fee traps.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f5",
+  "theme_color": "#0b7a6e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

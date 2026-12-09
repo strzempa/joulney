@@ -133,6 +133,12 @@ MSG: dict[str, dict[str, str]] = {
 }
 
 
+ROUTE_NAMES = {
+    "pl": {"fastest": "najszybsza", "no_tolls": "bez bramek", "shortest": "najkrótsza"},
+    "en": {"fastest": "fastest", "no_tolls": "no tolls", "shortest": "shortest"},
+}
+
+
 class Fmt:
     def __init__(self, lang: str, currency: str) -> None:
         self.lang = lang if lang in MSG else "en"
@@ -159,6 +165,12 @@ class Fmt:
         h, mm = divmod(abs(minutes), 60)
         return f"{h} h {mm:02d} min" if h else f"{mm} min"
 
+    def route(self, variant: str) -> str:
+        return ROUTE_NAMES[self.lang].get(variant, variant)
+
+    def label(self, p: Any) -> str:
+        return f"{p.vehicle.name} [{self.route(p.variant)}]"
+
     def t(self, dt: datetime) -> str:
         return dt.strftime("%a %H:%M") if self.lang == "en" else _pl_day(dt) + dt.strftime(" %H:%M")
 
@@ -170,13 +182,13 @@ def _pl_day(dt: datetime) -> str:
 def verdict(res: PlanResult, f: Fmt) -> str:
     cheap, fast = res.cheapest, res.fastest
     if len(res.plans) == 1:
-        return f.m("verdict_single", best=cheap.label, cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
+        return f.m("verdict_single", best=f.label(cheap), cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
     if cheap is fast or (cheap.total_min <= fast.total_min + 1):
-        return f.m("verdict_dominant", best=cheap.label, cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
+        return f.m("verdict_dominant", best=f.label(cheap), cost=f.money(cheap.total_cost), time=f.dur(cheap.total_min))
     return f.m(
         "verdict_tradeoff",
-        cheap=cheap.label,
-        fast=fast.label,
+        cheap=f.label(cheap),
+        fast=f.label(fast),
         saving=f.money(fast.total_cost - cheap.total_cost),
         extra=f.dur(cheap.total_min - fast.total_min),
     )
@@ -190,7 +202,7 @@ def route_verdicts(res: PlanResult, f: Fmt) -> list[str]:
             continue
         a, b = ps[0], ps[-1]
         diff = a.total_min - b.total_min
-        out.append(f.m("verdict_route", r=variant, cheap=a.vehicle.name, other=b.vehicle.name,
+        out.append(f.m("verdict_route", r=f.route(variant), cheap=a.vehicle.name, other=b.vehicle.name,
                        saving=f.money(b.total_cost - a.total_cost),
                        extra=("+" if diff >= 0 else "−") + f.dur(abs(diff))))
     return out
@@ -202,7 +214,7 @@ def _table(res: PlanResult, f: Fmt) -> list[str]:
     rows = []
     for p in sorted(res.plans, key=lambda p: p.total_cost):
         rows.append([
-            p.label + ("" if p.feasible else " ✗"),
+            f.label(p) + ("" if p.feasible else " ✗"),
             f.money(p.cost_home + p.cost_en_route + p.cost_destination),
             f.money(p.cost_tolls),
             f.money(p.total_cost),
@@ -364,7 +376,7 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
         for w in dict.fromkeys(p.warnings):
             key = f"w_{w}"
             if key in MSG[f.lang]:
-                out.append(f.m(key, v=p.label))
+                out.append(f.m(key, v=f.label(p)))
     if any(s.price_confidence == "estimate" for p in res.plans for leg in filter(None, [p.outbound, p.return_leg])
            for s in leg.stops if s.kind == "charge"):
         out.append(f.m("w_price_estimate"))
@@ -380,10 +392,10 @@ def render_text(res: PlanResult) -> str:
     lines += ["» " + verdict(res, f), *["  " + x for x in route_verdicts(res, f)], "", f.m("table"),
               *_table(res, f), ""]
     for p in sorted(res.plans, key=lambda p: p.total_cost):
-        lines.append(f.m("strategy", v=p.label))
+        lines.append(f.m("strategy", v=f.label(p)))
         lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in strategy(p, res, f)]
         lines.append("")
-        lines.append(f.m("checklist", v=p.label))
+        lines.append(f.m("checklist", v=f.label(p)))
         for section, items in checklist(p, res, f).items():
             lines.append(f"  {f.m(section)}:")
             lines += [f"    ☐ {i}" for i in items]
@@ -427,7 +439,13 @@ def _leg_dict(leg: LegResult | None) -> dict[str, Any] | None:
     }
 
 
-def to_dict(res: PlanResult) -> dict[str, Any]:
+def _geometry(route: Any, step_km: float = 1.0) -> list[list[float]]:
+    from .geo import resample
+
+    return [[round(a, 5), round(b, 5)] for a, b in resample(route.shape, route.shape_km, step_km)]
+
+
+def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
     f = Fmt(res.trip.lang, res.trip.currency)
     plans = []
     for p in res.plans:
@@ -466,8 +484,8 @@ def to_dict(res: PlanResult) -> dict[str, Any]:
         "verdict": verdict(res, f),
         "route_verdicts": route_verdicts(res, f),
         "currency": res.trip.currency,
-        "cheapest": cheap.label,
-        "fastest": fast.label,
+        "cheapest": f.label(cheap),
+        "fastest": f.label(fast),
         "savings": round(fast.total_cost - cheap.total_cost, 2),
         "extra_minutes": round(cheap.total_min - fast.total_min),
         "routes": {
@@ -479,6 +497,8 @@ def to_dict(res: PlanResult) -> dict[str, Any]:
                            "source": t.source} for t in i.tolls.items],
                 "toll_cost": round(i.toll_cost, 2),
                 "chargers_found": len(i.chargers_out),
+                **({"geometry": _geometry(i.outbound),
+                    "geometry_back": _geometry(i.back) if i.back else None} if geometry else {}),
             }
             for k, i in res.routes.items()
         },

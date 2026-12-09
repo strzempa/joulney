@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,31 @@ async def test_community_tolls_and_tariffs_bundled():
     assert tariff.currency == "PLN" and conf == "estimate"
     t2, _, _ = await cd.charger_tariff(None, "FR", "AC", 11)
     assert t2.currency == "EUR"
+
+
+def test_fuel_snapshot_roundtrip():
+    from joulney.providers.fuel import FuelPrices
+
+    fp = parse_bulletin_xlsx((FIX / "oil_bulletin_2026-11-30.xlsx").read_bytes())
+    back = FuelPrices.from_dict(json.loads(json.dumps(fp.to_dict())))
+    assert back.as_of == fp.as_of
+    assert back.price_eur("PL", "pb98") == fp.price_eur("PL", "pb98")
+    assert back.price_eur("CH", "diesel") == fp.price_eur("CH", "diesel")
+
+
+async def test_valhalla_countries_by_km():
+    from joulney.models import Location
+    from joulney.providers.routing import Route, Valhalla
+
+    class FakeHttp:
+        async def post_json(self, url, data=None, ttl=0, retries=0, json_body=None):
+            assert url.endswith("/trace_attributes") and json_body["encoded_polyline"] == "abc"
+            edges = [{"length": 50, "end_node": {"admin_index": 0}}, {"length": 50, "end_node": {"admin_index": 1}},
+                     {"length": 100, "end_node": {"admin_index": 2}}]
+            return {"admins": [{"country_code": "PL"}, {"country_code": "pl"}, {"country_code": "DE"}],
+                    "edges": edges}
+
+    loc = Location("x", 0, 0)
+    route = Route("fastest", loc, loc, 400.0, 0, [], [], [], False, encoded_shape="abc")
+    spans = await Valhalla(FakeHttp()).countries_by_km(route)  # type: ignore[arg-type]
+    assert spans == [(0.0, "PL"), (200.0, "DE")]  # lengths scaled to the routed distance
