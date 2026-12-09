@@ -26,15 +26,16 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Other ways to charge (cheapest / fastest / fewest stops / single networks) with badges that follow the numbers.
 - Cold start (cabin and pack warm-up) and leaving from a garage.
 - Plan B for every charging stop (nearest reachable other site), warning when there is none.
+- Subscription advice (Poland): the trip re-planned as if you had GreenWay / IONITY / Tesla membership, compared
+  with the recommended plan with one month's fee; data in `src/joulney/data/subscriptions.json`.
 - Home Assistant: config entry + vehicle/trip subentries, hourly re-planning, sensors, `joulney.plan_trip`.
 
 ## Next – in this order
 
 Ideas from EV drivers' questions (forums, trip reports) – see the research of 2026-12.
 
-1. **Paying on the way and subscriptions** – for each stop: which app/card works there and the ad hoc vs
-   roaming vs subscription price; whether a monthly plan (GreenWay, Ionity…) pays off for this trip;
-   card pre-authorisation holds (e.g. Orlen 200 zł on DC) as a warning.
+1. ~~Subscriptions~~ – done (advice only, Poland). Left for later: which app/card works at each stop,
+   roaming prices, subscriptions abroad (with item 6); card pre-authorisation holds were dropped.
 2. **Trailer / roof box / bikes** – a switch instead of the consumption correction: ~2× consumption with a
    caravan, trailer speed limits per country, chargers you can reach with a trailer.
 3. **DC price break-even vs ICE** – under the verdict: "the EV is cheaper as long as the average en-route

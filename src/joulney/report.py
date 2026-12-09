@@ -75,6 +75,13 @@ MSG: dict[str, dict[str, str]] = {
         "warmup_outside": " – auto stoi na zewnątrz; z garażu byłoby ~{g} kWh",
         "alts": "Inne sposoby ładowania – {v}",
         "alt_recommended": "Polecany (plan wyżej)",
+        "subs": "Abonament na ten wyjazd? – {v}",
+        "subs_yes": "{name} ({fee}/mies.): z nim ta podróż kosztowałaby {with_} zamiast {now} (z opłatą) – {saving} taniej{time}. Ładowałbyś: {stops}. Po wyjeździe możesz zrezygnować.",
+        "subs_no": "{name} ({fee}/mies.) się nie opłaca: nawet ładując w tej sieci ({kwh} kWh) zapłacisz z opłatą {with_}, o {loss} więcej.{be}",
+        "subs_be": " Zwraca się od ~{kwh:.0f} kWh ładowania w tej sieci w miesiącu.",
+        "subs_cheaper_elsewhere": " Na tej trasie inne sieci wychodzą taniej nawet bez abonamentu.",
+        "subs_time_more": ", {d} dłużej", "subs_time_less": ", {d} krócej",
+        "subs_note": "Ceny abonamentów z danych społecznościowych – przed zakupem sprawdź je w aplikacji operatora.",
         "alt_cheapest": "Najtańszy", "alt_fastest": "Najszybszy",
         "alt_fewest_stops": "Najmniej postojów", "alt_network": "Tylko {n}", "alts_hidden": "Inne sposoby ładowania schowane – ładowanie w trasie ograniczone do: {n} (Twoje ustawienie).",
         "alt_fallback": " (sieć ma luki – część postojów u innych)",
@@ -166,6 +173,13 @@ MSG: dict[str, dict[str, str]] = {
         "warmup_outside": " – the car is parked outside; from a garage it would be ~{g} kWh",
         "alts": "Other ways to charge – {v}",
         "alt_recommended": "Recommended (plan above)",
+        "subs": "A subscription for this trip? – {v}",
+        "subs_yes": "{name} ({fee}/month): with it this trip would cost {with_} instead of {now} (fee included) – {saving} less{time}. You would charge at: {stops}. You can cancel after the trip.",
+        "subs_no": "{name} ({fee}/month) does not pay off: even charging at this network ({kwh} kWh) you pay {with_} with the fee, {loss} more.{be}",
+        "subs_be": " It pays off from ~{kwh:.0f} kWh a month at this network.",
+        "subs_cheaper_elsewhere": " Other networks on this route are cheaper even without a subscription.",
+        "subs_time_more": ", {d} longer", "subs_time_less": ", {d} shorter",
+        "subs_note": "Subscription prices are community data – check them in the operator's app before buying.",
         "alt_cheapest": "Cheapest", "alt_fastest": "Fastest",
         "alt_fewest_stops": "Fewest stops", "alt_network": "{n} only", "alts_hidden": "Other ways to charge are hidden – charging en route is limited to: {n} (your setting).",
         "alt_fallback": " (gaps in the network – some stops elsewhere)",
@@ -428,6 +442,25 @@ def _signed(f: Fmt, x: float, fmt: Any) -> str:
     return ("+" if x >= 0 else "−") + fmt(abs(x))
 
 
+def subscription_lines(p: VehiclePlan, f: Fmt) -> list[str]:
+    out = []
+    for o in p.subscriptions:
+        if o.saving >= 0:
+            t = ""
+            if abs(o.minutes_delta) >= 3:
+                t = f.m("subs_time_more" if o.minutes_delta > 0 else "subs_time_less", d=f.dur(abs(o.minutes_delta)))
+            out.append(f.m("subs_yes", name=o.name, fee=f.money(o.monthly_fee), with_=f.money(o.cost_with),
+                           now=f.money(o.cost_without), saving=f.money(o.saving), time=t,
+                           stops=", ".join(dict.fromkeys(o.stop_names))))
+        else:
+            # too little charging there to cover the fee – or enough, but other networks are simply cheaper
+            be = (f.m("subs_be", kwh=o.breakeven_kwh) if o.breakeven_kwh and o.kwh < o.breakeven_kwh
+                  else f.m("subs_cheaper_elsewhere"))
+            out.append(f.m("subs_no", name=o.name, fee=f.money(o.monthly_fee), kwh=f.n(o.kwh, 0),
+                           with_=f.money(o.cost_with), loss=f.money(-o.saving), be=be))
+    return out
+
+
 def alternative_lines(p: VehiclePlan, f: Fmt) -> list[str]:
     if len(p.alternatives) < 2:
         return []
@@ -629,6 +662,10 @@ def render_text(res: PlanResult) -> str:
             lines.append(f.m("alts", v=f.label(p)))
             lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in alts]
             lines.append("")
+        subs = subscription_lines(p, f)
+        if subs:
+            lines.append(f.m("subs", v=f.label(p)))
+            lines += ["  • " + s for s in subs] + ["  " + f.m("subs_note"), ""]
         lines.append(f.m("checklist", v=f.label(p)))
         for section, items in checklist(p, res, f).items():
             lines.append(f"  {f.m(section)}:")
@@ -752,6 +789,15 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                            "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3)}
                           for i, leg in enumerate(a.plan.legs) for s in leg.stops],
             } for a in p.alternatives],
+            "subscriptions": [{
+                "name": o.name, "network": o.network, "monthly_fee": round(o.monthly_fee, 2), "stops": o.stops,
+                "kwh": round(o.kwh, 1), "cost_without": round(o.cost_without, 2), "cost_with": round(o.cost_with, 2),
+                "minutes_delta": round(o.minutes_delta), "stop_names": o.stop_names,
+                "saving": round(o.saving, 2),
+                "breakeven_kwh": None if o.breakeven_kwh is None else round(o.breakeven_kwh),
+            } for o in p.subscriptions],
+            "subscription_lines": subscription_lines(p, f),
+            "subscription_note": f.m("subs_note") if p.subscriptions else None,
             "strategy": strategy(p, res, f),
             "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
         })

@@ -78,6 +78,7 @@ class Stop:
     last_before_destination: bool = False
     battery_temp_c: float | None = None
     preconditioned: bool = False
+    member_unit_price: float | None = None  # with the network's membership (e.g. Tesla for other brands)
     backup: Backup | None = None  # charging stops: the nearest working alternative, if any is reachable
     backup_checked: bool = False
 
@@ -159,6 +160,13 @@ def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime,
         hr.append(hr[-1] + h)
         t += timedelta(hours=h)
     return _Profile(km, en, hr), temps, warmup
+
+
+def country_at(route: Route, km: float) -> str | None:
+    for s in route.segments:
+        if s.km0 <= km <= s.km1:
+            return s.country
+    return route.segments[-1].country if route.segments else None
 
 
 def time_value_per_min(ctx: Ctx) -> float:
@@ -409,6 +417,8 @@ def _simulate_ev_leg(
                 last_before_destination=last,
                 battery_temp_c=btemp,
                 preconditioned=precond,
+                member_unit_price=ctx.money(c.owner_tariff.price_at(plug), c.currency) if c.owner_tariff else None,
+                country=country_at(route, c.route_km),
                 backup=plan_b(c, soc_in, arrive),
                 backup_checked=True,
             )

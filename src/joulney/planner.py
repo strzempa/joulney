@@ -7,17 +7,19 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from .engine.context import Ctx
-from .engine.legs import LegResult, simulate_ev_leg, simulate_ice_leg, time_value_per_min
+from .engine.legs import LegResult, country_at, simulate_ev_leg, simulate_ice_leg, time_value_per_min
 from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
+from .engine.subscriptions import SubscriptionOffer, subscription_advice
 from .geo import resample
 from .http import BaseHttp, FetchError
 from .models import NETWORK_ALIASES, Charger, DynamicTariff, EVProfile, ICEProfile, Trip, Vehicle, in_network
 from .providers.chargers import Overpass
-from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate
+from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate, bundled
 from .providers.eipa import EipaStations
 from .providers.eipa import merge as eipa_merge
 from .providers.electricity import PSE
@@ -86,6 +88,7 @@ class VehiclePlan:
     round_trip: bool = False
     speed_advice: list[SpeedAdvice | None] = field(default_factory=list)  # per leg (EVs)
     alternatives: list[ChargingAlternative] = field(default_factory=list)  # other ways to charge (EVs)
+    subscriptions: list[SubscriptionOffer] = field(default_factory=list)  # would a monthly plan pay off
 
     @property
     def outbound(self) -> LegResult:
@@ -205,6 +208,7 @@ class Planner:
         self.pse = PSE(http)
         self.overpass = Overpass(http)
         self.community = CommunityData(http, community_base_url)
+        self.subscription_data: dict | None = None  # loaded in plan(); bundled copy when planning directly
 
     # ------------------------------------------------------------------ data
     async def _assign_countries(self, route: Route) -> None:
@@ -398,6 +402,10 @@ class Planner:
             warnings.extend(tolls.warnings)
 
         plans: list[VehiclePlan] = []
+        try:
+            self.subscription_data = await self.community.load("subscriptions.json")
+        except (OSError, ValueError):
+            self.subscription_data = None
         self.progress("simulation")
         for v in trip.vehicles:
             for info in infos.values():
@@ -537,6 +545,11 @@ class Planner:
         )
         if extras and not ev.charging_networks:  # the driver chose the network – nothing to compare
             result.alternatives = self._alternatives(ctx, ev, info, result)
+        if extras:
+            subs = self.subscription_data if self.subscription_data is not None else bundled("subscriptions.json")
+            result.subscriptions = subscription_advice(
+                ctx, ev, info.chargers, [partial(country_at, r) for r in info.legs], result, subs,
+                lambda chargers: self._plan_ev(ctx, ev, replace(info, chargers=chargers), extras=False))
         return result
 
     def _alternatives(self, ctx: Ctx, ev: EVProfile, info: RouteInfo, main: VehiclePlan) -> list[ChargingAlternative]:

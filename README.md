@@ -24,6 +24,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   time, chargers and consumption.
 - **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Would a subscription pay off?** – for Polish networks with monthly plans (GreenWay, IONITY, Tesla
+  membership for other brands) the trip is planned again as if you had the plan and compared with the
+  recommended one, one month's fee included; the plan itself keeps ad hoc prices. Prices live in
+  `src/joulney/data/subscriptions.json` (community data – PRs with sources welcome).
 - **Plan B for every charging stop** – the nearest other charging site (not just another stall) within
   60 route km that the car reaches from the level it arrives with (keeping ≥ 3%), ahead or back along the
   route, with power, price and the arrival level; when there is none the plan warns. Shown in the strategy,

@@ -24,6 +24,9 @@ def _bundled(name: str) -> dict[str, Any]:
     return json.loads(resources.files("joulney.data").joinpath(name).read_text("utf-8"))
 
 
+bundled = _bundled  # the copy shipped with the package (no network)
+
+
 @dataclass
 class TollItem:
     country: str

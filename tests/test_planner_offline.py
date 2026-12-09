@@ -203,3 +203,44 @@ def test_plan_b_for_each_charging_stop():
     # the only charger in reach: no plan B, and the report says so
     leg = simulate_ev_leg(ctx, ev, straight_route(450), depart, 100.0, [main], 15.0)
     assert leg.stops[0].backup_checked and leg.stops[0].backup is None
+
+
+def test_subscription_advice():
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.models import Charger, EnergyTariff
+    from joulney.planner import RouteInfo
+    from joulney.providers.community import TollEstimate
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather, straight_route
+
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "vw-id4-77", "home_tariff": 1.1}]})
+    for loc in (trip.origin, trip.destination):
+        loc.lat, loc.lon, loc.name = 52.0, 21.0, "X"
+    ctx = Ctx(trip, flat_weather(-2.0, dt(2026, 12, 12, 8, tzinfo=ZoneInfo("Europe/Warsaw"))), Rates({"PLN": 1.0}))
+    route = straight_route(420)
+    for s in route.segments:
+        s.country = "PL"
+    gw = [Charger(f"GreenWay {k}", "DC", 150, EnergyTariff(3.0), operator="GreenWay", lat=52.0 + k / 1000,
+                  lon=17.0, route_km=k) for k in (150, 280)]
+    other = [Charger(f"Other {k}", "DC", 150, EnergyTariff(2.2), operator="Other", lat=52.5 + k / 1000,
+                     lon=17.0, route_km=k + 5) for k in (150, 280)]
+    info = RouteInfo("fastest", [route], TollEstimate(), 0.0, [gw + other])
+
+    def advise(fee, price):
+        p = Planner(Http())
+        p.subscription_data = {"plans": [{"network": "greenway", "name": "GW", "monthly_fee": fee,
+                                          "dc_price": price}]}
+        return p._plan_ev(ctx, trip.vehicles[0], info).subscriptions
+
+    cheap = advise(5.0, 1.0)  # a big discount for a small fee: worth it, and the plan with it uses GreenWay
+    assert len(cheap) == 1 and cheap[0].saving > 0 and cheap[0].stops >= 1
+    assert all(n.startswith("GreenWay") for n in cheap[0].stop_names)
+    dear = advise(500.0, 2.0)
+    assert len(dear) == 1 and dear[0].saving < 0
+    # the recommended plan itself never changes
+    assert Planner(Http())._plan_ev(ctx, trip.vehicles[0], info).total_cost == pytest.approx(cheap[0].cost_without)

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "updated": "2026-12-09",
+  "note": "Charging subscriptions in Poland: monthly fee and the DC price per kWh with the plan. Prices change often and promotions come and go – these are the standard (non-promo) prices from the sources below. Send PRs with a source when they change. 'member_price': 'owner' = the network's owner/member price from charging_tariffs.json.",
+  "plans": [
+    {"network": "greenway", "name": "GreenWay Energia Plus", "country": "PL", "currency": "PLN",
+     "monthly_fee": 29.99, "dc_price": 2.40},
+    {"network": "greenway", "name": "GreenWay Energia Max", "country": "PL", "currency": "PLN",
+     "monthly_fee": 79.99, "dc_price": 2.10},
+    {"network": "ionity", "name": "IONITY Passport Motion", "country": "PL", "currency": "PLN",
+     "monthly_fee": 28.50, "dc_price": 2.33},
+    {"network": "ionity", "name": "IONITY Passport Power", "country": "PL", "currency": "PLN",
+     "monthly_fee": 51.50, "dc_price": 1.86},
+    {"network": "tesla", "name": "Tesla Supercharger Membership", "country": "PL", "currency": "PLN",
+     "monthly_fee": 50.00, "member_price": "owner", "not_for_brands": ["tesla"]}
+  ],
+  "sources": [
+    "https://evstar.pl/sieci/greenway",
+    "https://next-auto.pl/ile-kosztuje-ladowanie-greenway-i-kiedy-oplaca-sie-abonament",
+    "https://elektrowoz.pl/ladowarki/ionity-obniza-ceny-za-ladowanie-186-zl-kwh-przy-abonamencie-ionity-power-515-zl-miesiecznie/",
+    "https://elektromobilni.pl/ionity-od-1-lipca-2026-roku-drozej-w-europejskiej-sieci-w-polsce-353-zl-za-kwh-bez-abonamentu/",
+    "https://evstar.pl/artykuly/tesla-supercharger-ladowanie-innych-aut-abonament"
+  ]
+}
