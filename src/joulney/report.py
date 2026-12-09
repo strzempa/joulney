@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any
 
@@ -75,6 +76,20 @@ MSG: dict[str, dict[str, str]] = {
         "warmup_outside": " – auto stoi na zewnątrz; z garażu byłoby ~{g} kWh",
         "alts": "Inne sposoby ładowania – {v}",
         "alt_recommended": "Polecany (plan wyżej)",
+        "stress": "Czy na pewno dojadę? – {v}",
+        "stress_how": "Plan przeliczony w gorszych warunkach niż prognoza: o {c:.0f}°C zimniej, zużycie +{w:.0f}% (wiatr w twarz, mokra droga), ładowarki o {q:.0f}% wolniejsze i {min:.0f} min kolejki na każdym postoju.",
+        "stress_ok": "Tak, plan się trzyma: najniżej {low}% {where}.",
+        "stress_tight": "Na styk: najniżej {low}% {where}. {fix}",
+        "stress_fails": "Nie: prądu zabraknie {where} (wychodzi {low}%). {fix}",
+        "stress_where_stop": "na dojeździe do {name}", "stress_where_dest": "na dojeździe do celu",
+        "stress_where_home": "na dojeździe do domu",
+        "stress_fix": "Spokojniej będzie, jeśli na postoju {name} naładujesz do {to:.0f}% zamiast {now:.0f}%.",
+        "stress_fix_start": "Spokojniej będzie, jeśli przed wyjazdem naładujesz do {to:.0f}% zamiast {now:.0f}%.",
+        "stress_fix_more": "Nawet 100% na postoju {name} nie wystarczy – zaplanuj dodatkowy postój albo jedź wolniej.",
+        "stress_fix_more_start": "Nawet 100% na starcie nie wystarczy – zaplanuj dodatkowy postój albo jedź wolniej.",
+        "stress_time": "Podróż wydłuży się wtedy o ok. {d}.",
+        "stress_no_b": "Postoje bez planu B: {n} – tam awaria ładowarki oznacza szukanie innej poza zasięgiem.",
+        "leg_out": "Tam", "leg_back": "Powrót",
         "subs": "Abonament na ten wyjazd? – {v}",
         "subs_yes": "{name} ({fee}/mies.): z nim ta podróż kosztowałaby {with_} zamiast {now} (z opłatą) – {saving} taniej{time}. Ładowałbyś: {stops}. Po wyjeździe możesz zrezygnować.",
         "subs_no": "{name} ({fee}/mies.) się nie opłaca: nawet ładując w tej sieci ({kwh} kWh) zapłacisz z opłatą {with_}, o {loss} więcej.{be}",
@@ -173,6 +188,20 @@ MSG: dict[str, dict[str, str]] = {
         "warmup_outside": " – the car is parked outside; from a garage it would be ~{g} kWh",
         "alts": "Other ways to charge – {v}",
         "alt_recommended": "Recommended (plan above)",
+        "stress": "Will I make it? – {v}",
+        "stress_how": "The plan in worse conditions than forecast: {c:.0f}°C colder, consumption +{w:.0f}% (headwind, wet road), chargers {q:.0f}% slower and a {min:.0f} min queue at every stop.",
+        "stress_ok": "Yes, the plan holds: lowest {low}% {where}.",
+        "stress_tight": "Tight: lowest {low}% {where}. {fix}",
+        "stress_fails": "No: the battery runs out {where} (comes to {low}%). {fix}",
+        "stress_where_stop": "on the way to {name}", "stress_where_dest": "on the way to the destination",
+        "stress_where_home": "on the way home",
+        "stress_fix": "To be safe, charge to {to:.0f}% instead of {now:.0f}% at {name}.",
+        "stress_fix_start": "To be safe, leave with {to:.0f}% instead of {now:.0f}%.",
+        "stress_fix_more": "Even 100% at {name} is not enough – plan an extra stop or drive slower.",
+        "stress_fix_more_start": "Even 100% at the start is not enough – plan an extra stop or drive slower.",
+        "stress_time": "The trip would take about {d} longer.",
+        "stress_no_b": "Stops without a plan B: {n} – a broken charger there means looking for one out of range.",
+        "leg_out": "There", "leg_back": "Back",
         "subs": "A subscription for this trip? – {v}",
         "subs_yes": "{name} ({fee}/month): with it this trip would cost {with_} instead of {now} (fee included) – {saving} less{time}. You would charge at: {stops}. You can cancel after the trip.",
         "subs_no": "{name} ({fee}/month) does not pay off: even charging at this network ({kwh} kWh) you pay {with_} with the fee, {loss} more.{be}",
@@ -442,6 +471,40 @@ def _signed(f: Fmt, x: float, fmt: Any) -> str:
     return ("+" if x >= 0 else "−") + fmt(abs(x))
 
 
+def stress_lines(p: VehiclePlan, f: Fmt) -> list[str]:
+    st = p.stress
+    if st is None:
+        return []
+    out = [f.m("stress_how", c=st.colder_c, w=(st.more_consumption - 1) * 100, q=(1 - st.charge_speed) * 100,
+               min=st.queue_min)]
+    many = len(st.legs) > 1
+    for leg, sl in zip(p.legs, st.legs, strict=True):
+        if sl.lowest_before:
+            where = f.m("stress_where_stop", name=sl.lowest_before)
+        else:
+            where = f.m("stress_where_home" if leg.direction == "return" else "stress_where_dest")
+        low = f.n(max(sl.lowest_pct, 0.0), 0) if sl.lowest_pct >= 0 else f.n(sl.lowest_pct, 0)
+        fix = ""
+        if sl.fix_to_pct is not None:
+            to = math.ceil(sl.fix_to_pct)
+            if to > 100:
+                fix = f.m("stress_fix_more", name=sl.fix_at) if sl.fix_at else f.m("stress_fix_more_start")
+            elif sl.fix_at:
+                fix = f.m("stress_fix", name=sl.fix_at, to=to, now=sl.fix_from_pct)
+            else:
+                fix = f.m("stress_fix_start", to=to, now=sl.fix_from_pct)
+        key = "stress_fails" if sl.lowest_pct < 0 else "stress_tight" if sl.fix_to_pct is not None else "stress_ok"
+        line = f.m(key, low=low, where=where, fix=fix).strip()
+        if many:
+            line = f.m("leg_back" if leg.direction == "return" else "leg_out") + ": " + line[0].lower() + line[1:]
+        out.append(line)
+    if st.extra_min >= 5:
+        out.append(f.m("stress_time", d=f.dur(st.extra_min)))
+    if st.stops_without_backup:
+        out.append(f.m("stress_no_b", n=st.stops_without_backup))
+    return out
+
+
 def subscription_lines(p: VehiclePlan, f: Fmt) -> list[str]:
     out = []
     for o in p.subscriptions:
@@ -662,6 +725,10 @@ def render_text(res: PlanResult) -> str:
             lines.append(f.m("alts", v=f.label(p)))
             lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in alts]
             lines.append("")
+        stress = stress_lines(p, f)
+        if stress:
+            lines.append(f.m("stress", v=f.label(p)))
+            lines += ["  " + stress[0]] + ["  • " + x for x in stress[1:]] + [""]
         subs = subscription_lines(p, f)
         if subs:
             lines.append(f.m("subs", v=f.label(p)))
@@ -789,6 +856,18 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                            "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3)}
                           for i, leg in enumerate(a.plan.legs) for s in leg.stops],
             } for a in p.alternatives],
+            "stress": None if p.stress is None else {
+                "status": p.stress.status, "colder_c": p.stress.colder_c,
+                "more_consumption": p.stress.more_consumption, "charge_speed": p.stress.charge_speed,
+                "queue_min": p.stress.queue_min, "extra_min": round(p.stress.extra_min),
+                "stops_without_backup": p.stress.stops_without_backup,
+                "legs": [{"lowest_pct": round(x.lowest_pct, 1), "lowest_before": x.lowest_before,
+                          "arrival_pct": round(x.arrival_pct, 1), "planned_arrival_pct": round(x.planned_arrival_pct, 1),
+                          "fix_at": x.fix_at, "fix_from_pct": round(x.fix_from_pct),
+                          "fix_to_pct": None if x.fix_to_pct is None else math.ceil(x.fix_to_pct)}
+                         for x in p.stress.legs],
+            },
+            "stress_lines": stress_lines(p, f),
             "subscriptions": [{
                 "name": o.name, "network": o.network, "monthly_fee": round(o.monthly_fee, 2), "stops": o.stops,
                 "kwh": round(o.kwh, 1), "cost_without": round(o.cost_without, 2), "cost_with": round(o.cost_with, 2),

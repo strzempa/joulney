@@ -14,6 +14,7 @@ from .engine.context import Ctx
 from .engine.legs import LegResult, country_at, simulate_ev_leg, simulate_ice_leg, time_value_per_min
 from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
+from .engine.stress import StressResult, stress_test
 from .engine.subscriptions import SubscriptionOffer, subscription_advice
 from .geo import resample
 from .http import BaseHttp, FetchError
@@ -89,6 +90,7 @@ class VehiclePlan:
     speed_advice: list[SpeedAdvice | None] = field(default_factory=list)  # per leg (EVs)
     alternatives: list[ChargingAlternative] = field(default_factory=list)  # other ways to charge (EVs)
     subscriptions: list[SubscriptionOffer] = field(default_factory=list)  # would a monthly plan pay off
+    stress: StressResult | None = None  # the plan in worse conditions (EVs)
 
     @property
     def outbound(self) -> LegResult:
@@ -547,6 +549,7 @@ class Planner:
             result.alternatives = self._alternatives(ctx, ev, info, result)
         if extras:
             subs = self.subscription_data if self.subscription_data is not None else bundled("subscriptions.json")
+            result.stress = stress_test(ctx, ev, info.legs, legs, stays)
             result.subscriptions = subscription_advice(
                 ctx, ev, info.chargers, [partial(country_at, r) for r in info.legs], result, subs,
                 lambda chargers: self._plan_ev(ctx, ev, replace(info, chargers=chargers), extras=False))

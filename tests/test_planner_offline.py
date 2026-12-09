@@ -244,3 +244,42 @@ def test_subscription_advice():
     assert len(dear) == 1 and dear[0].saving < 0
     # the recommended plan itself never changes
     assert Planner(Http())._plan_ev(ctx, trip.vehicles[0], info).total_cost == pytest.approx(cheap[0].cost_without)
+
+
+def test_stress_test_flags_a_tight_plan():
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.engine.stress import stress_test
+    from joulney.models import Charger, EnergyTariff
+    from joulney.planner import RouteInfo
+    from joulney.providers.community import TollEstimate
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather, straight_route
+
+    def run(km, cold):
+        trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                               "vehicles": [{"preset": "vw-id4-77", "home_tariff": 1.1}]})
+        for loc in (trip.origin, trip.destination):
+            loc.lat, loc.lon, loc.name = 52.0, 21.0, "X"
+        ctx = Ctx(trip, flat_weather(cold, dt(2026, 12, 12, 8, tzinfo=ZoneInfo("Europe/Warsaw"))),
+                  Rates({"PLN": 1.0}))
+        route = straight_route(km)
+        chargers = [Charger(f"C{k}", "DC", 150, EnergyTariff(2.2), operator="X", lat=52.0 + k / 1000, lon=17.0,
+                            route_km=k) for k in range(60, km, 60)]
+        plan = Planner(Http())._plan_ev(ctx, trip.vehicles[0], RouteInfo("fastest", [route], TollEstimate(), 0.0,
+                                                                          [chargers]))
+        return plan, stress_test(ctx, trip.vehicles[0], [route], plan.legs, plan.stays)
+
+    short, st = run(120, 15.0)  # well within range: the worse scenario still holds
+    assert st.status == "ok" and st.legs[0].fix_to_pct is None
+    assert st.legs[0].arrival_pct < short.legs[0].end_level_pct  # but it costs battery
+    long, st = run(520, -5.0)  # charging down to the buffer: the worse scenario eats it
+    assert any(s.kind == "charge" for s in long.legs[0].stops)
+    low = st.lowest
+    assert low.lowest_pct < long.legs[0].end_level_pct
+    if low.fix_to_pct is not None:  # the advice raises the charge-to level where it matters
+        assert low.fix_to_pct > low.fix_from_pct
+    assert st.extra_min >= 10  # at least one queue

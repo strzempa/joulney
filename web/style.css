@@ -266,3 +266,5 @@ tr.bad td { color: var(--asphalt-2); }
 .subhead { margin: 1rem 0 .1rem; font-size: var(--t-sm); font-weight: 600; color: var(--asphalt-2); }
 
 .hint:empty, .subhead:empty { display: none; }
+
+.stress-fails { border-left: 3px solid var(--warning); background: var(--warning-soft); padding: .5rem .75rem .5rem 1.75rem; }

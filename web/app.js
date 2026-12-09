@@ -61,7 +61,7 @@ const T = {
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
       simulation: "Symuluję jazdę, ładowanie i noc…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje",
-    planB: "Plan B", subs: "Abonament na ten wyjazd?", alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
+    planB: "Plan B", stress: "Czy na pewno dojadę?", subs: "Abonament na ten wyjazd?", alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
     altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
     colAlt: "Wariant", colAltStops: "Postoje", altNoStops: "bez ładowania w trasie",
     strategy: "Strategia", checklist: "Checklista", infeasible: "nie dojedzie", best: "najtańszy",
@@ -126,7 +126,7 @@ const T = {
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
       simulation: "Simulating driving, charging and the night…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops",
-    planB: "Plan B", subs: "A subscription for this trip?", alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
+    planB: "Plan B", stress: "Will I make it?", subs: "A subscription for this trip?", alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
     altsHint: "Click a row to see its stops on the map.",
     colAlt: "Option", colAltStops: "Stops", altNoStops: "no charging en route",
     strategy: "Strategy", checklist: "Checklist", infeasible: "can't make it", best: "cheapest",
@@ -580,6 +580,8 @@ function renderResult(r) {
         <h3>${t("strategy")}</h3>
         <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
         ${altTable(p, i, r)}
+        ${p.stress_lines?.length ? `<h3>${t("stress")}</h3><p class="hint">${esc(p.stress_lines[0])}</p>
+          <ul class="steps stress-${esc(p.stress?.status || "ok")}">${p.stress_lines.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${p.subscription_lines?.length ? `<h3>${t("subs")}</h3><ul class="steps">${p.subscription_lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
           <p class="hint">${esc(p.subscription_note || "")}</p>` : ""}
         <h3>${t("checklist")}</h3>

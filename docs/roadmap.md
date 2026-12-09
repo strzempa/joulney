@@ -26,6 +26,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Other ways to charge (cheapest / fastest / fewest stops / single networks) with badges that follow the numbers.
 - Cold start (cabin and pack warm-up) and leaving from a garage.
 - Plan B for every charging stop (nearest reachable other site), warning when there is none.
+- "Will I make it?" – the plan in worse conditions, with what to charge more where.
 - Subscription advice (Poland): the trip re-planned as if you had GreenWay / IONITY / Tesla membership, compared
   with the recommended plan with one month's fee; data in `src/joulney/data/subscriptions.json`.
 - Home Assistant: config entry + vehicle/trip subentries, hourly re-planning, sensors, `joulney.plan_trip`.
@@ -42,8 +43,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    price stays below X/kWh (now Y)".
 4. **Breaks you would take anyway** – count e.g. 15 min every 2 h for both cars, so charging that overlaps a
    natural break is not "lost" time; suggest the longest stop around lunch.
-5. **"Will I make it?" – a worse scenario** – 5°C colder than forecast, headwind, slower charging or a queue,
-   one charger down: does the plan still hold and with how much margin.
+5. ~~"Will I make it?"~~ – done: the plan driven again 5°C colder, +10% consumption, chargers 25% slower and a
+   10 min queue per stop; lowest level, where, and how much more to charge where. A charger being down is
+   covered by plan B (the count of stops without one is repeated here).
 6. **Prices in other countries** – charge more before the border or after it (e.g. cheaper in SK/HU).
 7. **Long trips with a night on the way** – suggest where to sleep (300–500 km days) at a hotel with a charger.
 8. **Peak-time queues** – warn about popular motorway sites at holiday peaks, offer a quieter alternative.
