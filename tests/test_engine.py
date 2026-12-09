@@ -197,3 +197,16 @@ def test_supercharger_only_and_fallback():
     leg = simulate_ev_leg(ctx, tesla, straight_route(700), at(12, 8), 100, [other, far_sc], arrival_target_pct=15)
     assert leg.feasible and "networks_fallback" in leg.warnings
     assert "HPC" in [s.name for s in leg.stops]
+
+
+def test_ice_average_consumption_and_fuel():
+    from joulney.config import ConfigError
+
+    car = vehicle_from({"preset": "generic-diesel", "avg_consumption_l_100km": 8.0, "tank_l": 70}, "PLN")
+    assert car.fuel == "diesel" and car.tank_l == 70
+    assert car.consumption[110] == pytest.approx(8.0)
+    assert car.consumption[150] > car.consumption[130] > 8.0  # faster still burns more
+    pb98 = vehicle_from({"preset": "generic-petrol", "fuel": "pb98"}, "PLN")
+    assert pb98.fuel == "pb98"
+    with pytest.raises(ConfigError):
+        vehicle_from({"preset": "generic-petrol", "fuel": "kerosene"}, "PLN")

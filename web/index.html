@@ -199,9 +199,17 @@
         <label class="check sc-only" hidden><input type="checkbox" class="v-sc"><span data-i18n="onlySc"></span></label>
       </div>
       <div class="ice-only">
+        <div class="row">
+          <label><span data-i18n="fuelType"></span><select class="v-fueltype">
+            <option value="pb95" data-i18n="fuel_pb95"></option><option value="pb98" data-i18n="fuel_pb98"></option>
+            <option value="diesel" data-i18n="fuel_diesel"></option><option value="lpg" data-i18n="fuel_lpg"></option></select></label>
+          <label><span data-i18n="tank"></span><input type="number" inputmode="numeric" class="v-tank" min="20" max="150" step="1"></label>
+        </div>
+        <label class="with-hint"><span data-i18n="avgCons"></span><input type="number" inputmode="decimal" class="v-avg" min="2" max="30" step="0.1">
+          <small class="hint" data-i18n="avgConsHint"></small></label>
         <label><span data-i18n="fuelPrice"></span><input type="number" inputmode="decimal" class="v-fuel" step="0.01" min="0" data-i18n-placeholder="fuelPricePh"></label>
       </div>
-      <label><span data-i18n="consumptionScale"></span><input type="number" inputmode="decimal" class="v-scale" min="0.5" max="2" step="0.01" value="1.00"></label>
+      <label class="ev-only"><span data-i18n="consumptionScale"></span><input type="number" inputmode="decimal" class="v-scale" min="0.5" max="2" step="0.01" value="1.00"></label>
     </fieldset>
   </template>
 

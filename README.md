@@ -14,6 +14,9 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
 
 - **Total trip cost per vehicle** – energy bought at home (refill to the starting level), en route, at the
   destination, plus tolls/vignettes; round trips and one-way.
+- **Your car's figures** – for a combustion car pick the fuel (Pb95, Pb98, diesel, LPG) and enter its average
+  trip consumption (`avg_consumption_l_100km`, read as the figure at ~110 km/h; speed, frost and rain are
+  added on top) and tank size.
 - **Multi-stop trips** – add stops on the way (`[[trip.stops]]`, or “+ Add a stop” in the web app), e.g.
   Kraków → Poznań → Berlin → home, each with its own departure time and an optional charger for the night;
   how full to arrive at each stop is chosen together with the charging there and on the following legs.

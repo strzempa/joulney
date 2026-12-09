@@ -43,6 +43,10 @@ const T = {
     name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy", pse: "Cena dynamiczna (PSE RCE + opłaty)",
     onlySc: "Ładuj w trasie tylko na Superchargerach",
+    fuelType: "Paliwo", fuel_pb95: "Benzyna Pb95", fuel_pb98: "Benzyna Pb98", fuel_diesel: "Diesel (ON)", fuel_lpg: "LPG",
+    tank: "Bak (l)", avgCons: "Średnie spalanie w trasie (l/100 km)",
+    avgConsHint: "Tyle, ile auto pali w trasie przy ok. 110 km/h. Szybsza jazda, mróz i deszcz podniosą je w obliczeniach.",
+    iceName_pb95: "Auto benzynowe", iceName_pb98: "Auto benzynowe (Pb98)", iceName_diesel: "Auto z dieslem", iceName_lpg: "Auto na LPG",
     fuelPrice: "Cena paliwa w domu za litr", fuelPricePh: "puste = średnia krajowa", consumptionScale: "Mnożnik zużycia",
     engineLoading: "Ładuję silnik…", engineReady: "Gotowe", engineError: "Silnik się nie załadował",
     stages: { engine: "Ładuję silnik obliczeń (za pierwszym razem ok. 10 MB)…", geocoding: "Szukam adresów…",
@@ -95,6 +99,10 @@ const T = {
     name: "Name", startLevel: "Start (%)", homePrice: "Home electricity per kWh", arrivalBuffer: "Arrival buffer (%)",
     cheapPrice: "Off-peak per kWh", cheapHours: "Off-peak hours", pse: "Dynamic price (PSE RCE + fees)",
     onlySc: "Charge en route at Superchargers only",
+    fuelType: "Fuel", fuel_pb95: "Petrol 95", fuel_pb98: "Petrol 98", fuel_diesel: "Diesel", fuel_lpg: "LPG",
+    tank: "Tank (l)", avgCons: "Average consumption on trips (l/100 km)",
+    avgConsHint: "What the car burns on a trip at about 110 km/h. Faster driving, frost and rain add to it in the calculation.",
+    iceName_pb95: "Petrol car", iceName_pb98: "Petrol car (98)", iceName_diesel: "Diesel car", iceName_lpg: "LPG car",
     fuelPrice: "Home fuel price per litre", fuelPricePh: "empty = national average", consumptionScale: "Consumption multiplier",
     engineLoading: "Loading engine…", engineReady: "Ready", engineError: "Engine failed to load",
     stages: { engine: "Loading the planning engine (about 10 MB the first time)…", geocoding: "Finding addresses…",
@@ -185,13 +193,25 @@ function applyLang() {
 }
 
 // ---------------------------------------------------------------- vehicles UI
+const FUEL_PRESET = { pb95: "generic-petrol", pb98: "generic-petrol", diesel: "generic-diesel", lpg: "generic-lpg" };
+
+/** Linear interpolation in a speed → consumption table (as the engine does). */
+function interpTable(table, x) {
+  const ks = Object.keys(table).map(Number).sort((a, b) => a - b);
+  if (x <= ks[0]) return table[ks[0]];
+  for (let i = 1; i < ks.length; i++) {
+    if (x <= ks[i]) return table[ks[i - 1]] + (table[ks[i]] - table[ks[i - 1]]) * (x - ks[i - 1]) / (ks[i] - ks[i - 1]);
+  }
+  return table[ks[ks.length - 1]];
+}
+
 function presetOptions(select, value) {
   select.innerHTML = "";
   for (const [key, p] of Object.entries(presets)) {
     const o = document.createElement("option");
     o.value = key;
-    const size = p.type === "ev" ? `${p.battery_kwh} kWh` : `${p.tank_l} l`;
-    o.textContent = /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
+    const size = `${p.battery_kwh} kWh`;
+    o.textContent = p.type === "ice" ? t(`iceName_${p.fuel}`) : /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
     select.append(o);
   }
   select.value = value in presets ? value : Object.keys(presets)[0];
@@ -203,6 +223,12 @@ function syncVehicleKind(card) {
   card.dataset.kind = ev ? "ev" : "ice";
   $(".kind-icon use", card).setAttribute("href", ev ? "#i-ev" : "#i-ice");
   $(".sc-only", card).hidden = p?.brand !== "tesla";
+  if (!ev && p) {
+    const fuel = $(".v-fueltype", card);
+    if (FUEL_PRESET[fuel.value] !== $(".preset", card).value) fuel.value = p.fuel;
+    $(".v-avg", card).placeholder = interpTable(p.consumption, 110).toFixed(1);
+    $(".v-tank", card).placeholder = p.tank_l;
+  }
 }
 
 function addVehicle(v = {}) {
@@ -221,6 +247,14 @@ function addVehicle(v = {}) {
   $(".v-pse", card).checked = Boolean(v.pse);
   $(".v-sc", card).checked = Boolean(v.sc);
   $(".v-fuel", card).value = v.fuel ?? "";
+  $(".v-fueltype", card).value = v.fuelType || presets[sel.value]?.fuel || "pb95";
+  $(".v-avg", card).value = v.avg ?? "";
+  $(".v-tank", card).value = v.tank ?? "";
+  $(".v-fueltype", card).addEventListener("change", (e) => {
+    sel.value = FUEL_PRESET[e.target.value];
+    syncVehicleKind(card);
+    save();
+  });
   $(".v-scale", card).value = v.scale ?? 1;
   sel.addEventListener("change", () => { syncVehicleKind(card); save(); });
   $(".remove", card).addEventListener("click", () => {
@@ -274,6 +308,7 @@ function readVehicles() {
     preset: $(".preset", c).value, name: $(".v-name", c).value.trim(), level: num($(".v-level", c).value),
     home: num($(".v-home", c).value), arrival: num($(".v-arrival", c).value), cheap: num($(".v-cheap", c).value),
     cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, sc: $(".v-sc", c).checked, fuel: num($(".v-fuel", c).value),
+    fuelType: $(".v-fueltype", c).value, avg: num($(".v-avg", c).value), tank: num($(".v-tank", c).value),
     scale: num($(".v-scale", c).value),
   }));
 }
@@ -352,7 +387,7 @@ function toConfig(d) {
       const p = presets[v.preset];
       const out = { preset: v.preset };
       if (v.name) out.name = v.name;
-      if (v.scale && v.scale !== 1) out.consumption_scale = v.scale;
+      if (p?.type === "ev" && v.scale && v.scale !== 1) out.consumption_scale = v.scale;
       if (p?.type === "ev") {
         out.start_soc_pct = v.level ?? 100;
         out.arrival_soc_pct = v.arrival ?? 15;
@@ -364,6 +399,10 @@ function toConfig(d) {
         } else out.home_tariff = { price_per_kwh: v.home ?? 1, currency: d.currency };
       } else {
         out.start_fuel_pct = v.level ?? 100;
+        out.fuel = v.fuelType || p?.fuel || "pb95";
+        if (!v.name) out.name = t(`iceName_${out.fuel}`);
+        if (v.avg) out.avg_consumption_l_100km = v.avg;
+        if (v.tank) out.tank_l = v.tank;
         if (v.fuel !== null) out.home_fuel_price = v.fuel;
       }
       return out;
@@ -628,7 +667,8 @@ async function boot() {
     lang = b.dataset.lang;
     localStorage.setItem("joulney.lang", lang);
     applyLang();
-    $$("#vehicles .vehicle [data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    $$("#vehicles .vehicle [data-i18n], #stops .stop [data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    $$("#vehicles .preset").forEach((sel) => presetOptions(sel, sel.value));
   }));
   $("#form").addEventListener("submit", plan);
   $("#form").addEventListener("input", save);

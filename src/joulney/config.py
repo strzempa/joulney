@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .engine.physics import interp
 from .models import (
     Charger,
     DynamicTariff,
@@ -101,6 +102,10 @@ def charger_from(v: dict[str, Any], currency: str) -> Charger:
     )
 
 
+# "My car burns 6.5 l/100 km on a trip" is read as the consumption at this steady speed (motorway/expressway mix).
+AVG_REFERENCE_KMH = 110.0
+
+
 def _table(v: dict[Any, Any]) -> dict[float, float]:
     return {float(k): float(x) for k, x in v.items()}
 
@@ -138,11 +143,20 @@ def vehicle_from(v: dict[str, Any], currency: str) -> Vehicle:
             ev.consumption = {k: x * float(spec["consumption_scale"]) for k, x in ev.consumption.items()}
         return ev
     if vtype == "ice":
+        if spec.get("fuel", "pb95") not in ("pb95", "pb98", "diesel", "lpg"):
+            raise ConfigError(f"Unknown fuel {spec.get('fuel')!r} (pb95 | pb98 | diesel | lpg)")
+        table = _table(spec["consumption"])
+        avg = spec.get("avg_consumption_l_100km")
+        if avg:  # the driver's own figure: the table keeps its shape over speed, scaled to match at cruising speed
+            factor = float(avg) / interp(table, AVG_REFERENCE_KMH)
+            table = {k: x * factor for k, x in table.items()}
+        elif "consumption_scale" in spec:
+            table = {k: x * float(spec["consumption_scale"]) for k, x in table.items()}
         return ICEProfile(
             name=spec.get("name", "ICE"),
             fuel=spec.get("fuel", "pb95"),
             tank_l=float(spec.get("tank_l", 50)),
-            consumption=_table(spec["consumption"]),
+            consumption=table,
             mass_kg=float(spec.get("mass_kg", 1500)),
             start_fuel_pct=float(spec.get("start_fuel_pct", 100)),
             reserve_pct=float(spec.get("reserve_pct", 12)),
