@@ -540,22 +540,22 @@ class Planner:
         return result
 
     def _alternatives(self, ctx: Ctx, ev: EVProfile, info: RouteInfo, main: VehiclePlan) -> list[ChargingAlternative]:
-        """The same trip charged differently: cheapest, fastest, fewest stops, and on single networks."""
-        out = [ChargingAlternative(["recommended"], main)]
+        """The same trip charged differently: on single networks, on any network, and plans tuned for money,
+        time or few stops. "Cheapest", "fastest" and "fewest stops" are badges given to whichever row really is
+        that, so they never contradict the numbers next to them."""
+        rows = [ChargingAlternative(["recommended"], main)]
 
         def add(key: str, plan: VehiclePlan, fallback: bool = False) -> None:
             alt = ChargingAlternative([key], plan, fallback)
-            same = next((a for a in out if a.same_as(alt) and a.fallback == fallback), None)
+            same = next((a for a in rows if a.same_as(alt) and a.fallback == fallback), None)
             if same is not None:
                 same.keys.append(key)
             else:
-                out.append(alt)
+                rows.append(alt)
 
-        for key, o in ALT_OBJECTIVES.items():
-            knobs = replace(ctx, time_value_per_min=ctx.money(o["time_value_pln_h"], "PLN") / 60
-                            if "time_value_pln_h" in o else ctx.time_value_per_min,
-                            stop_hassle_min=o.get("stop_hassle_min", ctx.stop_hassle_min))
-            add(key, self._plan_ev(knobs, ev, info, extras=False))
+        free = replace(ev, charging_networks=[])
+        if ev.charging_networks:
+            add("any_network", self._plan_ev(ctx, free, info, extras=False))
 
         counts: dict[str, int] = {}
         for chargers in info.chargers:
@@ -574,9 +574,28 @@ class Planner:
             if stops and on_net * 2 < len(stops):  # mostly other networks – not really a plan on this one
                 continue
             add(f"network:{n}", plan, on_net < len(stops))
-        if ev.charging_networks:
-            add("any_network", self._plan_ev(ctx, replace(ev, charging_networks=[]), info, extras=False))
-        return out
+
+        # Plans tuned for money / time / few stops, on any network – kept only if one of them wins a badge.
+        extra: list[ChargingAlternative] = []
+        for o in ALT_OBJECTIVES.values():
+            knobs = replace(ctx, time_value_per_min=ctx.money(o["time_value_pln_h"], "PLN") / 60
+                            if "time_value_pln_h" in o else ctx.time_value_per_min,
+                            stop_hassle_min=o.get("stop_hassle_min", ctx.stop_hassle_min))
+            alt = ChargingAlternative([], self._plan_ev(knobs, free, info, extras=False))
+            if not any(a.same_as(alt) for a in rows + extra):
+                extra.append(alt)
+
+        pool = [a for a in rows + extra if a.plan.feasible]
+        if pool:
+            def stops(a: ChargingAlternative) -> int:
+                return sum(len(leg.stops) for leg in a.plan.legs)
+
+            min(pool, key=lambda a: (round(a.plan.total_cost, 2), a.plan.total_min)).keys.append("cheapest")
+            min(pool, key=lambda a: (round(a.plan.total_min), a.plan.total_cost)).keys.append("fastest")
+            fewest = min(pool, key=lambda a: (stops(a), a.plan.total_cost))
+            if stops(fewest) < max(stops(a) for a in pool):
+                fewest.keys.append("fewest_stops")
+        return rows + [a for a in extra if a.keys]
 
     def _plan_ice(self, ctx: Ctx, ice: ICEProfile, info: RouteInfo) -> VehiclePlan:
         trip = ctx.trip

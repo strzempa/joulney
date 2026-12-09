@@ -117,13 +117,25 @@ async def test_charging_alternatives():
     alts = p.alternatives
     assert alts[0].keys[0] == "recommended" and alts[0].plan is p
     keys = [k for a in alts for k in a.keys]
-    assert len(keys) == len(set(keys)) and {"cheapest", "fastest", "fewest_stops"} <= set(keys)
+    assert len(keys) == len(set(keys)) and {"cheapest", "fastest"} <= set(keys)
+    assert all(a.keys for a in alts)
     by = {k: a.plan for a in alts for k in a.keys}
-    assert by["cheapest"].total_cost <= p.total_cost + 0.01
-    assert by["fastest"].total_min <= p.total_min + 0.5
-    stops = lambda q: sum(len(leg.stops) for leg in q.legs)  # noqa: E731
-    assert stops(by["fewest_stops"]) <= stops(p)
+    ok = [a.plan for a in alts if a.plan.feasible]
+    # the badges match the numbers: nothing in the table is cheaper than "cheapest" or faster than "fastest"
+    assert all(by["cheapest"].total_cost <= q.total_cost + 0.01 for q in ok)
+    assert all(by["fastest"].total_min <= q.total_min + 0.5 for q in ok)
     assert all(not a.plan.alternatives and not a.plan.speed_advice for a in alts[1:])
+
+
+async def test_network_restriction_does_not_hide_cheaper_plans():
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "tesla-model-y-lr", "home_tariff": 1.1,
+                                         "charging_networks": ["tesla"]}]})
+    p = (await fake_plan(Planner(Http()), trip)).plans[0]
+    by = {k: a for a in p.alternatives for k in a.keys}
+    assert "any_network" in by
+    assert by["cheapest"].plan.total_cost <= by["any_network"].plan.total_cost + 0.01
+
 
 
 async def test_garage_start_needs_less_warmup(monkeypatch):

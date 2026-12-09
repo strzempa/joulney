@@ -10,7 +10,7 @@ from .engine.physics import cold_start_kwh
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
 from .models import EVProfile, ICEProfile
-from .planner import ChargingAlternative, PlanResult, VehiclePlan
+from .planner import ALT_SAME_COST, ChargingAlternative, PlanResult, VehiclePlan
 
 MSG: dict[str, dict[str, str]] = {
     "pl": {
@@ -70,7 +70,11 @@ MSG: dict[str, dict[str, str]] = {
         "warmup_garage": " – auto stoi w garażu ({temp})",
         "warmup_outside": " – auto stoi na zewnątrz; z garażu byłoby ~{g} kWh",
         "alts": "Inne sposoby ładowania – {v}",
-        "alt_recommended": "Polecany (plan wyżej)", "alt_cheapest": "Najtańszy", "alt_fastest": "Najszybszy",
+        "alt_recommended": "Polecany (plan wyżej)",
+        "alt_recommended_nets": "Polecany: tylko {n} (Twoje ustawienie)",
+        "alt_recommended_nets_fb": "Polecany: {n}, a gdzie ich brak – inne (Twoje ustawienie)",
+        "alt_note": "⚠ Ładowanie tylko na sieci {n} (Twoje ustawienie) kosztuje {dc} więcej{dt} niż najtańszy wariant w tabeli ({label}).",
+        "alt_note_time": " i trwa {d} dłużej", "alt_cheapest": "Najtańszy", "alt_fastest": "Najszybszy",
         "alt_fewest_stops": "Najmniej postojów", "alt_network": "Tylko {n}", "alt_any_network": "Wszystkie sieci",
         "alt_fallback": " (sieć ma luki – część postojów u innych)",
         "alt_line": "{label}: {cost}, {time}, postojów {n}{delta}",
@@ -156,7 +160,11 @@ MSG: dict[str, dict[str, str]] = {
         "warmup_garage": " – the car is in a garage ({temp})",
         "warmup_outside": " – the car is parked outside; from a garage it would be ~{g} kWh",
         "alts": "Other ways to charge – {v}",
-        "alt_recommended": "Recommended (plan above)", "alt_cheapest": "Cheapest", "alt_fastest": "Fastest",
+        "alt_recommended": "Recommended (plan above)",
+        "alt_recommended_nets": "Recommended: {n} only (your setting)",
+        "alt_recommended_nets_fb": "Recommended: {n}, others where there are none (your setting)",
+        "alt_note": "⚠ Charging only at {n} (your setting) costs {dc} more{dt} than the cheapest option in the table ({label}).",
+        "alt_note_time": " and takes {d} longer", "alt_cheapest": "Cheapest", "alt_fastest": "Fastest",
         "alt_fewest_stops": "Fewest stops", "alt_network": "{n} only", "alt_any_network": "Any network",
         "alt_fallback": " (gaps in the network – some stops elsewhere)",
         "alt_line": "{label}: {cost}, {time}, {n} stops{delta}",
@@ -383,10 +391,17 @@ NETWORK_NAMES = {"tesla": "Tesla Supercharger", "ionity": "Ionity", "greenway": 
                  "powerdot": "Powerdot", "eleport": "Eleport", "fastned": "Fastned", "allego": "Allego", "enbw": "EnBW"}
 
 
+def _nets(networks: list[str]) -> str:
+    return ", ".join(NETWORK_NAMES.get(n, n) for n in networks)
+
+
 def alt_label(a: ChargingAlternative, f: Fmt) -> str:
     parts = []
     for k in a.keys:
-        if k.startswith("network:"):
+        if k == "recommended" and a.plan.vehicle.charging_networks:  # type: ignore[union-attr]
+            key = "alt_recommended_nets_fb" if "networks_fallback" in a.plan.warnings else "alt_recommended_nets"
+            parts.append(f.m(key, n=_nets(a.plan.vehicle.charging_networks)))  # type: ignore[union-attr]
+        elif k.startswith("network:"):
             n = k.split(":", 1)[1]
             parts.append(f.m("alt_network", n=NETWORK_NAMES.get(n, n)))
         else:
@@ -398,11 +413,28 @@ def _signed(f: Fmt, x: float, fmt: Any) -> str:
     return ("+" if x >= 0 else "−") + fmt(abs(x))
 
 
+def alt_note(p: VehiclePlan, f: Fmt) -> str | None:
+    """What the user's own network restriction costs compared with the cheapest row."""
+    nets = getattr(p.vehicle, "charging_networks", None)
+    if not nets or len(p.alternatives) < 2:
+        return None
+    cheap = next((a for a in p.alternatives if "cheapest" in a.keys), None)
+    if cheap is None or "recommended" in cheap.keys:
+        return None
+    dc = p.total_cost - cheap.plan.total_cost
+    if dc < ALT_SAME_COST:
+        return None
+    dmin = p.total_min - cheap.plan.total_min
+    dt = f.m("alt_note_time", d=f.dur(dmin)) if dmin >= 1 else ""
+    return f.m("alt_note", n=_nets(nets), dc=f.money(dc), dt=dt, label=alt_label(cheap, f))
+
+
 def alternative_lines(p: VehiclePlan, f: Fmt) -> list[str]:
     if len(p.alternatives) < 2:
         return []
     base = p.alternatives[0].plan
-    out = []
+    note = alt_note(p, f)
+    out = [note] if note else []
     for i, a in enumerate(p.alternatives):
         q = a.plan
         stops = [s for leg in q.legs for s in leg.stops]
@@ -698,6 +730,7 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                              "total_min": round(o.total_min), "stops": o.stops, "cost": round(o.cost, 2),
                              "feasible": o.feasible} for o in a.options],
             } for a in p.speed_advice],
+            "alternatives_note": alt_note(p, f),
             "alternatives": [{
                 "keys": a.keys, "label": alt_label(a, f), "fallback": a.fallback,
                 "cost_total": round(a.plan.total_cost, 2), "cost_en_route": round(a.plan.cost_en_route, 2),

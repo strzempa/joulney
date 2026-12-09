@@ -588,7 +588,7 @@ function altTable(p, i, r) {
   if (alts.length < 2) return "";
   const base = alts[0];
   const delta = (x, f) => `${x >= 0 ? "+" : "−"}${f(Math.abs(x))}`;
-  return `<h3>${t("alts")}</h3><p class="hint">${t("altsHint")}</p>
+  return `<h3>${t("alts")}</h3>${p.alternatives_note ? `<p class="alt-note">${esc(p.alternatives_note)}</p>` : ""}<p class="hint">${t("altsHint")}</p>
     <div class="table-wrap"><table class="alts"><thead><tr><th scope="col">${t("colAlt")}</th>
     <th scope="col" class="num">${t("colCost")}</th><th scope="col" class="num">${t("colTime")}</th>
     <th scope="col" class="num">${t("colAltStops")}</th></tr></thead><tbody>${alts.map((a, k) => `
