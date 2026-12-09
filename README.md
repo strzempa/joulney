@@ -107,6 +107,13 @@ physics, charging, legs, stay), `planner.py` (orchestration), `report.py` (pl/en
 `custom_components/joulney` (Home Assistant). Be gentle with the free public services: responses are cached
 (`~/.cache/joulney`) and requests are rate limited per host.
 
+## Support
+
+Joulney is free and has no ads. If it saved you money or a nasty idle-fee surprise on your trip, you can buy me a coffee:
+
+[![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/strzempa)
+[![Sponsor on GitHub](https://img.shields.io/badge/GitHub%20Sponsors-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/strzempa)
+
 ## License
 
 MIT
