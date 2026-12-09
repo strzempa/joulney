@@ -1,7 +1,7 @@
 // App shell cache: same-origin files are served from cache and refreshed in the background.
 // Live data (routes, weather, prices) is cached by the page itself with per-source TTLs.
-const SHELL = "joulney-shell-v1";
-const ASSETS = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
+const SHELL = "joulney-shell-v2";
+const ASSETS = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "fonts/overpass-latin.woff2", "fonts/overpass-latin-ext.woff2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

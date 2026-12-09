@@ -9,76 +9,92 @@ const CACHE_NAME = "joulney-data-v1";
 
 const T = {
   pl: {
-    tagline: "Kalkulator podróży: auto elektryczne vs spalinowe",
-    trip: "Podróż", origin: "Skąd", originPh: "np. Poznań, ul. Główna 1", destination: "Dokąd",
-    destinationPh: "np. hotel, adres, miasto", depart: "Wyjazd", returnDepart: "Powrót (opcjonalnie)",
+    tagline: "Kalkulator podróży: auto elektryczne czy spalinowe",
+    skip: "Przejdź do wyników", resultsTitle: "Wyniki",
+    trip: "Podróż", origin: "Skąd", originPh: "np. Poznań, ul. Główna 1…", destination: "Dokąd",
+    destinationPh: "np. hotel, adres albo miasto…", depart: "Wyjazd", returnDepart: "Powrót (opcjonalnie)",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
-    currency: "Waluta", vehicles: "Pojazdy", addVehicle: "+ Dodaj pojazd", stay: "Nocleg u celu",
+    currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
+    vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
     parking: "Parking", outdoor: "Pod chmurką", garage: "Garaż podziemny", sentry: "Tryb Wartownika (Sentry) w nocy",
-    hasCharger: "Przy celu jest ładowarka AC (słupek / hotel)", chargerName: "Nazwa", chargerNamePh: "np. słupek przy hotelu",
+    hasCharger: "Przy celu jest ładowarka AC (słupek albo hotel)", chargerName: "Nazwa", chargerNamePh: "np. słupek przy hotelu…",
     power: "Moc (kW)", pricePerKwh: "Cena za kWh", chargerCurrency: "Waluta ładowarki",
-    idleHint: "Opłata postojowa (blokowanie gniazda) – jeśli ładowarka ją nalicza:",
-    idleTrigger: "Liczona od", sessionStart: "startu sesji", chargeComplete: "końca ładowania",
+    idleHint: "Opłata postojowa za blokowanie gniazda, jeśli ładowarka ją nalicza:",
+    idleTrigger: "Liczona od", idleNone: "brak opłaty", sessionStart: "startu sesji", chargeComplete: "końca ładowania",
     idleGrace: "Darmowe minuty", idlePrice: "Opłata za minutę", idleFree: "Godziny bez opłaty",
-    plan: "Policz podróż", planning: "Liczę…", share: "Udostępnij link", shared: "Link skopiowany",
-    privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów (OpenStreetMap, Valhalla, Open-Meteo, NBP, PSE, biuletyn paliwowy UE).",
-    emptyTitle: "Które auto się bardziej opłaca na tej trasie?",
-    emptyText: "Wpisz trasę i pojazdy. Joulney porówna koszty, czas, postoje na ładowanie i pułapki opłat.",
-    f1: "Koszt całkowity: prąd/paliwo w domu, w trasie i u celu + opłaty drogowe",
+    plan: "Policz podróż", planning: "Liczę…", share: "Kopiuj link do tej podróży", shared: "Link skopiowany",
+    privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów: OpenStreetMap, Valhalla, Open-Meteo, NBP, PSE i biuletynu paliwowego UE.",
+    emptyTitle: "Które auto bardziej się opłaca na tej trasie?",
+    emptyText: "Wpisz trasę i pojazdy, a Joulney porówna koszt, czas, postoje na ładowanie i pułapki opłat.",
+    f1: "Koszt całkowity: prąd lub paliwo w domu, w trasie i u celu, do tego opłaty drogowe",
     f2: "Pogoda i mróz: zużycie, ładowanie zimnej baterii, ubytek w nocy z Sentry i bez",
     f3: "Gdzie i do ilu procent ładować, żeby nie przepłacać",
     f4: "Wykrywanie opłat postojowych i najlepsze godziny podłączenia",
-    comparison: "Porównanie", mapHint: "Trasa i postoje dla wybranego wariantu – kliknij kartę pojazdu poniżej.",
-    copyText: "Kopiuj jako tekst", downloadJson: "Pobierz JSON", copied: "Skopiowano",
-    footer: "Joulney – darmowy i open source.",
-    name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Bufor na przyjazd (%)",
+    comparison: "Porównanie", mapHint: "Mapa pokazuje plan zaznaczony w tabeli. Wybierz inny wiersz, żeby zobaczyć jego trasę i postoje.",
+    sources: "Źródła danych", copyText: "Kopiuj jako tekst", downloadJson: "Pobierz JSON", copied: "Skopiowano",
+    footer: "Joulney jest darmowy i otwartoźródłowy.",
+    name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy", pse: "Cena dynamiczna (PSE RCE + opłaty)",
     fuelPrice: "Cena paliwa w domu za litr", fuelPricePh: "puste = średnia krajowa", consumptionScale: "Mnożnik zużycia",
-    engineLoading: "Ładuję silnik…", engineReady: "Gotowe", engineError: "Błąd silnika",
-    stages: { geocoding: "Szukam adresów", routing: "Wyznaczam trasy", countries: "Sprawdzam kraje na trasie",
-      weather: "Pobieram pogodę, kursy i ceny paliw", chargers: "Szukam ładowarek przy trasie (OpenStreetMap bywa wolne – do minuty)",
-      simulation: "Symuluję jazdę, ładowanie i noc" },
-    colVehicle: "Pojazd [trasa]", colCost: "Koszt", colTolls: "w tym drogi", colTime: "Czas", colStops: "Postoje",
-    strategy: "Strategia", checklist: "Checklista", infeasible: "nie dojedzie",
+    engineLoading: "Ładuję silnik…", engineReady: "Gotowe", engineError: "Silnik się nie załadował",
+    stages: { engine: "Ładuję silnik obliczeń (za pierwszym razem ok. 10 MB)…", geocoding: "Szukam adresów…",
+      routing: "Wyznaczam trasy…", countries: "Sprawdzam kraje na trasie…",
+      weather: "Pobieram pogodę, kursy walut i ceny paliw…",
+      chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
+      simulation: "Symuluję jazdę, ładowanie i noc…" },
+    colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje",
+    strategy: "Strategia", checklist: "Checklista", infeasible: "nie dojedzie", best: "najtańszy",
+    kindEv: "elektryczny", kindIce: "spalinowy",
     routeNames: { fastest: "najszybsza", no_tolls: "bez bramek" },
-    needVehicle: "Dodaj co najmniej jeden pojazd.", needRoute: "Wybierz wariant trasy.",
-    errorPrefix: "Nie udało się policzyć: ",
+    needOrigin: "Wpisz, skąd wyjeżdżasz.", needDestination: "Wpisz, dokąd jedziesz.", needDepart: "Podaj datę i godzinę wyjazdu.",
+    needVehicle: "Dodaj co najmniej jeden pojazd, żeby było co porównać.", needRoute: "Zaznacz co najmniej jeden wariant trasy.",
+    errorPrefix: "Nie udało się policzyć podróży.",
+    errorHint: "Sprawdź adresy i spróbuj ponownie za chwilę – publiczne serwery z danymi bywają przeciążone.",
+    errorEngine: "Silnik obliczeń się nie załadował. Odśwież stronę; jeśli to nie pomoże, sprawdź połączenie z internetem.",
   },
   en: {
-    tagline: "Trip calculator: electric vs combustion car",
-    trip: "Trip", origin: "From", originPh: "e.g. Poznań, Main St 1", destination: "To",
-    destinationPh: "e.g. hotel, address, city", depart: "Departure", returnDepart: "Return (optional)",
+    tagline: "Trip calculator: electric or combustion car",
+    skip: "Skip to results", resultsTitle: "Results",
+    trip: "Trip", origin: "From", originPh: "e.g. Poznań, Main St 1…", destination: "To",
+    destinationPh: "e.g. a hotel, an address or a city…", depart: "Departure", returnDepart: "Return (optional)",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
-    currency: "Currency", vehicles: "Vehicles", addVehicle: "+ Add vehicle", stay: "Stay at destination",
+    currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
+    vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
     parking: "Parking", outdoor: "Outdoors", garage: "Underground garage", sentry: "Sentry Mode overnight",
-    hasCharger: "There is an AC charger at the destination", chargerName: "Name", chargerNamePh: "e.g. post by the hotel",
+    hasCharger: "There is an AC charger at the destination", chargerName: "Name", chargerNamePh: "e.g. the post by the hotel…",
     power: "Power (kW)", pricePerKwh: "Price per kWh", chargerCurrency: "Charger currency",
-    idleHint: "Idle / blocking fee – if the charger bills one:",
-    idleTrigger: "Billed from", sessionStart: "session start", chargeComplete: "charging complete",
+    idleHint: "Idle fee for blocking the charger, if it bills one:",
+    idleTrigger: "Billed from", idleNone: "no fee", sessionStart: "session start", chargeComplete: "charging complete",
     idleGrace: "Free minutes", idlePrice: "Fee per minute", idleFree: "Hours without fee",
-    plan: "Plan the trip", planning: "Planning…", share: "Share link", shared: "Link copied",
-    privacy: "Everything is computed in your browser. Data comes from public services (OpenStreetMap, Valhalla, Open-Meteo, NBP, PSE, EU Oil Bulletin).",
+    plan: "Plan the trip", planning: "Planning…", share: "Copy link to this trip", shared: "Link copied",
+    privacy: "Everything is computed in your browser. Data comes from public services: OpenStreetMap, Valhalla, Open-Meteo, NBP, PSE and the EU Oil Bulletin.",
     emptyTitle: "Which car is the better deal for this trip?",
-    emptyText: "Enter the trip and vehicles. Joulney compares cost, time, charging stops and fee traps.",
-    f1: "Total cost: energy/fuel at home, en route and at the destination + tolls",
+    emptyText: "Enter the trip and your vehicles, and Joulney compares cost, time, charging stops and fee traps.",
+    f1: "Total cost: energy or fuel at home, en route and at the destination, plus tolls",
     f2: "Weather and frost: consumption, cold-battery charging, overnight drain with and without Sentry",
     f3: "Where and to what percentage to charge so you don't overpay",
     f4: "Idle-fee trap detection and the best plug-in times",
-    comparison: "Comparison", mapHint: "Route and stops of the selected plan – click a vehicle card below.",
-    copyText: "Copy as text", downloadJson: "Download JSON", copied: "Copied",
-    footer: "Joulney – free and open source.",
+    comparison: "Comparison", mapHint: "The map shows the plan selected in the table. Pick another row to see its route and stops.",
+    sources: "Data sources", copyText: "Copy as text", downloadJson: "Download JSON", copied: "Copied",
+    footer: "Joulney is free and open source.",
     name: "Name", startLevel: "Start (%)", homePrice: "Home electricity per kWh", arrivalBuffer: "Arrival buffer (%)",
     cheapPrice: "Off-peak per kWh", cheapHours: "Off-peak hours", pse: "Dynamic price (PSE RCE + fees)",
     fuelPrice: "Home fuel price per litre", fuelPricePh: "empty = national average", consumptionScale: "Consumption multiplier",
-    engineLoading: "Loading engine…", engineReady: "Ready", engineError: "Engine error",
-    stages: { geocoding: "Finding addresses", routing: "Routing", countries: "Checking countries on the route",
-      weather: "Fetching weather, exchange rates and fuel prices", chargers: "Finding chargers along the route (OpenStreetMap can take up to a minute)",
-      simulation: "Simulating driving, charging and the night" },
-    colVehicle: "Vehicle [route]", colCost: "Cost", colTolls: "incl. tolls", colTime: "Time", colStops: "Stops",
-    strategy: "Strategy", checklist: "Checklist", infeasible: "can't make it",
+    engineLoading: "Loading engine…", engineReady: "Ready", engineError: "Engine failed to load",
+    stages: { engine: "Loading the planning engine (about 10 MB the first time)…", geocoding: "Finding addresses…",
+      routing: "Routing…", countries: "Checking countries on the route…",
+      weather: "Fetching weather, exchange rates and fuel prices…",
+      chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
+      simulation: "Simulating driving, charging and the night…" },
+    colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops",
+    strategy: "Strategy", checklist: "Checklist", infeasible: "can't make it", best: "cheapest",
+    kindEv: "electric", kindIce: "combustion",
     routeNames: { fastest: "fastest", no_tolls: "no tolls" },
-    needVehicle: "Add at least one vehicle.", needRoute: "Pick a route variant.",
-    errorPrefix: "Could not plan the trip: ",
+    needOrigin: "Enter where you start.", needDestination: "Enter where you're going.", needDepart: "Enter the departure date and time.",
+    needVehicle: "Add at least one vehicle to compare.", needRoute: "Select at least one route variant.",
+    errorPrefix: "The trip couldn't be planned.",
+    errorHint: "Check the addresses and try again in a moment – the public data servers are sometimes overloaded.",
+    errorEngine: "The planning engine didn't load. Reload the page; if that doesn't help, check your internet connection.",
   },
 };
 
@@ -139,7 +155,6 @@ function setEngine(state) {
   const el = $("#engine");
   el.dataset.state = state;
   el.textContent = t({ loading: "engineLoading", ready: "engineReady", error: "engineError" }[state]);
-  $("#planBtn").disabled = state !== "ready";
 }
 
 // ---------------------------------------------------------------- i18n
@@ -147,6 +162,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $$("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  $$("[data-i18n-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
   $$(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
   setEngine($("#engine").dataset.state);
   if (lastResult) renderResult(lastResult);
@@ -158,7 +174,7 @@ function presetOptions(select, value) {
   for (const [key, p] of Object.entries(presets)) {
     const o = document.createElement("option");
     o.value = key;
-    o.textContent = `${p.name} · ${p.type === "ev" ? `${p.battery_kwh} kWh` : `${p.fuel.toUpperCase()} ${p.tank_l} l`}`;
+    o.textContent = `${p.name} (${p.type === "ev" ? `${p.battery_kwh} kWh` : `${p.fuel.toUpperCase()}, ${p.tank_l} l`})`;
     select.append(o);
   }
   select.value = value in presets ? value : Object.keys(presets)[0];
@@ -168,12 +184,14 @@ function syncVehicleKind(card) {
   const p = presets[$(".preset", card).value];
   const ev = p?.type === "ev";
   card.dataset.kind = ev ? "ev" : "ice";
+  $(".kind-icon use", card).setAttribute("href", ev ? "#i-ev" : "#i-ice");
 }
 
 function addVehicle(v = {}) {
   const card = $("#vehicleTpl").content.firstElementChild.cloneNode(true);
   $$("[data-i18n]", card).forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $$("[data-i18n-placeholder]", card).forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  $$("[data-i18n-label]", card).forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
   const sel = $(".preset", card);
   presetOptions(sel, v.preset || "tesla-model-y-lr");
   $(".v-name", card).value = v.name || "";
@@ -186,7 +204,12 @@ function addVehicle(v = {}) {
   $(".v-fuel", card).value = v.fuel ?? "";
   $(".v-scale", card).value = v.scale ?? 1;
   sel.addEventListener("change", () => { syncVehicleKind(card); save(); });
-  $(".remove", card).addEventListener("click", () => { card.remove(); save(); });
+  $(".remove", card).addEventListener("click", () => {
+    const next = card.nextElementSibling || card.previousElementSibling;
+    card.remove();
+    save();
+    ($(".preset", next || document) || $("#addVehicle")).focus();
+  });
   card.addEventListener("input", save);
   syncVehicleKind(card);
   $("#vehicles").append(card);
@@ -307,18 +330,18 @@ async function plan(ev) {
   save();
   const cfg = toConfig(d);
   $("#error").hidden = true;
-  if (!cfg.vehicles.length) return showError(t("needVehicle"));
-  if (!cfg.trip.routes.length) return showError(t("needRoute"));
+  if (!validate(cfg)) return;
   $("#empty").hidden = true;
   $("#output").hidden = true;
   const prog = $("#progress");
   prog.innerHTML = "";
   prog.hidden = false;
   const btn = $("#planBtn");
-  btn.disabled = true;
+  if (btn.getAttribute("aria-busy") === "true") return;
+  btn.setAttribute("aria-busy", "true");
   btn.textContent = t("planning");
+  if (matchMedia("(max-width: 900px)").matches) $("#results").scrollIntoView({ block: "start" });
   try {
-    const { web } = await enginePromise;
     const onStage = (stage) => {
       if (prog.lastElementChild?.dataset.stage === stage) return;
       $$("li", prog).forEach((li) => li.classList.add("done"));
@@ -327,30 +350,63 @@ async function plan(ev) {
       li.dataset.stage = stage;
       prog.append(li);
     };
+    if ($("#engine").dataset.state !== "ready") onStage("engine");
+    const { web } = await enginePromise;
     const json = await web.plan_json(JSON.stringify(cfg), onStage, new URL("data/fuel.json", location.href).href);
     lastResult = JSON.parse(json);
     prog.hidden = true;
     renderResult(lastResult);
   } catch (err) {
     prog.hidden = true;
-    const msg = String(err.message || err).split("\n").filter(Boolean);
-    showError(t("errorPrefix") + (msg.at(-1) || err));
+    const lines = String(err.message || err).split("\n").filter(Boolean);
+    const detail = (lines.at(-1) || "").replace(/^[\w.]*(Error|Exception):\s*/, "");
+    showError(t("errorPrefix"), detail, t("errorHint"));
     console.error(err);
   } finally {
-    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
     btn.textContent = t("plan");
   }
 }
 
-function showError(msg) {
+function setFieldError(input, msg) {
+  input.setAttribute("aria-invalid", msg ? "true" : "false");
+}
+
+function validate(cfg) {
+  const f = $("#form");
+  const problems = [];
+  for (const [el, key] of [[f.origin, "needOrigin"], [f.destination, "needDestination"], [f.depart, "needDepart"]]) {
+    const bad = !el.value.trim();
+    setFieldError(el, bad);
+    if (bad) problems.push([el, t(key)]);
+  }
+  const routesErr = $("#routesError");
+  routesErr.hidden = cfg.trip.routes.length > 0;
+  routesErr.textContent = t("needRoute");
+  if (!routesErr.hidden) problems.push([f.route_fastest, t("needRoute")]);
+  const vehErr = $("#vehiclesError");
+  vehErr.hidden = cfg.vehicles.length > 0;
+  vehErr.textContent = t("needVehicle");
+  if (!vehErr.hidden) problems.push([$("#addVehicle"), t("needVehicle")]);
+  if (!problems.length) return true;
+  showError(problems.map((p) => p[1]).join(" "));
+  problems[0][0].focus();
+  return false;
+}
+
+function showError(...parts) {
   const el = $("#error");
-  el.textContent = msg;
+  el.replaceChildren(...parts.filter(Boolean).map((p) => Object.assign(document.createElement("p"), { textContent: p })));
   el.hidden = false;
 }
 
 // ---------------------------------------------------------------- render
 const money = (x, cur) => new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-GB", { style: "currency", currency: cur }).format(x);
 const dur = (m) => { m = Math.round(m); const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
+
+const icon = (kind) => `<svg aria-hidden="true"><use href="#i-${kind === "ev" ? "ev" : "ice"}"></use></svg>`;
+const routeName = (p) => t("routeNames")[p.route] || p.route;
+const kindText = (p) => `<span class="visually-hidden">(${t(p.kind === "ev" ? "kindEv" : "kindIce")})</span>`;
 
 function renderResult(r) {
   $("#output").hidden = false;
@@ -359,43 +415,56 @@ function renderResult(r) {
   $("#routeVerdicts").innerHTML = r.route_verdicts.map((v) => `<li>${esc(v)}</li>`).join("");
   const rows = [...r.plans].map((p, i) => ({ p, i })).sort((a, b) => a.p.cost.total - b.p.cost.total);
   const cheapest = rows[0]?.p;
-  $("#table").innerHTML = `<thead><tr><th>${t("colVehicle")}</th><th>${t("colCost")}</th><th>${t("colTolls")}</th>
-    <th>${t("colTime")}</th><th>${t("colStops")}</th></tr></thead><tbody>${rows.map(({ p, i }) => `
-    <tr data-plan="${i}" class="${p === cheapest ? "best" : ""} ${p.feasible ? "" : "bad"}">
-      <td><span class="kind ${p.kind}">${p.kind === "ev" ? "⚡" : "⛽"}</span> ${esc(p.vehicle)}
-        <small>${esc(t("routeNames")[p.route] || p.route)}</small>${p.feasible ? "" : ` <em>${t("infeasible")}</em>`}</td>
+  $("#table").innerHTML = `<thead><tr><th scope="col">${t("colVehicle")}</th><th scope="col" class="num">${t("colCost")}</th>
+    <th scope="col" class="num">${t("colTolls")}</th><th scope="col" class="num">${t("colTime")}</th>
+    <th scope="col" class="num">${t("colStops")}</th></tr></thead><tbody>${rows.map(({ p, i }) => `
+    <tr data-plan="${i}" class="${p.feasible ? "" : "bad"}">
+      <th scope="row"><button type="button" class="rowlink ${p.kind}" data-plan="${i}">${icon(p.kind)}
+        <span>${esc(p.vehicle)} ${kindText(p)}<span class="route-name">${esc(routeName(p))}</span></span></button>
+        ${p === cheapest ? `<span class="best-tag">${t("best")}</span>` : ""}
+        ${p.feasible ? "" : `<span class="bad-tag">${t("infeasible")}</span>`}</th>
       <td class="num">${money(p.cost.total, r.currency)}</td><td class="num">${money(p.cost.tolls, r.currency)}</td>
       <td class="num">${dur(p.time_min.total)}</td><td class="num">${dur(p.time_min.stops)}</td></tr>`).join("")}</tbody>`;
   $$("#table tbody tr").forEach((tr) => tr.addEventListener("click", () => selectPlan(Number(tr.dataset.plan))));
 
   $("#plans").innerHTML = rows.map(({ p, i }) => `
-    <details class="card plan" data-plan="${i}" ${p === cheapest ? "open" : ""}>
-      <summary><span class="kind ${p.kind}">${p.kind === "ev" ? "⚡" : "⛽"}</span>
-        <strong>${esc(p.vehicle)}</strong> <small>${esc(t("routeNames")[p.route] || p.route)}</small>
-        <span class="sum">${money(p.cost.total, r.currency)} · ${dur(p.time_min.total)}</span></summary>
-      <h3>${t("strategy")}</h3>
-      <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
-      <h3>${t("checklist")}</h3>
-      ${Object.entries(p.checklist).map(([sec, items]) => `<h4>${esc(sec)}</h4><ul class="checks">${items.map((it) =>
-        `<li><label><input type="checkbox"> ${esc(it)}</label></li>`).join("")}</ul>`).join("")}
+    <details class="plan" data-plan="${i}" ${p === cheapest ? "open" : ""}>
+      <summary><span class="${p.kind}">${icon(p.kind)}</span>
+        <strong>${esc(p.vehicle)}</strong> ${kindText(p)}<span class="route-name">${esc(routeName(p))}</span>
+        <span class="sum"><span>${money(p.cost.total, r.currency)}</span><span>${dur(p.time_min.total)}</span></span></summary>
+      <div class="body">
+        <h3>${t("strategy")}</h3>
+        <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
+        <h3>${t("checklist")}</h3>
+        ${Object.entries(p.checklist).map(([sec, items]) => `<h4>${esc(sec.charAt(0) + sec.slice(1).toLowerCase())}</h4><ul class="checks">${items.map((it) =>
+          `<li><label><input type="checkbox"> <span>${esc(it)}</span></label></li>`).join("")}</ul>`).join("")}
+      </div>
     </details>`).join("");
   $$("#plans details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) selectPlan(Number(d.dataset.plan), false); }));
 
   const w = $("#warnings");
   w.hidden = !r.warnings.length;
-  w.innerHTML = r.warnings.map((x) => `<p>${esc(x)}</p>`).join("");
-  $("#sources").textContent = Object.entries(r.sources).map(([k, v]) => `${k}: ${v}`).join(" · ");
+  w.innerHTML = r.warnings.map((x) => `<p><svg aria-hidden="true"><use href="#i-warn"></use></svg><span>${esc(x)}</span></p>`).join("");
+  $("#sources").innerHTML = Object.entries(r.sources).map(([k, v]) => `<li><span translate="no">${esc(k)}</span>: ${esc(v)}</li>`).join("");
   selectPlan(rows[0]?.i ?? 0, false);
 }
 
 function selectPlan(i, scroll = true) {
   const r = lastResult;
   const p = r.plans[i];
-  $$("#table tbody tr").forEach((tr) => tr.classList.toggle("sel", Number(tr.dataset.plan) === i));
+  $$("#table tbody tr").forEach((tr) => {
+    const on = Number(tr.dataset.plan) === i;
+    tr.classList.toggle("sel", on);
+    $(".rowlink", tr)?.setAttribute("aria-pressed", String(on));
+  });
   drawMap(r, p);
   if (scroll) {
     const d = $(`#plans details[data-plan="${i}"]`);
-    if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (d) {
+      d.open = true;
+      const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      d.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    }
   }
 }
 
@@ -410,19 +479,19 @@ function drawMap(r, p) {
   if (mapLayers) mapLayers.remove();
   mapLayers = L.layerGroup().addTo(map);
   const route = r.routes[p.route];
-  const color = p.kind === "ev" ? "#0b7a6e" : "#c26a00";
-  const line = L.polyline(route.geometry, { color, weight: 5, opacity: 0.85 }).addTo(mapLayers);
-  if (route.geometry_back) L.polyline(route.geometry_back, { color, weight: 3, opacity: 0.45, dashArray: "6 6" }).addTo(mapLayers);
+  const color = p.kind === "ev" ? "#1f4fa3" : "#c27300";
+  const line = L.polyline(route.geometry, { color, weight: 5, opacity: 0.9 }).addTo(mapLayers);
+  if (route.geometry_back) L.polyline(route.geometry_back, { color, weight: 3, opacity: 0.5, dashArray: "6 6" }).addTo(mapLayers);
   const g = route.geometry;
-  L.circleMarker(g[0], { radius: 7, color: "#222", fillColor: "#fff", fillOpacity: 1 }).addTo(mapLayers);
-  L.circleMarker(g[g.length - 1], { radius: 7, color: "#222", fillColor: color, fillOpacity: 1 }).addTo(mapLayers);
+  L.circleMarker(g[0], { radius: 7, color: "#22262b", weight: 2, fillColor: "#ffffff", fillOpacity: 1 }).addTo(mapLayers);
+  L.circleMarker(g[g.length - 1], { radius: 7, color: "#22262b", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(mapLayers);
   for (const leg of [p.outbound, p.return].filter(Boolean)) {
     for (const s of leg.stops) {
       if (s.lat == null) continue;
       const label = s.kind === "charge"
-        ? `${esc(s.name)}<br>${Math.round(s.level_in_pct)}% → ${Math.round(s.level_out_pct)}% · ${s.power_kw ?? ""} kW<br>${money(s.cost, r.currency)}`
-        : `⛽ ${money(s.cost, r.currency)}`;
-      L.marker([s.lat, s.lon], { title: s.name }).bindPopup(label).addTo(mapLayers);
+        ? `<strong>${esc(s.name)}</strong><br>${Math.round(s.level_in_pct)}% → ${Math.round(s.level_out_pct)}%${s.power_kw ? `, ${s.power_kw} kW` : ""}<br>${money(s.cost, r.currency)}`
+        : `${esc(s.name || t("kindIce"))}<br>${money(s.cost, r.currency)}`;
+      L.marker([s.lat, s.lon], { title: s.name, alt: s.name }).bindPopup(label).addTo(mapLayers);
     }
   }
   map.fitBounds(line.getBounds(), { padding: [24, 24] });
@@ -481,7 +550,7 @@ async function boot() {
   } catch (err) {
     console.error(err);
     setEngine("error");
-    showError(String(err));
+    showError(t("errorEngine"));
   }
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});

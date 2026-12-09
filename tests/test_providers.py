@@ -73,6 +73,12 @@ async def test_valhalla_countries_by_km():
     from joulney.providers.routing import Route, Valhalla
 
     class FakeHttp:
+        async def _cache_get(self, key, ttl):
+            return None
+
+        async def _cache_put(self, key, body):
+            pass
+
         async def post_json(self, url, data=None, ttl=0, retries=0, json_body=None):
             assert url.endswith("/trace_attributes") and json_body["encoded_polyline"] == "abc"
             edges = [{"length": 50, "end_node": {"admin_index": 0}}, {"length": 50, "end_node": {"admin_index": 1}},
@@ -96,6 +102,12 @@ async def test_overpass_merges_mirrors_and_ignores_slow_or_broken(monkeypatch):
     el = lambda i: {"type": "node", "id": i, "lat": 52.0, "lon": 16.0, "tags": {}}  # noqa: E731
 
     class FakeHttp:
+        async def _cache_get(self, key, ttl):
+            return None
+
+        async def _cache_put(self, key, body):
+            pass
+
         async def post_json(self, url, data=None, ttl=0, retries=0, json_body=None, timeout_s=None):
             host = url.split("/")[2]
             if host == "a":
@@ -116,3 +128,27 @@ async def test_overpass_merges_mirrors_and_ignores_slow_or_broken(monkeypatch):
     ov_dead = chargers.Overpass(FakeHttp(), ["https://d/api", "https://e/api"])  # type: ignore[arg-type]
     with pytest.raises(FetchError):
         await ov_dead.query("x", ttl=0)
+
+
+async def test_overpass_reuses_merged_result():
+    from joulney.providers import chargers
+
+    class CachingHttp:
+        def __init__(self):
+            self.store, self.calls = {}, 0
+
+        async def _cache_get(self, key, ttl):
+            return self.store.get(key)
+
+        async def _cache_put(self, key, body):
+            self.store[key] = body
+
+        async def post_json(self, url, data=None, ttl=0, retries=0, json_body=None, timeout_s=None):
+            self.calls += 1
+            return {"elements": [{"type": "node", "id": 1}]}
+
+    http = CachingHttp()
+    ov = chargers.Overpass(http, ["https://a/api", "https://b/api"])  # type: ignore[arg-type]
+    first = await ov.query("x", ttl=3600)
+    second = await ov.query("x", ttl=3600)
+    assert first == second and http.calls == 2  # second query answered from the merged cache

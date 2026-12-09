@@ -5,159 +5,181 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Joulney – EV vs ICE trip planner</title>
   <meta name="description" content="Compare an EV and a combustion car before a trip: energy, fuel, tolls, weather, charging stops and idle-fee traps. Free, open source, no ads.">
-  <meta name="theme-color" content="#0b7a6e">
+  <meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1e22" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+  <link rel="preload" href="fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/overpass-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip" href="#results" data-i18n="skip"></a>
+  <svg width="0" height="0" class="defs" aria-hidden="true">
+    <symbol id="i-ev" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-ice" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 10h11M15 8l3 3v6a1.5 1.5 0 0 0 3 0V9l-3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
   <header class="top">
     <div class="brand">
-      <img src="icons/icon.svg" alt="" width="32" height="32">
-      <div>
-        <h1>Joulney</h1>
-        <p class="tagline" data-i18n="tagline"></p>
-      </div>
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <h1 translate="no">Joulney</h1>
+      <p class="tagline" data-i18n="tagline"></p>
     </div>
     <div class="top-actions">
-      <span id="engine" class="engine" data-state="loading"></span>
-      <div class="lang" role="group" aria-label="Language">
-        <button type="button" data-lang="pl">PL</button>
-        <button type="button" data-lang="en">EN</button>
+      <span id="engine" class="engine" data-state="loading" role="status"></span>
+      <div class="lang" role="group" aria-label="Język / Language">
+        <button type="button" data-lang="pl" lang="pl">PL</button>
+        <button type="button" data-lang="en" lang="en">EN</button>
       </div>
     </div>
   </header>
 
   <main class="layout">
-    <form id="form" class="panel" autocomplete="off">
-      <section class="card">
-        <h2 data-i18n="trip"></h2>
+    <form id="form" class="sheet" autocomplete="off" novalidate>
+      <section aria-labelledby="h-trip">
+        <h2 id="h-trip" data-i18n="trip"></h2>
         <label><span data-i18n="origin"></span>
-          <input name="origin" required data-i18n-placeholder="originPh"></label>
+          <input name="origin" required autocomplete="off" data-i18n-placeholder="originPh"></label>
         <label><span data-i18n="destination"></span>
-          <input name="destination" required data-i18n-placeholder="destinationPh"></label>
+          <input name="destination" required autocomplete="off" data-i18n-placeholder="destinationPh"></label>
         <div class="row">
           <label><span data-i18n="depart"></span><input type="datetime-local" name="depart" required></label>
           <label><span data-i18n="returnDepart"></span><input type="datetime-local" name="return_depart"></label>
         </div>
-        <fieldset class="chips">
+        <fieldset class="chips" id="routesField">
           <legend data-i18n="routes"></legend>
           <label class="chip"><input type="checkbox" name="route_fastest" checked><span data-i18n="fastest"></span></label>
           <label class="chip"><input type="checkbox" name="route_no_tolls" checked><span data-i18n="noTolls"></span></label>
+          <p class="field-error" id="routesError" hidden></p>
         </fieldset>
         <div class="row">
-          <label><span data-i18n="maxSpeed"></span><input type="number" name="max_speed" min="60" max="200" step="5" value="130"></label>
+          <label><span data-i18n="maxSpeed"></span><input type="number" inputmode="numeric" name="max_speed" min="60" max="200" step="5" value="130"></label>
           <label><span data-i18n="currency"></span>
             <select name="currency"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select></label>
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2 data-i18n="vehicles"></h2>
-          <button type="button" id="addVehicle" class="ghost" data-i18n="addVehicle"></button>
+      <section aria-labelledby="h-vehicles">
+        <div class="section-head">
+          <h2 id="h-vehicles" data-i18n="vehicles"></h2>
+          <button type="button" id="addVehicle" class="quiet" data-i18n="addVehicle"></button>
         </div>
         <div id="vehicles"></div>
+        <p class="field-error" id="vehiclesError" hidden></p>
       </section>
 
-      <section class="card">
-        <h2 data-i18n="stay"></h2>
+      <section aria-labelledby="h-stay">
+        <h2 id="h-stay" data-i18n="stay"></h2>
         <div class="row">
           <label><span data-i18n="parking"></span>
             <select name="parking"><option value="outdoor" data-i18n="outdoor"></option><option value="garage" data-i18n="garage"></option></select></label>
           <label class="check"><input type="checkbox" name="sentry"><span data-i18n="sentry"></span></label>
         </div>
-        <label class="check"><input type="checkbox" name="has_charger" id="hasCharger"><span data-i18n="hasCharger"></span></label>
+        <label class="check"><input type="checkbox" name="has_charger" id="hasCharger" aria-controls="chargerFields"><span data-i18n="hasCharger"></span></label>
         <div id="chargerFields" class="sub" hidden>
           <div class="row">
             <label><span data-i18n="chargerName"></span><input name="ch_name" data-i18n-placeholder="chargerNamePh"></label>
-            <label><span data-i18n="power"></span><input type="number" name="ch_power" value="11" min="1" max="50" step="0.1"></label>
+            <label><span data-i18n="power"></span><input type="number" inputmode="decimal" name="ch_power" value="11" min="1" max="50" step="0.1"></label>
           </div>
           <div class="row">
-            <label><span data-i18n="pricePerKwh"></span><input type="number" name="ch_price" step="0.01" min="0" value="0.59"></label>
-            <label><span data-i18n="chargerCurrency"></span><input name="ch_currency" value="EUR" maxlength="3"></label>
+            <label><span data-i18n="pricePerKwh"></span><input type="number" inputmode="decimal" name="ch_price" step="0.01" min="0" value="0.59"></label>
+            <label><span data-i18n="chargerCurrency"></span><input name="ch_currency" value="EUR" maxlength="3" spellcheck="false" autocapitalize="characters"></label>
           </div>
           <p class="hint" data-i18n="idleHint"></p>
           <div class="row">
             <label><span data-i18n="idleTrigger"></span>
               <select name="idle_trigger">
-                <option value="">—</option>
+                <option value="" data-i18n="idleNone"></option>
                 <option value="session_start" data-i18n="sessionStart"></option>
                 <option value="charge_complete" data-i18n="chargeComplete"></option>
               </select></label>
-            <label><span data-i18n="idleGrace"></span><input type="number" name="idle_grace" value="60" min="0" step="1"></label>
+            <label><span data-i18n="idleGrace"></span><input type="number" inputmode="numeric" name="idle_grace" value="60" min="0" step="1"></label>
           </div>
           <div class="row">
-            <label><span data-i18n="idlePrice"></span><input type="number" name="idle_price" step="0.01" min="0" value="0.10"></label>
-            <label><span data-i18n="idleFree"></span><input name="idle_free" value="22:00-07:00" placeholder="22:00-07:00"></label>
+            <label><span data-i18n="idlePrice"></span><input type="number" inputmode="decimal" name="idle_price" step="0.01" min="0" value="0.10"></label>
+            <label><span data-i18n="idleFree"></span><input name="idle_free" value="22:00-07:00" placeholder="22:00-07:00…" spellcheck="false"></label>
           </div>
         </div>
       </section>
 
       <div class="actions">
-        <button type="submit" id="planBtn" class="primary" data-i18n="plan" disabled></button>
-        <button type="button" id="shareBtn" class="ghost" data-i18n="share"></button>
+        <button type="submit" id="planBtn" class="primary" data-i18n="plan"></button>
+        <button type="button" id="shareBtn" class="quiet" data-i18n="share"></button>
       </div>
       <p class="hint small" data-i18n="privacy"></p>
     </form>
 
-    <section id="results" class="panel results" aria-live="polite">
+    <section id="results" class="results" aria-live="polite" tabindex="-1" aria-labelledby="h-results">
+      <h2 id="h-results" class="visually-hidden" data-i18n="resultsTitle"></h2>
       <div id="empty" class="empty">
-        <h2 data-i18n="emptyTitle"></h2>
+        <p class="empty-title" data-i18n="emptyTitle"></p>
         <p data-i18n="emptyText"></p>
         <ul class="features">
           <li data-i18n="f1"></li><li data-i18n="f2"></li><li data-i18n="f3"></li><li data-i18n="f4"></li>
         </ul>
       </div>
       <ol id="progress" class="progress" hidden></ol>
-      <div id="error" class="error" hidden></div>
+      <div id="error" class="error" role="alert" hidden></div>
       <div id="output" hidden>
-        <div class="verdict card"><p id="verdict"></p><ul id="routeVerdicts"></ul></div>
-        <div class="card"><h2 data-i18n="comparison"></h2><div class="table-wrap"><table id="table"></table></div></div>
-        <div class="card map-card"><div id="map"></div><p class="hint small" data-i18n="mapHint"></p></div>
+        <div class="verdict-sign"><p id="verdict"></p><ul id="routeVerdicts"></ul></div>
+        <section aria-labelledby="h-comparison">
+          <h3 id="h-comparison" data-i18n="comparison"></h3>
+          <div class="table-wrap"><table id="table"></table></div>
+        </section>
+        <figure class="map-figure"><div id="map"></div><figcaption data-i18n="mapHint"></figcaption></figure>
         <div id="plans"></div>
-        <div id="warnings" class="card warn" hidden></div>
-        <div class="card small"><p id="sources"></p>
-          <div class="actions"><button type="button" id="copyText" class="ghost" data-i18n="copyText"></button>
-          <button type="button" id="downloadJson" class="ghost" data-i18n="downloadJson"></button></div></div>
+        <div id="warnings" class="warnings" hidden></div>
+        <section class="sources" aria-labelledby="h-sources">
+          <h3 id="h-sources" data-i18n="sources"></h3>
+          <ul id="sources"></ul>
+          <div class="actions"><button type="button" id="copyText" class="quiet" data-i18n="copyText"></button>
+          <button type="button" id="downloadJson" class="quiet" data-i18n="downloadJson"></button></div>
+        </section>
       </div>
     </section>
   </main>
 
   <footer class="foot">
     <span data-i18n="footer"></span>
-    <a href="https://github.com/strzempa/joulney">GitHub</a> ·
+    <a href="https://github.com/strzempa/joulney">GitHub</a>
     <a href="https://ko-fi.com/strzempa">Ko-fi</a>
   </footer>
 
   <template id="vehicleTpl">
-    <div class="vehicle">
+    <fieldset class="vehicle">
+      <legend class="visually-hidden" data-i18n="vehicle"></legend>
       <div class="vehicle-head">
-        <select class="preset"></select>
-        <button type="button" class="remove ghost" aria-label="Remove">✕</button>
+        <svg class="kind-icon" aria-hidden="true"><use href="#i-ev"></use></svg>
+        <label class="grow"><span class="visually-hidden" data-i18n="model"></span><select class="preset"></select></label>
+        <button type="button" class="remove icon-btn" data-i18n-label="removeVehicle"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
       </div>
       <div class="row">
-        <label><span data-i18n="name"></span><input class="v-name"></label>
-        <label><span class="level-label" data-i18n="startLevel"></span><input type="number" class="v-level" min="1" max="100" value="100"></label>
+        <label><span data-i18n="name"></span><input class="v-name" data-i18n-placeholder="namePh"></label>
+        <label><span class="level-label" data-i18n="startLevel"></span><input type="number" inputmode="numeric" class="v-level" min="1" max="100" value="100"></label>
       </div>
       <div class="ev-only">
         <div class="row">
-          <label><span data-i18n="homePrice"></span><input type="number" class="v-home" step="0.01" min="0" value="1.10"></label>
-          <label><span data-i18n="arrivalBuffer"></span><input type="number" class="v-arrival" min="5" max="80" value="15"></label>
+          <label><span data-i18n="homePrice"></span><input type="number" inputmode="decimal" class="v-home" step="0.01" min="0" value="1.10"></label>
+          <label><span data-i18n="arrivalBuffer"></span><input type="number" inputmode="numeric" class="v-arrival" min="5" max="80" value="15"></label>
         </div>
         <div class="row">
-          <label><span data-i18n="cheapPrice"></span><input type="number" class="v-cheap" step="0.01" min="0" placeholder="0.65"></label>
-          <label><span data-i18n="cheapHours"></span><input class="v-cheap-hours" placeholder="22:00-06:00"></label>
+          <label><span data-i18n="cheapPrice"></span><input type="number" inputmode="decimal" class="v-cheap" step="0.01" min="0" placeholder="0.65…"></label>
+          <label><span data-i18n="cheapHours"></span><input class="v-cheap-hours" placeholder="22:00-06:00…" spellcheck="false"></label>
         </div>
         <label class="check"><input type="checkbox" class="v-pse"><span data-i18n="pse"></span></label>
       </div>
       <div class="ice-only">
-        <label><span data-i18n="fuelPrice"></span><input type="number" class="v-fuel" step="0.01" min="0" data-i18n-placeholder="fuelPricePh"></label>
+        <label><span data-i18n="fuelPrice"></span><input type="number" inputmode="decimal" class="v-fuel" step="0.01" min="0" data-i18n-placeholder="fuelPricePh"></label>
       </div>
-      <label><span data-i18n="consumptionScale"></span><input type="number" class="v-scale" min="0.5" max="2" step="0.01" value="1.00"></label>
-    </div>
+      <label><span data-i18n="consumptionScale"></span><input type="number" inputmode="decimal" class="v-scale" min="0.5" max="2" step="0.01" value="1.00"></label>
+    </fieldset>
   </template>
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin></script>

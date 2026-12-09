@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import re
 from dataclasses import dataclass
 
 from ..geo import haversine_km, nearest_on_route
-from ..http import BaseHttp, FetchError
+from ..http import BaseHttp, FetchError, cache_key
 
 OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
@@ -107,6 +108,9 @@ class Overpass:
     async def query(self, ql: str, ttl: float) -> dict:
         """Ask every mirror at once and merge what they return: mirrors lag behind OSM by different amounts,
         and any of them may be overloaded. A mirror silent past the deadline is ignored."""
+        merged_key = cache_key("OVERPASS-MERGED", "", None, {"q": ql, "mirrors": self.endpoints})
+        if ttl > 0 and (hit := await self.http._cache_get(merged_key, ttl)) is not None:
+            return json.loads(hit)
         results = await asyncio.gather(*(self._query_one(u, ql, ttl) for u in self.endpoints),
                                        return_exceptions=True)
         ok = [r for r in results if isinstance(r, dict)]
@@ -119,7 +123,10 @@ class Overpass:
         for data in ok:
             for el in data["elements"]:
                 merged.setdefault((el.get("type"), el.get("id")), el)
-        return {"elements": list(merged.values()), "mirrors": len(ok)}
+        out = {"elements": list(merged.values()), "mirrors": len(ok)}
+        if ttl > 0:  # repeat plans reuse the merged answer instead of waiting for slow mirrors again
+            await self.http._cache_put(merged_key, json.dumps(out).encode())
+        return out
 
     @staticmethod
     def corridor_boxes(samples: list[tuple[float, float]], radius_m: int = 2000) -> list[str]:

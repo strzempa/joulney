@@ -6,7 +6,7 @@ import zlib
 from pathlib import Path
 
 BOLT = [(36, 8), (16, 36), (29, 36), (25, 56), (48, 26), (34, 26)]  # same as icons/icon.svg (64×64 grid)
-BG, FG = (0x0B, 0x7A, 0x6E), (0xFF, 0xFF, 0xFF)
+BG, FG = (0x1F, 0x4F, 0xA3), (0xFF, 0xFF, 0xFF)
 
 
 def inside(poly, x, y):
