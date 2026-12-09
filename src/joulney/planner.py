@@ -311,11 +311,9 @@ class Planner:
             all_routes = [r for pair in routes.values() for r in pair if r is not None]
             stations, self.eipa = await asyncio.gather(self._corridor_stations(all_routes), self._eipa(all_routes))
         for variant, (out, back) in routes.items():
-            chunks = [(s.lat, s.lon, s.length_km, s.names, s.country) for s in out.segments if s.toll]
-            hw = {s.country for s in out.segments if s.highway and s.country}
-            if back is not None:
-                chunks += [(s.lat, s.lon, s.length_km, s.names, s.country) for s in back.segments if s.toll]
-                hw |= {s.country for s in back.segments if s.highway and s.country}
+            legs = [r for r in (out, back) if r is not None]
+            chunks = [[(s.lat, s.lon, s.length_km, s.names, s.country) for s in r.segments if s.toll] for r in legs]
+            hw = {s.country for r in legs for s in r.segments if s.highway and s.country}
             tolls = await self.community.tolls(chunks, hw)
             toll_cost = sum(ctx.money(i.amount, i.currency) for i in tolls.items)
             ch_out: list[Charger] = []

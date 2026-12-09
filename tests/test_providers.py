@@ -46,12 +46,18 @@ async def test_community_tolls_and_tariffs_bundled():
     cd = CommunityData(http=None, base_url="")
     # 60 km of tolled A2 near Poznań
     chunks = [(52.35, 16.0 + i * 0.1, 10.0, ("A2",), "PL") for i in range(6)]
-    est = await cd.tolls(chunks, {"PL", "DE", "CZ"})
+    est = await cd.tolls([chunks], {"PL", "DE", "CZ"})
     labels = [i.label for i in est.items]
     assert any("A2" in label for label in labels)
     a2 = next(i for i in est.items if "A2" in i.label)
     assert a2.amount == pytest.approx(138 * 60 / 255, rel=0.01)
     assert any(i.kind == "vignette" and i.country == "CZ" for i in est.items)
+    # round trip: the section is paid in both directions, the vignette once
+    full = [(52.35, 15.0 + i * 0.13, 10.0, ("A2",), "PL") for i in range(26)]
+    both = await cd.tolls([full, full[::-1]], {"PL", "CZ"})
+    a2 = next(i for i in both.items if "A2" in i.label)
+    assert a2.amount == pytest.approx(2 * 138) and a2.passes == 2
+    assert sum(i.kind == "vignette" for i in both.items) == 1
     tariff, _idle, conf = await cd.charger_tariff("Tesla", "PL", "DC", 250)
     assert tariff.currency == "PLN" and conf == "estimate"
     t2, _, _ = await cd.charger_tariff(None, "FR", "AC", 11)

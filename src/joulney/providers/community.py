@@ -34,6 +34,7 @@ class TollItem:
     kind: str = "section"  # section | vignette | unknown
     source: str = ""
     confidence: str = ""
+    passes: int = 1  # a section driven both ways is paid twice
 
 
 @dataclass
@@ -120,15 +121,17 @@ class CommunityData:
     # ------------------------------------------------------------------ tolls
     async def tolls(
         self,
-        toll_chunks: list[tuple[float, float, float, tuple[str, ...], str | None]],
+        legs: list[list[tuple[float, float, float, tuple[str, ...], str | None]]],
         countries_on_highways: set[str],
     ) -> TollEstimate:
-        """toll_chunks: (lat, lon, km, names, country) for every route chunk flagged as tolled."""
+        """legs: per driven leg (outbound, return), (lat, lon, km, names, country) for every tolled chunk.
+
+        Sections are paid per leg; vignettes once for the whole trip."""
         data = (await self.load("tolls.json"))["countries"]
         est = TollEstimate()
-        per_section: dict[str, float] = {}
+        per_section: dict[tuple[int, str], float] = {}
         unknown_km: dict[str, float] = {}
-        for lat, lon, km, names, cc in toll_chunks:
+        for leg, lat, lon, km, names, cc in ((i, *c) for i, chunks in enumerate(legs) for c in chunks):
             cdata = data.get(cc or "")
             if cdata and cdata.get("free_for_cars"):
                 continue
@@ -139,20 +142,20 @@ class CommunityData:
                     refs = {r.replace(" ", "").upper() for r in sec["refs"]}
                     name_refs = {n.replace(" ", "").upper() for n in names}
                     if not names or refs & name_refs or any(r in n for n in name_refs for r in refs):
-                        per_section[sec["id"]] = per_section.get(sec["id"], 0.0) + km
+                        per_section[leg, sec["id"]] = per_section.get((leg, sec["id"]), 0.0) + km
                         matched = True
                         break
             if not matched and cdata and "vignette" not in cdata:
                 unknown_km[cc or "?"] = unknown_km.get(cc or "?", 0.0) + km
         for cc, cdata in data.items():
             for sec in cdata.get("sections", []):
-                km = per_section.get(sec["id"])
-                if not km:
+                driven = [km for (_, sid), km in per_section.items() if sid == sec["id"] and km > 0]
+                if not driven:
                     continue
-                share = min(1.0, km / sec["length_km"])
+                amount = sum(sec["price"] * min(1.0, km / sec["length_km"]) for km in driven)
                 est.items.append(
-                    TollItem(cc, sec["name"], round(sec["price"] * share, 2), cdata["currency"], km,
-                             "section", sec.get("source", ""), sec.get("confidence", ""))
+                    TollItem(cc, sec["name"], round(amount, 2), cdata["currency"], sum(driven),
+                             "section", sec.get("source", ""), sec.get("confidence", ""), passes=len(driven))
                 )
         for cc in sorted(countries_on_highways):
             vig = data.get(cc, {}).get("vignette")

@@ -397,7 +397,8 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
                 cc = min(prices, key=lambda k: prices[k])
                 ck["ck_before"].append(f.m("ck_cheapest_country", cc=cc, price=f.money(prices[cc])))
     if info.tolls.items:
-        items = ", ".join(f"{i.label} ({i.amount:.2f} {i.currency})" for i in info.tolls.items)
+        items = ", ".join(f"{i.label}{' ×' + str(i.passes) if i.passes > 1 else ''} ({i.amount:.2f} {i.currency})"
+                          for i in info.tolls.items)
         ck["ck_before"].append(f.m("ck_tolls", items=items))
     return {k: x for k, x in ck.items() if x}
 
