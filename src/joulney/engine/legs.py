@@ -20,7 +20,10 @@ from .physics import (
     curve_kw,
     dc_temp_factor,
     ev_segment_kwh,
+    ev_wind_kwh,
+    headwind_kmh,
     ice_segment_l,
+    ice_wind_l,
     segment_hours,
 )
 from .queues import (
@@ -128,6 +131,8 @@ class LegResult:
     warmup_kwh: float = 0.0  # warming a cold-soaked cabin and pack at the start
     breaks: list[Break] = field(default_factory=list)  # driver breaks on the way, besides the stops
     break_min: float = 0.0  # breaks + stops stretched to a full break
+    wind_energy: float = 0.0  # kWh or litres the wind adds (negative: saves) – included in energy_used
+    headwind_kmh: float = 0.0  # average wind against the direction of travel at 10 m (negative: tailwind)
 
     @property
     def stop_cost(self) -> float:
@@ -141,8 +146,10 @@ class LegResult:
 class _Profile:
     """Cumulative energy & driving-time lookups along the route (nominal timeline)."""
 
-    def __init__(self, km: list[float], energy: list[float], hours: list[float]) -> None:
+    def __init__(self, km: list[float], energy: list[float], hours: list[float], wind: float = 0.0,
+                 head_kmh: float = 0.0) -> None:
         self.km, self.energy, self.hours = km, energy, hours
+        self.wind, self.head_kmh = wind, head_kmh
 
     def _interp(self, arr: list[float], x: float) -> float:
         if x <= self.km[0]:
@@ -170,15 +177,18 @@ def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime,
         s0 = route.segments[0]
         air = ctx.weather.at(s0.lat, s0.lon, depart).temp_c
         warmup = cold_start_kwh(ev, air if parked_c is None else max(air, parked_c))
+    wind = head = 0.0
     for s in route.segments:
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
         h = segment_hours(s, ctx.trip.max_speed_kmh)
         km.append(s.km1)
         en.append(en[-1] + ev_segment_kwh(ev, s, wx, ctx.trip.max_speed_kmh) + (warmup if len(en) == 1 else 0.0))
+        wind += ev_wind_kwh(ev, s, wx, ctx.trip.max_speed_kmh)
+        head += headwind_kmh(s, wx) * s.length_km
         hr.append(hr[-1] + h)
         t += timedelta(hours=h)
-    return _Profile(km, en, hr), temps, warmup
+    return _Profile(km, en, hr, wind, head / max(route.distance_km, 1e-6)), temps, warmup
 
 
 def segment_at(route: Route, km: float) -> Segment | None:
@@ -652,6 +662,8 @@ def _simulate_ev_leg(
         consumption_per_100=100 * used / max(route.distance_km, 1e-6),
         parked_temp_c=parked_c,
         warmup_kwh=warmup,
+        wind_energy=prof.wind,
+        headwind_kmh=prof.head_kmh,
     )
 
 
@@ -674,10 +686,13 @@ def simulate_ice_leg(
     stops: list[Stop] = []
     temps: list[float] = []
     min_fuel = fuel
+    wind = head = 0.0
     for j, s in enumerate(route.segments):
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
         litres = ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
+        wind += ice_wind_l(ice, s, wx, ctx.trip.max_speed_kmh)
+        head += headwind_kmh(s, wx) * s.length_km
         planned = fills.get(j) if fills else None
         if planned is not None or fuel - litres < reserve:
             price, exact = ctx.fuel_price(s.country, ice.fuel)
@@ -731,4 +746,6 @@ def simulate_ice_leg(
         avg_temp_c=sum(temps) / len(temps) if temps else 0.0,
         min_temp_c=min(temps) if temps else 0.0,
         consumption_per_100=100 * used / max(route.distance_km, 1e-6),
+        wind_energy=wind,
+        headwind_kmh=head / max(route.distance_km, 1e-6),
     )

@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from ..geo import cumulative_km, decode_polyline, point_at_km
+from ..geo import bearing_deg, cumulative_km, decode_polyline, haversine_km, point_at_km
 from ..http import BaseHttp, FetchError
 from ..models import Location, RouteVariant
 
@@ -32,6 +32,7 @@ class Segment:
     # Road pieces from the map: (km, routing speed km/h, legal limit km/h – inf when unlimited, None when unknown,
     # motorway/expressway). Empty = only the routing time is known.
     roads: tuple[tuple[float, float, float | None, bool], ...] = ()
+    bearing: float | None = None  # direction of travel along the segment (degrees, 0 = north)
 
     @property
     def length_km(self) -> float:
@@ -95,6 +96,7 @@ class Route:
                 names=s.names,
                 country=s.country,
                 roads=tuple(reversed(s.roads)),
+                bearing=None if s.bearing is None else (s.bearing + 180) % 360,
             )
             for s in reversed(self.segments)
         ]
@@ -198,7 +200,10 @@ class Valhalla:
                 for j in range(n):
                     k0 = km + length * j / n
                     k1 = km + length * (j + 1) / n
-                    lat, lon = point_at_km(pts, cum, (k0 + k1) / 2 * geo_total / max(leg_len, 1e-6))
+                    to_geo = geo_total / max(leg_len, 1e-6)
+                    lat, lon = point_at_km(pts, cum, (k0 + k1) / 2 * to_geo)
+                    a, b = point_at_km(pts, cum, k0 * to_geo), point_at_km(pts, cum, k1 * to_geo)
+                    heading = bearing_deg(*a, *b) if haversine_km(*a, *b) > 0.05 else None
                     gain, loss = elev_delta(k0, k1)
                     segments.append(
                         Segment(
@@ -212,6 +217,7 @@ class Valhalla:
                             toll=bool(m.get("toll")),
                             highway=bool(m.get("highway")),
                             names=tuple(m.get("street_names", []) or []),
+                            bearing=heading,
                         )
                     )
                 km += length

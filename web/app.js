@@ -15,7 +15,7 @@ const T = {
     destinationPh: "np. hotel, adres albo miasto…", depart: "Start podróży", returnDepart: "Start powrotu (opcjonalnie)",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
-    prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu",
+    prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu", wind: "Wiatr na trasie",
     nights: "Proponuj nocleg po drodze", nightsHint: "Gdy jeden dzień jazdy trwa ponad 9 h albo kończy się po 22:00. Joulney poszuka hotelu z ładowarką w połowie odcinka i przeliczy podróż z noclegiem obok zwykłego planu.",
     breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
@@ -83,7 +83,7 @@ const T = {
     destinationPh: "e.g. a hotel, an address or a city…", depart: "Trip start", returnDepart: "Return start (optional)",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
-    prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay",
+    prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay", wind: "Wind on the way",
     nights: "Suggest a night on the way", nightsHint: "When a day's driving takes over 9 h or ends after 22:00. Joulney looks for a hotel with a charger halfway and plans the trip with the night next to the usual plan.",
     breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
@@ -586,6 +586,10 @@ function renderResult(r) {
   $("#nightSection").hidden = !nights.length;
   $("#nightLines").innerHTML = nights.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");
   $("#nightNote").textContent = r.night_note || "";
+  const wind = r.wind_lines || [];
+  $("#windSection").hidden = !wind.length;
+  $("#windLines").innerHTML = wind.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#windNote").textContent = r.wind_note || "";
   const stayH = r.stay_hotel_lines || [];
   $("#stayHotelSection").hidden = !stayH.length;
   $("#stayHotelLines").innerHTML = stayH.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");

@@ -585,3 +585,45 @@ def test_hotels_with_a_charger_at_the_destination():
                                         "return_depart": "2026-12-12T18:00"},
                                "vehicles": [{"preset": "tesla-model-y-lr"}]})
     assert asyncio.run(p._stay_hotels(same_day, [Leg(54.352, 18.646)])) == []
+
+
+def test_wind_from_the_forecast():
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.engine.legs import simulate_ice_leg
+    from joulney.engine.physics import ev_segment_kwh, headwind_kmh
+    from joulney.geo import bearing_deg
+    from joulney.providers.fx import Rates
+    from joulney.providers.routing import Segment
+    from joulney.providers.weather import WeatherSample
+
+    from .offline import flat_weather, straight_route
+
+    assert round(bearing_deg(52, 17, 53, 17)) == 0 and round(bearing_deg(52, 17, 52, 18)) == 90
+    east = Segment(0, 10, 300, 52, 17, highway=True, bearing=90.0)
+    assert headwind_kmh(east, WeatherSample(5, 0, 20, 90)) == 20  # blowing from the east, driving east
+    assert round(headwind_kmh(east, WeatherSample(5, 0, 20, 270))) == -20
+    assert abs(headwind_kmh(east, WeatherSample(5, 0, 20, 0))) < 1e-9  # crosswind
+    assert headwind_kmh(east, WeatherSample(5, 0, 20, None)) == 0  # no forecast (last year's weather)
+    assert headwind_kmh(Segment(0, 10, 300, 52, 17), WeatherSample(5, 0, 20, 90)) == 0  # no bearing
+
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "vw-id4-77"}, {"preset": "generic-diesel"}]})
+    ev, ice = trip.vehicles
+    calm = ev_segment_kwh(ev, east, WeatherSample(5, 0, 0, 90), 130)
+    head = ev_segment_kwh(ev, east, WeatherSample(5, 0, 25, 90), 130)
+    tail = ev_segment_kwh(ev, east, WeatherSample(5, 0, 25, 270), 130)
+    assert tail < calm < head and 0.10 < head / calm - 1 < 0.30  # 25 km/h headwind at motorway speed
+
+    tz = ZoneInfo("Europe/Warsaw")
+    depart = dt(2026, 12, 12, 8, tzinfo=tz)
+    rates = Rates({"PLN": 1.0})
+    route = straight_route(300)  # due east
+    legs = {d: simulate_ice_leg(Ctx(trip, flat_weather(5.0, depart, 25.0, d), rates), ice, route, depart, 100.0)
+            for d in (90.0, 270.0)}
+    legs[None] = simulate_ice_leg(Ctx(trip, flat_weather(5.0, depart, 25.0, None), rates), ice, route, depart, 100.0)
+    assert legs[90.0].energy_used > legs[None].energy_used > legs[270.0].energy_used
+    assert legs[90.0].wind_energy > 0 > legs[270.0].wind_energy and legs[None].wind_energy == 0
+    assert round(legs[90.0].headwind_kmh) == 25 and legs[None].headwind_kmh == 0

@@ -28,6 +28,11 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   `break_min` in `[trip]`; 0 = none). A charging or fuel stop counts as the break – a short one is stretched
   to 15 min – so an EV is not charged for time a petrol driver would spend on coffee anyway. Stops and
   breaks around lunchtime are pointed out.
+- **Wind** – the forecast wind (speed and direction, Open-Meteo) against the direction of travel on every
+  stretch changes consumption, so stops and costs too: drag goes with the square of the air speed, and each
+  vehicle's own speed table gives how much of its consumption is drag (no new vehicle data). A summary per leg,
+  e.g. "~14 km/h headwind – ID.4 +7% (+6.3 kWh)". Beyond the 16-day forecast the wind is left out (last
+  year's wind on the same date is chance) and the report says so.
 - **Hotels with a charger where you stay** – for every place the trip spends a night (the destination,
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination

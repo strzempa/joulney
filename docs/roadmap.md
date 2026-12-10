@@ -31,6 +31,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - "Will I make it?" – the plan in worse conditions, with what to charge more where.
 - Queues at peak times: expected wait at charging stops and a quieter site nearby.
 - Hotels with a charger next to them at the destination (and stops with a night).
+- Wind from the forecast in consumption, with a per-leg summary.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -66,7 +67,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    Friday afternoons) with the site's size and motorway location gives the expected wait at a charging stop,
    and a quieter site nearby when it saves time worth its cost. Left for later: holiday calendars of other
    countries, community data on known busy sites, live occupancy where an operator publishes it.
-9. **Wind** along the route from the forecast.
+9. ~~Wind~~ – done: forecast wind against the direction of travel on every stretch, in consumption, stops and
+   costs (drag from each vehicle's speed table), with a per-leg summary; left out beyond the forecast. Left for
+   later: crosswind drag, gusts, a departure time with less wind.
 10. **Export** – the route with charging stops as waypoints to Google Maps / the car; share with passengers.
 
 Later:

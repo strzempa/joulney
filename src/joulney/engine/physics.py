@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import bisect
 import math
+from functools import cache
 
 from ..models import EVProfile, ICEProfile
 from ..providers.routing import Segment
@@ -43,6 +44,9 @@ CABIN_WARMUP_KWH_PER_C = 0.04
 BATTERY_WARMUP_KWH_PER_C = 0.04
 BATTERY_WARMUP_TARGET_C = 15.0
 HEAT_PUMP_CABIN_SHARE = 0.6
+# Wind: the forecast is for 10 m above ground; around a car (trees, buildings, the road's own wake) it is weaker.
+WIND_CAR_HEIGHT = 0.7
+AERO_FIT_FROM_KMH = 60.0  # the speed table above this is fitted as a + b·v² to find the car's air drag b
 
 
 def interp(table: dict[float, float], x: float) -> float:
@@ -87,6 +91,43 @@ def _base(table: dict[float, float], pieces: list[tuple[float, float]]) -> float
     return sum(interp(table, v) * km for km, v in pieces) / 100
 
 
+@cache
+def _aero(table: tuple[tuple[float, float], ...]) -> float:
+    """b in consumption ≈ a + b·v² (per 100 km), least squares over the table's faster speeds – the share that
+    grows with the square of the air speed, i.e. drag. No new vehicle data needed."""
+    pts = [(v, c) for v, c in table if v >= AERO_FIT_FROM_KMH] or list(table)
+    if len(pts) < 2:
+        return 0.0
+    xs = [v * v for v, _ in pts]
+    mx, my = sum(xs) / len(xs), sum(c for _, c in pts) / len(pts)
+    den = sum((x - mx) ** 2 for x in xs)
+    return max(0.0, sum((x - mx) * (c - my) for x, (_, c) in zip(xs, pts, strict=True)) / den) if den else 0.0
+
+
+def headwind_kmh(seg: Segment, wx: WeatherSample) -> float:
+    """The wind's component against the direction of travel at 10 m (negative = tailwind); 0 without a forecast."""
+    if wx.wind_dir is None or seg.bearing is None or wx.wind_kmh <= 0:
+        return 0.0
+    return wx.wind_kmh * math.cos(math.radians(wx.wind_dir - seg.bearing))
+
+
+def wind_extra(table: dict[float, float], pieces: list[tuple[float, float]], head_kmh: float) -> float:
+    """Extra energy (table units) over the pieces from a headwind: drag at (v + w)² instead of v²."""
+    if head_kmh == 0:
+        return 0.0
+    b = _aero(tuple(sorted(table.items())))
+    w = head_kmh * WIND_CAR_HEIGHT
+    return sum(b * ((v + w) * abs(v + w) - v * v) * km for km, v in pieces) / 100
+
+
+def ev_wind_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+    return wind_extra(ev.consumption, road_speeds(seg, speed_cap), headwind_kmh(seg, wx))
+
+
+def ice_wind_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+    return wind_extra(ice.consumption, road_speeds(seg, speed_cap), headwind_kmh(seg, wx))
+
+
 def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
     pieces = road_speeds(seg, speed_cap)
     hours = sum(km / v for km, v in pieces)
@@ -99,16 +140,18 @@ def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: fl
     hvac_kw += max(0.0, wx.temp_c - 26) * AC_COOLING_KW_PER_C
     climb = ev.mass_kg * G * seg.elev_gain_m / 3.6e6 / DRIVETRAIN_EFF
     descent = ev.mass_kg * G * seg.elev_loss_m / 3.6e6 * REGEN_RECOVERY
-    return max(0.02 * seg.length_km, base * mult + hvac_kw * hours + climb - descent)
+    wind = wind_extra(ev.consumption, pieces, headwind_kmh(seg, wx))
+    return max(0.02 * seg.length_km, base * mult + wind + hvac_kw * hours + climb - descent)
 
 
 def ice_segment_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
-    base = _base(ice.consumption, road_speeds(seg, speed_cap))
+    pieces = road_speeds(seg, speed_cap)
+    base = _base(ice.consumption, pieces)
     mult = 1 + ICE_COLD_FACTOR_PER_C * max(0.0, 15 - wx.temp_c)
     if wx.precip_mm > 0.3:
         mult += ICE_RAIN_FACTOR
     climb_l = ice.mass_kg * G * seg.elev_gain_m / 3.6e6 / (FUEL_KWH_PER_L[ice.fuel] * ICE_EFF)
-    return base * mult + climb_l
+    return max(0.01 * base, base * mult + wind_extra(ice.consumption, pieces, headwind_kmh(seg, wx)) + climb_l)
 
 
 def segment_hours(seg: Segment, speed_cap: float) -> float:

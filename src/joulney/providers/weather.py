@@ -12,7 +12,7 @@ from ..http import BaseHttp
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST_DAYS = 16
-HOURLY = "temperature_2m,precipitation,wind_speed_10m"
+HOURLY = "temperature_2m,precipitation,wind_speed_10m,wind_direction_10m"
 
 
 @dataclass
@@ -20,6 +20,7 @@ class WeatherSample:
     temp_c: float
     precip_mm: float
     wind_kmh: float
+    wind_dir: float | None = None  # where the wind blows from (degrees); None = no forecast, wind ignored
 
 
 @dataclass
@@ -101,7 +102,9 @@ class OpenMeteo:
                 WeatherSample(
                     temp_c=_num(h["temperature_2m"][k], 10.0),
                     precip_mm=_num(h["precipitation"][k], 0.0),
-                    wind_kmh=_num(h["wind_speed_10m"][k], 10.0),
+                    wind_kmh=_num(h["wind_speed_10m"][k], 0.0),
+                    # last year's wind on the same date is chance, not a forecast: left out
+                    wind_dir=None if url == ARCHIVE else _opt(h.get("wind_direction_10m", [None] * len(hrs))[k]),
                 )
                 for k in range(len(hrs))
             ]
@@ -112,6 +115,10 @@ class OpenMeteo:
 
 def _num(v: float | None, default: float) -> float:
     return default if v is None else float(v)
+
+
+def _opt(v: float | None) -> float | None:
+    return None if v is None else float(v)
 
 
 def _year_back(d: date) -> date:

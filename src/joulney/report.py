@@ -135,6 +135,14 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} do hotelu + {b} następnego dnia{soc}.",
         "night_soc": "; z hotelu wyjeżdżasz z {soc:.0f}%{cost}",
         "night_soc_cost": " (ładowanie w hotelu {cost})",
+        "wind_title": "Wiatr na trasie",
+        "wind_route": "Trasa {r}:",
+        "wind_leg": "{leg}: średnio ~{w} km/h {dir} – {items}.",
+        "wind_calm": "{leg}: wiatr słaby albo boczny – zużycie prawie bez zmian.",
+        "wind_head": "w twarz", "wind_tail": "w plecy",
+        "wind_item": "{v} {pct} zużycia ({amt})",
+        "wind_note": "Wiatr z prognozy Open-Meteo (10 m nad ziemią) względem kierunku jazdy na każdym odcinku; przy aucie jest słabszy, co już uwzględniono w zużyciu, postojach i kosztach.",
+        "wind_proxy": "Wiatr nieuwzględniony – wyjazd jest poza 16-dniowym horyzontem prognozy, a wiatr sprzed roku to przypadek. Zostanie wliczony, gdy prognoza będzie dostępna.",
         "sh_title": "Noclegi z ładowarką na miejscu",
         "sh_place": "{p} (w promieniu {r:.0f} km):",
         "sh_hotel": "{name}{city} – {d} od celu; ładowarka {kw}{op} {m:.0f} m od hotelu.",
@@ -296,6 +304,14 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} to the hotel + {b} the next day{soc}.",
         "night_soc": "; you leave the hotel with {soc:.0f}%{cost}",
         "night_soc_cost": " (charging at the hotel {cost})",
+        "wind_title": "Wind on the way",
+        "wind_route": "Route {r}:",
+        "wind_leg": "{leg}: ~{w} km/h {dir} on average – {items}.",
+        "wind_calm": "{leg}: light or crosswind – consumption hardly changes.",
+        "wind_head": "headwind", "wind_tail": "tailwind",
+        "wind_item": "{v} {pct} consumption ({amt})",
+        "wind_note": "Wind from the Open-Meteo forecast (10 m above ground) against the direction of travel on every stretch; near the car it is weaker, which is already counted in consumption, stops and costs.",
+        "wind_proxy": "Wind not counted – the trip is beyond the 16-day forecast and last year's wind is chance. It will be counted once the forecast covers the trip.",
         "sh_title": "Hotels with a charger where you stay",
         "sh_place": "{p} (within {r:.0f} km):",
         "sh_hotel": "{name}{city} – {d} from the destination; charger {kw}{op} {m:.0f} m from the hotel.",
@@ -619,6 +635,44 @@ def night_lines(res: PlanResult, f: Fmt) -> list[str]:
                 out.append(f.m("night_days", leg=_night_leg_name(res, i, f), a=f.dur(a.total_min),
                                b=f.dur(b.total_min), soc=soc))
     return out
+
+
+WIND_SHOW_PCT = 2.0
+
+
+def wind_lines(res: PlanResult, f: Fmt) -> list[str]:
+    """Per leg: the average head- or tailwind and what it does to each vehicle's consumption."""
+    if "weather_proxy" in res.warnings:
+        return [f.m("wind_proxy")]
+    out: list[str] = []
+    variants = list(dict.fromkeys(p.variant for p in res.plans))
+    any_wind = False
+    for k in variants:
+        mine = [p for p in res.plans if p.variant == k]
+        rows: list[str] = []
+        for i in range(max((len(p.legs) for p in mine), default=0)):
+            legs = [(p, p.legs[i]) for p in mine if i < len(p.legs)]
+            name = _night_leg_name(res, i, f)
+            items, show = [], False
+            for p, leg in legs:
+                base = leg.energy_used - leg.wind_energy
+                pct = 100 * leg.wind_energy / base if base > 0 else 0.0
+                show = show or abs(pct) >= WIND_SHOW_PCT
+                unit = "kWh" if isinstance(p.vehicle, EVProfile) else "l"
+                items.append(f.m("wind_item", v=f.label(p) if len(variants) > 1 else p.vehicle.name,
+                                 pct=f"{'+' if pct >= 0 else '−'}{abs(pct):.0f}%",
+                                 amt=_signed(f, leg.wind_energy, lambda x, u=unit: f"{f.n(x)}\u00a0{u}")))
+            if not show:
+                rows.append(f.m("wind_calm", leg=name))
+                continue
+            any_wind = True
+            head = legs[0][1].headwind_kmh
+            rows.append(f.m("wind_leg", leg=name, w=f"{abs(head):.0f}",
+                            dir=f.m("wind_head" if head >= 0 else "wind_tail"), items="; ".join(items)))
+        if len(variants) > 1:
+            out.append(f.m("wind_route", r=f.route(k)))
+        out += rows
+    return out if any_wind else []
 
 
 def stay_hotel_lines(res: PlanResult, f: Fmt) -> list[str]:
@@ -1052,6 +1106,11 @@ def render_text(res: PlanResult) -> str:
     if nights:
         lines += [f.m("night_title"), *["  " + x if x.startswith("   ↳") else "  • " + x for x in nights],
                   "  " + f.m("night_note"), ""]
+    wind = wind_lines(res, f)
+    if wind:
+        note = [] if "weather_proxy" in res.warnings else ["  " + f.m("wind_note")]
+        lines += [f.m("wind_title"), *["  • " + x if not x.endswith(":") or len(x) > 60 else "  " + x for x in wind],
+                  *note, ""]
     stay_h = stay_hotel_lines(res, f)
     if stay_h:
         note = stay_hotel_note(res, f)
@@ -1118,6 +1177,8 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
         "warmup_kwh": round(getattr(leg, "warmup_kwh", 0.0), 2),
         "parked_temp_c": getattr(leg, "parked_temp_c", None),
         "avg_temp_c": round(leg.avg_temp_c, 1),
+        "wind_energy": round(leg.wind_energy, 2),
+        "headwind_kmh": round(leg.headwind_kmh, 1),
         "feasible": leg.feasible,
         "stop_cost": round(leg.stop_cost, 2),
         "stops": [
@@ -1286,6 +1347,8 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "nights": [_night_dict(o) for o in res.nights],
         "night_lines": night_lines(res, f),
         "night_note": f.m("night_note") if res.nights else None,
+        "wind_lines": wind_lines(res, f),
+        "wind_note": f.m("wind_note") if wind_lines(res, f) and "weather_proxy" not in res.warnings else None,
         "stay_hotels": [{"point": sh.point, "place": place(sh.place),
                          "hotels": [_hotel_dict(h) for h in sh.hotels]} for sh in res.stay_hotels],
         "stay_hotel_lines": stay_hotel_lines(res, f),
