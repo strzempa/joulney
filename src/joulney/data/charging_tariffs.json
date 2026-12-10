@@ -497,13 +497,74 @@
         }
       },
       "confidence": "estimate"
+    },
+    {
+      "match": [
+        "budimex",
+        "elocity"
+      ],
+      "label": "Budimex Mobility (Elocity)",
+      "countries": {
+        "PL": {
+          "currency": "PLN",
+          "AC": {
+            "price": 1.96,
+            "windows": [
+              {
+                "hours": "00:00-07:00",
+                "days": "mon-fri",
+                "price": 1.69
+              },
+              {
+                "hours": "22:00-24:00",
+                "days": "mon-fri",
+                "price": 1.69
+              }
+            ]
+          },
+          "DC": {
+            "price": 2.35,
+            "windows": [
+              {
+                "hours": "00:00-07:00",
+                "days": "mon-fri",
+                "price": 2.08
+              },
+              {
+                "hours": "22:00-24:00",
+                "days": "mon-fri",
+                "price": 2.08
+              }
+            ]
+          },
+          "HPC": {
+            "price": 2.66,
+            "windows": [
+              {
+                "hours": "00:00-07:00",
+                "days": "mon-fri",
+                "price": 2.39
+              },
+              {
+                "hours": "22:00-24:00",
+                "days": "mon-fri",
+                "price": 2.39
+              }
+            ]
+          }
+        }
+      },
+      "confidence": "published",
+      "note": "Night tariff from 2026-11-16: working days (Mon-Fri) 22:00-07:00, -0.27 PLN/kWh in every power class. Read conservatively as hours that fall on Mon-Fri (Sat 00-07 and Sun 22-24 not included); public holidays not confirmed. DC 61-150 kW is 2.45 / 2.18 - the planner uses the DC <60 kW price for 50-149 kW."
     }
   ],
   "sources": [
     "https://evstar.pl/sieci/tesla (Tesla owners PL 1.00-2.10 PLN/kWh, ~1.60 average, cheapest overnight)",
     "https://elektromobilni.pl/ceny-ladowania-samochodow-elektrycznych-przeglad/ (non-Tesla median peak 2.60 PLN/kWh)",
     "https://www.autocentrum.pl/publikacje/eksploatacja-auta/ceny-ladowania-publicznego-ranking-operatorow-listopad-2026/ (PL DC median ~2.62 PLN/kWh, Lidl median 2.40)",
-    "https://evstar.pl/porownaj-ladowanie (GreenWay 2.99 without subscription, Orlen 2.69, Ionity ~3.10)"
+    "https://evstar.pl/porownaj-ladowanie (GreenWay 2.99 without subscription, Orlen 2.69, Ionity ~3.10)",
+    "https://elektromobilni.pl/taryfa-nocna-budimex-mobility-ceny-ladowania/ (Budimex Mobility night tariff, 16.11.2026)",
+    "https://www.gramwzielone.pl/auto-ekologiczne/20386146/budimex-mobility-tansze-ladowanie-elektryka-noca (same, 18.11.2026)"
   ],
   "defaults_source": "Country medians of ad-hoc / free-app DC prices (50 kW+, VAT incl.) from the Eleport European fast-charging price report, October 2026 (https://eleport.com/price-report/); HPC = DC + 0.08, AC = 80% of DC (estimates). PL, DE, CZ and AT kept from earlier community data."
 }

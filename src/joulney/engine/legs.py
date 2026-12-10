@@ -38,6 +38,7 @@ from .queues import (
     queue_minutes,
 )
 from .refuel import PriceNote
+from .tou import TariffNote, stop_note
 
 STOP_OVERHEAD_MIN = 4.0  # parking, plugging in, paying
 DETOUR_SPEED_KMH = 40.0
@@ -101,6 +102,7 @@ class Stop:
     backup_checked: bool = False
     price_note: PriceNote | None = None  # bought more or less here because of prices further on
     queue: QueueRisk | None = None  # charging stops at peak times: the expected wait and a quieter site
+    tariff_note: TariffNote | None = None  # time-of-day prices: cheaper hours used, or starting soon
 
     @property
     def minutes(self) -> float:
@@ -578,6 +580,8 @@ def _simulate_ev_leg(
                 backup_checked=True,
                 price_note=note,
                 queue=queue_at(c, soc_in, to_kwh, arrive),
+                tariff_note=stop_note(c.tariff, plug, sess.kwh_grid, sess.energy_cost, ctx.money,
+                                      time_value_per_min(ctx)),
             )
         )
         extra_h += (leave - arrive).total_seconds() / 3600

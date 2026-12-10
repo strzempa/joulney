@@ -72,6 +72,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
         "ck_queue": "{name} wypada w szczycie ({why}) – licz się z kolejką ~{a}–{b} min{alt}.",
         "ck_queue_alt": " albo jedź do {name}",
+        "tou_cheap": "   ↳ tańsze godziny {win}{days}: {cheap}/kWh zamiast {usual} – oszczędzasz ~{save}.",
+        "tou_wait": "   ↳ od {at} tańsze godziny {win}{days}: {cheap}/kWh zamiast {now} – podłączenie wtedy (+{m:.0f} min) oszczędzi ~{save}{worth}.",
+        "tou_worth": ", opłaca się", "tou_break": " – warto, jeśli i tak robisz dłuższą przerwę",
+        "tou_days_mon-fri": " (pn–pt)", "tou_days_sat-sun": " (sob–nd)", "tou_days": " ({d})",
         "queue": "   ↳ szczyt – {why}: {where}{stalls}; licz się z kolejką ~{a}–{b} min.",
         "queue_motorway": "stacja przy autostradzie", "queue_off": "stacja poza autostradą",
         "queue_quieter": "   ↳ spokojniej: {name} ({where}{stalls}, {kw}, {price}/kWh) – kolejka ~{q} min; w sumie ok. {m} min krócej{cost}.",
@@ -259,6 +263,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
         "ck_queue": "{name} falls in a peak ({why}) – expect a queue of ~{a}–{b} min{alt}.",
         "ck_queue_alt": " or go to {name}",
+        "tou_cheap": "   ↳ cheaper hours {win}{days}: {cheap}/kWh instead of {usual} – saves ~{save}.",
+        "tou_wait": "   ↳ cheaper hours {win}{days} from {at}: {cheap}/kWh instead of {now} – plugging in then (+{m:.0f} min) saves ~{save}{worth}.",
+        "tou_worth": ", worth it", "tou_break": " – worth it if you take a longer break anyway",
+        "tou_days_mon-fri": " (Mon–Fri)", "tou_days_sat-sun": " (Sat–Sun)", "tou_days": " ({d})",
         "queue": "   ↳ peak – {why}: {where}{stalls}; expect a queue of ~{a}–{b} min.",
         "queue_motorway": "a motorway site", "queue_off": "a site off the motorway",
         "queue_quieter": "   ↳ quieter: {name} ({where}{stalls}, {kw}, {price}/kWh) – queue ~{q} min; about {m} min less in all{cost}.",
@@ -547,6 +555,7 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
                 out.append(f.m("lunch"))
             out += _plan_b_lines(s, f)
             out += _queue_lines(s, f)
+            out += _tou_lines(s, f)
             out += _price_note_lines(s, f)
             if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
                 if leg.end_level_pct <= v.arrival_soc_pct + 5 or leg.direction == "return":
@@ -598,6 +607,20 @@ def _stalls(n: int | None, f: Fmt) -> str:
             else "stanowisk"
         return f", {n} {word}"
     return f", {n} point{'s' if n != 1 else ''}"
+
+
+def _tou_lines(s: Stop, f: Fmt) -> list[str]:
+    n = s.tariff_note
+    if n is None:
+        return []
+    win = n.window.replace("-", "–")
+    key = f"tou_days_{n.days}"
+    days = (f.m(key) if key in MSG[f.lang] else f.m("tou_days", d=n.days)) if n.days else ""
+    if n.kind == "cheap_now":
+        return [f.m("tou_cheap", win=win, days=days, cheap=f.money(n.cheaper), usual=f.money(n.price),
+                    save=f.money(n.saving))]
+    return [f.m("tou_wait", at=f.t(n.at), win=win, days=days, cheap=f.money(n.cheaper), now=f.money(n.price),
+                m=n.wait_min, save=f.money(n.saving), worth=f.m("tou_worth") if n.worth else f.m("tou_break"))]
 
 
 def _queue_lines(s: Stop, f: Fmt) -> list[str]:
@@ -1360,6 +1383,12 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                 "power_kw": s.power_kw, "power_assumed": s.power_assumed, "price_confidence": s.price_confidence,
                 "last_before_destination": s.last_before_destination,
                 "backup_checked": s.backup_checked,
+                "tariff_note": None if s.tariff_note is None else {
+                    "kind": s.tariff_note.kind, "price": round(s.tariff_note.price, 3),
+                    "cheaper": round(s.tariff_note.cheaper, 3), "window": s.tariff_note.window,
+                    "days": s.tariff_note.days, "saving": round(s.tariff_note.saving, 2),
+                    "at": s.tariff_note.at.isoformat() if s.tariff_note.at else None,
+                    "wait_min": round(s.tariff_note.wait_min), "worth": s.tariff_note.worth},
                 "queue": None if s.queue is None else {
                     "level": s.queue.level, "reason": s.queue.reason, "minutes": round(s.queue.minutes),
                     "range_min": [s.queue.low, s.queue.high], "stalls": s.queue.stalls, "motorway": s.queue.motorway,

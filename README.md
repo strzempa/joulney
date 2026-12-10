@@ -37,6 +37,9 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
   charger and the plan counts charging overnight.
+- **Cheaper hours at public chargers** – operators' time-of-day prices from community data (e.g. Budimex
+  Mobility's night tariff on working days, Tesla's off-peak) are charged at the moment you plug in; the stop
+  says when it already uses the cheaper hours, or when they start within the hour and whether waiting pays.
 - **Charging at the destination, found for you** – when no destination charger is given, the closest AC
   posts (and a DC site) within a 1 km walk (OpenStreetMap, EIPA) are tried: every EV is planned again as if
   it charged there during the stay, and the report compares cost, time and stops with the plan that does not

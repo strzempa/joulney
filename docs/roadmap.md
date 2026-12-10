@@ -34,6 +34,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Wind from the forecast in consumption, with a per-leg summary.
 - Navigation and sharing: Google / Apple / Waze links, GPX, calendar, schedule text, plan link.
 - Chargers near the destination tried automatically and compared with the plan without them.
+- Time-of-day prices at public chargers (e.g. a night tariff): used in the plan, a note at the stop.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -81,7 +82,10 @@ Later:
 - ~~Destination chargers from OSM near the hotel~~ – done: AC posts and a DC site within a 1 km walk tried
   automatically, each EV re-planned with it and compared with the plan without; "Use this charger" in the web
   app. Left for later: charging at the hotel's own charger for guests (needs hotel data), parking fees.
-- Weekday/time-of-day tariffs for public operators in community data (peak/off-peak, Sunday morning).
+- ~~Weekday/time-of-day tariffs for public operators~~ – done: windows with days in community data (Budimex
+  Mobility night tariff, Tesla), priced at the moment of charging, with a note at the stop (cheaper hours used,
+  or starting within the hour and whether waiting pays). Left for later: public holidays in windows, more
+  operators as they publish fixed hours (send PRs with sources), dynamic ad-hoc prices.
 - Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, Tankerkönig / E-Control /
   prix-carburants (station-level fuel prices), ENTSO-E day-ahead prices for other countries.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.
