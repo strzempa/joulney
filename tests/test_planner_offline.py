@@ -394,3 +394,91 @@ def test_prices_in_other_countries():
     assert first.name == "PL" and first.level_out_pct >= ev.dc_max_pct - 1
     assert first.price_note is not None and first.price_note.kind == "charge_before"
     assert first.price_note.country == "DE"
+
+
+async def test_night_on_the_way(monkeypatch):
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    import joulney.planner as planner_mod
+    from joulney.engine.context import Ctx
+    from joulney.engine.night import hotel_departure, nights_needed
+    from joulney.models import Charger, EnergyTariff
+    from joulney.planner import PlanResult, RouteInfo
+    from joulney.providers.chargers import OsmCharger
+    from joulney.providers.community import TollEstimate
+    from joulney.providers.fx import Rates
+    from joulney.providers.hotels import Hotel, pair_hotels
+
+    from .offline import flat_weather, straight_route
+
+    tz = ZoneInfo("Europe/Warsaw")
+    # the morning after, at least 8 h after arriving; never in the afternoon
+    assert hotel_departure(dt(2026, 12, 12, 20, 30, tzinfo=tz)) == dt(2026, 12, 13, 8, tzinfo=tz)
+    assert hotel_departure(dt(2026, 12, 13, 1, 10, tzinfo=tz)) == dt(2026, 12, 13, 10, tzinfo=tz)
+    assert hotel_departure(dt(2026, 12, 12, 13, 0, tzinfo=tz)) == dt(2026, 12, 13, 8, tzinfo=tz)
+
+    # a charger 80 m from the hotel belongs to it, one 2 km away does not
+    data = {"elements": [
+        {"type": "node", "id": 1, "lat": 52.0, "lon": 24.0, "tags": {"tourism": "hotel", "name": "Halfway Inn"}},
+        {"type": "node", "id": 2, "lat": 52.0007, "lon": 24.0,
+         "tags": {"amenity": "charging_station", "socket:type2:output": "11 kW"}},
+        {"type": "node", "id": 3, "lat": 52.0, "lon": 24.5, "tags": {"tourism": "motel", "name": "Far Motel"}},
+        {"type": "node", "id": 4, "lat": 52.02, "lon": 24.5, "tags": {"amenity": "charging_station"}},
+    ]}
+    hotels = pair_hotels(data, [(52.0, 17.0 + x / 70) for x in range(0, 1001, 5)], list(range(0, 1001, 5)))
+    inn = next(h for h in hotels if h.name == "Halfway Inn")
+    assert inn.charger is not None and inn.charger.power_kw == 11 and inn.charger_m < 100
+    assert next(h for h in hotels if h.name == "Far Motel").charger is None
+
+    # 1000 km each way: too long for one day, both ways
+    route = straight_route(1000)
+    for s in route.segments:
+        s.country = "PL"
+    a, b = route.split(490)
+    assert a.distance_km == pytest.approx(490) and a.distance_km + b.distance_km == pytest.approx(1000)
+    assert b.segments[0].km0 == pytest.approx(0)
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00",
+                                    "return_depart": "2026-12-16T08:00"},
+                           "vehicles": [{"preset": "vw-id4-77", "home_tariff": 1.1}, {"preset": "generic-diesel"}]})
+    for loc in (trip.origin, trip.destination):
+        loc.lat, loc.lon, loc.name = 52.0, 21.0, "X"
+    ctx = Ctx(trip, flat_weather(2.0, dt(2026, 12, 12, 8, tzinfo=tz)), Rates({"PLN": 1.0, "EUR": 4.25}))
+    chargers = [Charger(f"DC{k}", "DC", 150, EnergyTariff(2.5), lat=52.0, lon=17.0 + k / 70, route_km=k)
+                for k in range(100, 1000, 120)]
+    info = RouteInfo("fastest", [route, route.reversed()], TollEstimate(), 0.0, [chargers, chargers], round_trip=True)
+    p = Planner(Http())
+    plans = [p._plan_ev(ctx, trip.vehicles[0], info, extras=False), p._plan_ice(ctx, trip.vehicles[1], info)]
+    needed = nights_needed(trip, info, plans)
+    assert [n.leg for n in needed] == [0, 1] and needed[0].reason in ("long", "both")
+
+    async def hotels_along(_overpass, samples, sample_km, radius_m=3000):
+        return [Hotel("node/9", "Halfway Inn", 52.0, 17.0 + 495 / 70, 495.0, 0.3,
+                      charger=OsmCharger("node/8", "Inn charger", None, 52.0, 17.0 + 495 / 70, 11.0, False, 0, 0,
+                                         None, None, False), charger_m=40.0)]
+
+    async def tariff(*_args):
+        return EnergyTariff(1.2), [], "estimate"
+
+    monkeypatch.setattr(planner_mod, "hotels_along", hotels_along)
+    monkeypatch.setattr(p.community, "charger_tariff", tariff)
+    opt = await p._night_option(ctx, info, plans)
+    assert opt is not None and len(opt.stops) == 2
+    night = opt.stops[0]
+    assert night.hotel.name == "Halfway Inn" and night.route_km == pytest.approx(495)
+    assert night.depart.hour == 8 and night.depart.date() == dt(2026, 12, 13).date()
+    ev = opt.plans[0]
+    assert len(ev.night.legs) == 4 and ev.night.feasible
+    assert ev.night.legs[0].distance_km == pytest.approx(500, abs=10)
+    assert ev.night.legs[1].depart == night.depart
+    # it charges overnight at the hotel and needs fewer stops on the way than driving through
+    assert ev.night.stays[0].best.soc_departure_pct > ev.night.legs[0].end_level_pct
+    assert ev.stops_night < ev.stops_base
+    assert all(x.night.total_min < x.base.total_min + 60 for x in opt.plans)
+
+    res = PlanResult(trip, {"fastest": info}, plans, {}, [], dt.now(tz), nights=[opt])
+    text = render_text(res)
+    assert "Nocleg po drodze?" in text and "Halfway Inn" in text and "do hotelu" in text
+    d = to_dict(res)
+    assert d["nights"][0]["stops"][0]["hotel"]["charger"]["power_kw"] == 11
+    assert d["night_lines"] and d["night_note"]

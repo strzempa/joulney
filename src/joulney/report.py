@@ -110,6 +110,22 @@ MSG: dict[str, dict[str, str]] = {
         "stress_time": "Podróż wydłuży się wtedy o ok. {d}.",
         "stress_no_b": "Postoje bez planu B: {n} – tam awaria ładowarki oznacza szukanie innej poza zasięgiem.",
         "leg_out": "Tam", "leg_back": "Powrót",
+        "night_title": "Nocleg po drodze?",
+        "night_route": "Trasa „{r}”:",
+        "night_leg": "Odcinek {a} → {b}",
+        "night_why_long": "{leg}: z postojami i przerwami {t} – dłużej niż {h} w jeden dzień.",
+        "night_why_late": "{leg}: przyjazd {at} – późnym wieczorem.",
+        "night_why_both": "{leg}: z postojami i przerwami {t}, przyjazd {at}.",
+        "night_hotel": "Nocleg: {name}{city} – km {km:.0f} odcinka, {d} od trasy{charger}. Wyjazd {dep}.",
+        "night_charger": "; ładowarka {kw} {m:.0f} m od hotelu",
+        "night_no_charger": "; bez ładowarki przy hotelu",
+        "night_no_hotel": "Nocleg w okolicy km {km:.0f} odcinka (OpenStreetMap nie zna tam hotelu przy trasie). Wyjazd {dep}.",
+        "night_others": "Inne hotele z ładowarką w okolicy: {names}.",
+        "night_plan": "{v}: z noclegiem {cost} ({delta} wobec jazdy bez noclegu), postojów w trasie {n2} zamiast {n1}.",
+        "night_days": "   ↳ {leg}: {a} do hotelu + {b} następnego dnia{soc}.",
+        "night_soc": "; z hotelu wyjeżdżasz z {soc:.0f}%{cost}",
+        "night_soc_cost": " (ładowanie w hotelu {cost})",
+        "night_note": "Cena hotelu nie jest wliczona. Hotele i ładowarki z OpenStreetMap – sprawdź je przed rezerwacją.",
         "subs": "Abonament na ten wyjazd? – {v}",
         "subs_yes": "{name} ({fee}/mies.): z nim ta podróż kosztowałaby {with_} zamiast {now} (z opłatą) – {saving} taniej{time}. Ładowałbyś: {stops}. Po wyjeździe możesz zrezygnować.",
         "subs_no": "{name} ({fee}/mies.) się nie opłaca: nawet ładując w tej sieci ({kwh} kWh) zapłacisz z opłatą {with_}, o {loss} więcej.{be}",
@@ -239,6 +255,22 @@ MSG: dict[str, dict[str, str]] = {
         "stress_time": "The trip would take about {d} longer.",
         "stress_no_b": "Stops without a plan B: {n} – a broken charger there means looking for one out of range.",
         "leg_out": "There", "leg_back": "Back",
+        "night_title": "A night on the way?",
+        "night_route": "Route \"{r}\":",
+        "night_leg": "Leg {a} → {b}",
+        "night_why_long": "{leg}: {t} with stops and breaks – longer than {h} in one day.",
+        "night_why_late": "{leg}: arriving {at} – late in the evening.",
+        "night_why_both": "{leg}: {t} with stops and breaks, arriving {at}.",
+        "night_hotel": "Night at: {name}{city} – km {km:.0f} of the leg, {d} off the route{charger}. Leave {dep}.",
+        "night_charger": "; charger {kw} {m:.0f} m from the hotel",
+        "night_no_charger": "; no charger at the hotel",
+        "night_no_hotel": "Night around km {km:.0f} of the leg (OpenStreetMap knows no hotel by the route there). Leave {dep}.",
+        "night_others": "Other hotels with a charger around there: {names}.",
+        "night_plan": "{v}: with the night {cost} ({delta} against driving through), {n2} stops on the way instead of {n1}.",
+        "night_days": "   ↳ {leg}: {a} to the hotel + {b} the next day{soc}.",
+        "night_soc": "; you leave the hotel with {soc:.0f}%{cost}",
+        "night_soc_cost": " (charging at the hotel {cost})",
+        "night_note": "The hotel price is not included. Hotels and chargers from OpenStreetMap – check them before booking.",
         "subs": "A subscription for this trip? – {v}",
         "subs_yes": "{name} ({fee}/month): with it this trip would cost {with_} instead of {now} (fee included) – {saving} less{time}. You would charge at: {stops}. You can cancel after the trip.",
         "subs_no": "{name} ({fee}/month) does not pay off: even charging at this network ({kwh} kWh) you pay {with_} with the fee, {loss} more.{be}",
@@ -478,6 +510,53 @@ def _price_note_lines(s: Stop, f: Fmt) -> list[str]:
     if n is None:
         return []
     return [f.m(f"pn_{n.kind}", cc=_country(n.country, f), price=f.money(n.unit_price))]
+
+
+def _night_leg_name(res: PlanResult, leg: int, f: Fmt) -> str:
+    pts = res.trip.points
+    if res.trip.stops:
+        return f.m("night_leg", a=place(pts[leg]), b=place(pts[leg + 1]))
+    return f.m("leg_back" if res.trip.round_trip and leg == len(pts) - 2 and leg > 0 else "leg_out")
+
+
+def night_lines(res: PlanResult, f: Fmt) -> list[str]:
+    """A night on the way: why, where (hotel with a charger) and what it changes for each vehicle."""
+    out: list[str] = []
+    for opt in res.nights:
+        if len(res.routes) > 1:
+            out.append(f.m("night_route", r=f.route(opt.variant)))
+        for n in opt.stops:
+            leg = _night_leg_name(res, n.leg, f)
+            args = {"leg": leg, "t": f.dur(n.leg_min), "h": f.hours(res.trip.night_after_h * 60), "at": f.t(n.arrive)}
+            out.append(f.m(f"night_why_{n.reason}", **args))
+            h = n.hotel
+            if h is None:
+                out.append(f.m("night_no_hotel", km=n.route_km, dep=f.t(n.depart)))
+                continue
+            if h.charger is not None:
+                kw = (f.m("kw_assumed", kw=h.charger.power_kw) if h.charger.power_assumed
+                      else f"{h.charger.power_kw:.0f}\u00a0kW")
+                charger = f.m("night_charger", kw=kw, m=h.charger_m or 0.0)
+            else:
+                charger = f.m("night_no_charger")
+            out.append(f.m("night_hotel", name=h.name, city=f" ({h.city})" if h.city else "", km=n.route_km,
+                           d=f"{f.n(h.detour_km)}\u00a0km", charger=charger, dep=f.t(n.depart)))
+            if n.others:
+                out.append(f.m("night_others", names=", ".join(f"{o.name} (km {o.route_km:.0f})" for o in n.others)))
+        cut = sorted(n.leg for n in opt.stops)
+        for np_ in opt.plans:
+            out.append(f.m("night_plan", v=np_.base.vehicle.name, cost=f.money(np_.night.total_cost),
+                           delta=_signed(f, np_.cost_delta, f.money), n1=np_.stops_base, n2=np_.stops_night))
+            for k, i in enumerate(cut):
+                a, b = np_.night.legs[i + k], np_.night.legs[i + k + 1]
+                st = np_.night.stays[i + k] if i + k < len(np_.night.stays) else None
+                soc = ""
+                if isinstance(np_.night.vehicle, EVProfile) and st is not None:
+                    cost = f.m("night_soc_cost", cost=f.money(st.best.cost)) if st.best.cost >= 0.5 else ""
+                    soc = f.m("night_soc", soc=st.best.soc_departure_pct, cost=cost)
+                out.append(f.m("night_days", leg=_night_leg_name(res, i, f), a=f.dur(a.total_min),
+                               b=f.dur(b.total_min), soc=soc))
+    return out
 
 
 def country_price_lines(res: PlanResult, f: Fmt) -> list[str]:
@@ -872,6 +951,10 @@ def render_text(res: PlanResult) -> str:
     if any(p.break_min for p in res.plans):
         lines.append(f.m("breaks_note", m=f"{trip.break_min:.0f}", h=f.hours(trip.break_every_h * 60)))
     lines.append("")
+    nights = night_lines(res, f)
+    if nights:
+        lines += [f.m("night_title"), *["  " + x if x.startswith("   ↳") else "  • " + x for x in nights],
+                  "  " + f.m("night_note"), ""]
     prices = country_price_lines(res, f)
     if prices:
         lines += [f.m("prices"), *["  • " + x for x in prices], "  " + f.m("prices_note"), ""]
@@ -983,6 +1066,30 @@ def _stay_dict(st: StayResult | None, f: Fmt, where: str = "") -> dict[str, Any]
     }
 
 
+def _hotel_dict(h: Any) -> dict[str, Any] | None:
+    if h is None:
+        return None
+    c = h.charger
+    return {"name": h.name, "city": h.city, "lat": h.lat, "lon": h.lon, "route_km": round(h.route_km, 1),
+            "detour_km": round(h.detour_km, 1), "osm_id": h.osm_id,
+            "charger": None if c is None else {"name": c.name, "operator": c.operator, "power_kw": c.power_kw,
+                                               "power_assumed": c.power_assumed, "dc": c.dc,
+                                               "distance_m": round(h.charger_m or 0.0)}}
+
+
+def _night_dict(o: Any) -> dict[str, Any]:
+    return {
+        "variant": o.variant,
+        "stops": [{"leg": n.leg, "reason": n.reason, "leg_min": round(n.leg_min), "arrive": n.arrive.isoformat(),
+                   "route_km": round(n.route_km, 1), "depart": n.depart.isoformat(), "hotel": _hotel_dict(n.hotel),
+                   "others": [_hotel_dict(h) for h in n.others]} for n in o.stops],
+        "plans": [{"vehicle": p.base.vehicle.name, "kind": p.base.vehicle.kind, "feasible": p.night.feasible,
+                   "cost_total": round(p.night.total_cost, 2), "cost_delta": round(p.cost_delta, 2),
+                   "time_min": round(p.night.total_min), "stops": p.stops_night, "stops_base": p.stops_base,
+                   "legs_min": [round(leg.total_min) for leg in p.night.legs]} for p in o.plans],
+    }
+
+
 def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
     f = Fmt(res.trip.lang, res.trip.currency)
     names = [place(x) for x in res.trip.points]
@@ -1063,6 +1170,9 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "break_even_lines": break_even_lines(res, f),
         "breaks_note": (f.m("breaks_note", m=f"{res.trip.break_min:.0f}", h=f.hours(res.trip.break_every_h * 60))
                         if any(p.break_min for p in res.plans) else None),
+        "nights": [_night_dict(o) for o in res.nights],
+        "night_lines": night_lines(res, f),
+        "night_note": f.m("night_note") if res.nights else None,
         "country_price_lines": country_price_lines(res, f),
         "country_price_note": f.m("prices_note") if country_price_lines(res, f) else None,
         "currency": res.trip.currency,

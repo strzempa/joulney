@@ -28,6 +28,12 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   `break_min` in `[trip]`; 0 = none). A charging or fuel stop counts as the break – a short one is stretched
   to 15 min – so an EV is not charged for time a petrol driver would spend on coffee anyway. Stops and
   breaks around lunchtime are pointed out.
+- **A night on the way** – when a day's leg takes more than 9 h (stops and breaks included) or ends after
+  22:00 (`night_after_h`, `night_if_arrive_after` in `[trip]`; 0 / "" = never), Joulney looks for a hotel with
+  a charger (OpenStreetMap: a hotel or motel with a charging station within 250 m) halfway along the leg,
+  and plans the whole trip again with that night: the hotel's charger for the night, leaving at 08:00 (at
+  least 8 h after arriving). For every vehicle it shows the cost against driving through, the driving time
+  of both days, stops on the way and the level when leaving the hotel. The hotel price is not included.
 - **Prices in other countries** – fuel is bought where it is cheaper: a combustion car fills up before a
   dearer country, or buys only enough to reach a cheaper one or home (national averages from the EU Oil
   Bulletin; each extra stop has to pay for its time). An EV may charge up to its DC limit before a country

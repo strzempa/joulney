@@ -220,6 +220,9 @@ def trip_from_dict(d: dict[str, Any]) -> Trip:
         min_charger_kw=float(t.get("min_charger_kw", 100)),
         break_every_h=float(t.get("break_every_h", 2.0)),
         break_min=float(t.get("break_min", 15.0)),
+        night_after_h=float(t.get("night_after_h", 9.0)),
+        night_if_arrive_after=None if t.get("night_if_arrive_after", "22:00") in ("", None, False)
+        else parse_hhmm(t.get("night_if_arrive_after", "22:00")),
         time_value_per_hour=None if t.get("time_value_per_hour") is None else float(t["time_value_per_hour"]),
         stay=stay,
         stops=stops,

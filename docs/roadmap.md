@@ -29,6 +29,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Charging price break-even vs the combustion car, under the verdict.
 - Breaks you would take anyway (15 min every 2 h, charging and fuel stops count), lunchtime stops.
 - "Will I make it?" – the plan in worse conditions, with what to charge more where.
+- A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
 - Subscription advice (Poland): the trip re-planned as if you had GreenWay / IONITY / Tesla membership, compared
@@ -55,7 +56,10 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    reach a cheaper country or home), EVs charge to the DC limit before a dearer country; per-country price
    table and the reason at each stop. DC defaults for 27 countries (Eleport report, October 2026). Left for
    later: roaming prices per card/app, subscriptions abroad, peak/off-peak tariffs abroad.
-7. **Long trips with a night on the way** – suggest where to sleep (300–500 km days) at a hotel with a charger.
+7. ~~Long trips with a night on the way~~ – done: over 9 h a day or arriving after 22:00 → a hotel with a
+   charger halfway (OSM), the trip planned again with that night, compared per vehicle. Left for later: more
+   than one night per leg, choosing the night by price and charging rather than halfway, hotel prices, the
+   night on the map, return stops in the configuration.
 8. **Peak-time queues** – warn about popular motorway sites at holiday peaks, offer a quieter alternative.
 9. **Wind** along the route from the forecast.
 10. **Export** – the route with charging stops as waypoints to Google Maps / the car; share with passengers.

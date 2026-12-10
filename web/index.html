@@ -68,6 +68,8 @@
           <small id="maxSpeedHint" class="hint" data-i18n="maxSpeedHint"></small></label>
         <label class="check with-hint"><input type="checkbox" name="breaks" checked aria-describedby="breaksHint"><span data-i18n="breaks"></span>
           <small id="breaksHint" class="hint" data-i18n="breaksHint"></small></label>
+        <label class="check with-hint"><input type="checkbox" name="nights" checked aria-describedby="nightsHint"><span data-i18n="nights"></span>
+          <small id="nightsHint" class="hint" data-i18n="nightsHint"></small></label>
         <div class="row">
           <label><span data-i18n="currency"></span>
             <select name="currency"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select></label>
@@ -144,6 +146,11 @@
           <h3 id="h-comparison" data-i18n="comparison"></h3>
           <div class="table-wrap"><table id="table"></table></div>
           <p class="hint" id="breaksNote"></p>
+        </section>
+        <section id="nightSection" aria-labelledby="h-night" hidden>
+          <h3 id="h-night" data-i18n="night"></h3>
+          <ul class="steps" id="nightLines"></ul>
+          <p class="hint" id="nightNote"></p>
         </section>
         <section id="pricesSection" aria-labelledby="h-prices" hidden>
           <h3 id="h-prices" data-i18n="prices"></h3>

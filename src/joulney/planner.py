@@ -21,6 +21,9 @@ from .engine.legs import (
     simulate_ice_leg,
     time_value_per_min,
 )
+from .engine.night import MAX_OTHERS as NIGHT_MAX_OTHERS
+from .engine.night import WINDOW_KM as NIGHT_WINDOW_KM
+from .engine.night import NightOption, NightPlan, hotel_departure, nights_needed, rank_hotels, with_nights
 from .engine.refuel import plan_refuels
 from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
@@ -37,6 +40,7 @@ from .providers.electricity import PSE
 from .providers.fuel import FuelPrices, OilBulletin
 from .providers.fx import NBP
 from .providers.geocoding import Nominatim
+from .providers.hotels import hotels_along
 from .providers.routing import VALHALLA, Route, Valhalla
 from .providers.weather import OpenMeteo
 
@@ -181,6 +185,7 @@ class PlanResult:
     warnings: list[str]
     generated: datetime
     fuel_prices: dict[str, dict[str, float]] = field(default_factory=dict)  # country -> fuel -> trip ccy/l
+    nights: list[NightOption] = field(default_factory=list)  # the trip with a night on the way, if worth it
 
     @property
     def cheapest(self) -> VehiclePlan:
@@ -433,6 +438,15 @@ class Planner:
                 else:
                     plans.append(self._plan_ice(ctx, v, info))
 
+        nights: list[NightOption] = []
+        for info in infos.values():
+            mine = [p for p in plans if p.variant == info.variant]
+            if nights_needed(trip, info, mine):
+                self.progress("night")
+                opt = await self._night_option(ctx, info, mine)
+                if opt is not None:
+                    nights.append(opt)
+
         sources = {
             "geocoding": "OpenStreetMap Nominatim",
             "routing": "Valhalla (FOSSGIS)",
@@ -458,7 +472,68 @@ class Planner:
                             price, exact = ctx.fuel_price(cc, v.fuel)
                             if exact:
                                 fuel_prices.setdefault(cc, {})[v.fuel] = price
-        return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices)
+        if nights:
+            sources["hotels"] = "OpenStreetMap Overpass"
+        return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
+                          nights)
+
+    async def _night_option(self, ctx: Ctx, info: RouteInfo, plans: list[VehiclePlan]) -> NightOption | None:
+        """The same trip with a night halfway through every leg that is too long or ends too late: a hotel with
+        a charger from OpenStreetMap, then every vehicle planned again with that night (its charger included)."""
+        trip = ctx.trip
+        deps = trip.departures
+        stops = nights_needed(trip, info, plans)
+
+        async def hotels(i: int, km: float) -> list:
+            samples, sample_km = self._samples(info.legs[i])
+            window = [(p, k) for p, k in zip(samples, sample_km, strict=False) if abs(k - km) <= NIGHT_WINDOW_KM]
+            if not window:
+                return []
+            try:
+                return await hotels_along(self.overpass, [p for p, _ in window], [k for _, k in window])
+            except FetchError as err:
+                _LOGGER.info("Hotel search failed: %s", err)
+                return []
+
+        found = await asyncio.gather(*(hotels(n.leg, n.route_km) for n in stops))
+        chosen = []
+        for n, hs in zip(stops, found, strict=True):
+            ranked = rank_hotels(hs, n.route_km)
+            if ranked:
+                n.hotel = ranked[0]
+                n.route_km = max(1.0, min(info.legs[n.leg].distance_km - 1.0, ranked[0].route_km))
+                n.others = [h for h in ranked[1:] if h.charger][:NIGHT_MAX_OTHERS]
+            frac = n.route_km / max(info.legs[n.leg].distance_km, 1.0)
+            legs = [p.legs[n.leg] for p in plans]
+            at_hotel = max(x.depart + (x.arrive - x.depart) * frac for x in legs)
+            n.depart = hotel_departure(at_hotel)
+            end = max(n.depart + (x.arrive - x.depart) * (1 - frac) for x in legs)
+            if n.leg + 1 < len(deps) and end > deps[n.leg + 1]:
+                continue  # would arrive after the next fixed departure (e.g. the way back)
+            cs: list[Charger] = []
+            h = n.hotel
+            if h is not None and h.charger is not None:
+                c = h.charger
+                kind = "DC" if c.dc else "AC"
+                cc = country_at(info.legs[n.leg], n.route_km)
+                tariff, idle, conf = await self.community.charger_tariff(c.operator, cc, kind, c.power_kw)
+                if c.price_hint:
+                    tariff.price, tariff.currency, tariff.windows = c.price_hint[0], c.price_hint[1], []
+                cs.append(Charger(c.name, kind, c.power_kw, tariff, operator=c.operator, lat=c.lat, lon=c.lon,
+                                  idle_fees=idle, source=f"osm:{c.osm_id}", price_confidence=conf,  # type: ignore[arg-type]
+                                  power_assumed=c.power_assumed))
+            chosen.append((n, cs))
+        if not chosen:
+            return None
+        vtrip, vinfo = with_nights(trip, info, chosen)
+        vctx = replace(ctx, trip=vtrip, warnings=[])
+        out = NightOption(info.variant, [n for n, _ in chosen])
+        for p in plans:
+            v = p.vehicle
+            night = self._plan_ev(vctx, v, vinfo, extras=False) if isinstance(v, EVProfile) \
+                else self._plan_ice(vctx, v, vinfo)
+            out.plans.append(NightPlan(p, night))
+        return out
 
     # ------------------------------------------------------------------ vehicles
     def _home_price(self, ctx: Ctx, ev: EVProfile) -> float:

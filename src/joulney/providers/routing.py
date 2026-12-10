@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from ..geo import cumulative_km, decode_polyline, point_at_km
@@ -59,6 +59,24 @@ class Route:
 
     def point_at(self, km: float) -> tuple[float, float]:
         return point_at_km(self.shape, self.shape_km, km * self.shape_km[-1] / max(self.distance_km, 1e-6))
+
+    def split(self, km: float) -> tuple[Route, Route]:
+        """The route cut at ``km`` (at a segment boundary): up to there, and from there on (km from 0 again)."""
+        cut = next((s.km1 for s in self.segments if s.km1 >= km), self.distance_km)
+        a = [s for s in self.segments if s.km1 <= cut + 1e-9]
+        b = [replace(s, km0=s.km0 - cut, km1=s.km1 - cut) for s in self.segments if s.km1 > cut + 1e-9]
+        geo = cut * self.shape_km[-1] / max(self.distance_km, 1e-6)
+        i = next((j for j, k in enumerate(self.shape_km) if k >= geo), len(self.shape) - 1)
+        mid = Location(lat=self.shape[i][0], lon=self.shape[i][1], name=f"km {cut:.0f}")
+        sa, sb = self.shape[: i + 1], self.shape[i:]
+
+        def part(segs: list[Segment], o: Location, d: Location, shape: list[tuple[float, float]]) -> Route:
+            dist = sum(s.length_km for s in segs)
+            return Route(self.variant, o, d, dist, sum(s.duration_s for s in segs), shape, cumulative_km(shape),
+                         segs, any(s.toll for s in segs),
+                         list(dict.fromkeys(s.country for s in segs if s.country)), self.source)
+
+        return part(a, self.origin, mid, sa), part(b, mid, self.destination, sb)
 
     def reversed(self) -> Route:
         """Approximate the way back by reversing (used only if a dedicated return route is unavailable)."""

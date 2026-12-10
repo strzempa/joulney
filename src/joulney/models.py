@@ -354,6 +354,13 @@ class Trip:
     stay: Stay = field(default_factory=Stay)
     # Further stops before the destination: origin → stops… → destination (→ origin with return_depart).
     stops: list[TripStop] = field(default_factory=list)
+    # Stops on the way back (round trips): destination → return_stops… → origin. Used for the night-on-the-way
+    # variant; not in the configuration yet.
+    return_stops: list[TripStop] = field(default_factory=list)
+    # Suggest a night on the way when a day's leg (stops and breaks included) takes longer than this many hours
+    # or ends after night_if_arrive_after; 0 / None = never.
+    night_after_h: float = 9.0
+    night_if_arrive_after: time | None = time(22, 0)
     currency: str = "PLN"
     lang: str = "pl"
     timezone: str = "Europe/Warsaw"
@@ -366,16 +373,22 @@ class Trip:
     def points(self) -> list[Location]:
         """Every place in driving order, the origin again at the end of a round trip."""
         pts = [self.origin, *(s.location for s in self.stops), self.destination]
-        return [*pts, self.origin] if self.round_trip else pts
+        back = [s.location for s in self.return_stops]
+        return [*pts, *back, self.origin] if self.round_trip else pts
 
     @property
     def departures(self) -> list[datetime]:
         """Departure of each leg (one per pair of consecutive points)."""
         out = [self.depart, *(s.depart for s in self.stops)]
-        return [*out, self.return_depart] if self.return_depart is not None else out
+        if self.return_depart is None:
+            return out
+        return [*out, self.return_depart, *(s.depart for s in self.return_stops)]
 
     def stay_chargers(self, point: int) -> list[Charger]:
         """Chargers at the stay after arriving at ``points[point]``."""
         if 1 <= point <= len(self.stops):
             return self.stops[point - 1].chargers
+        back = point - len(self.stops) - 2
+        if self.round_trip and 0 <= back < len(self.return_stops):
+            return self.return_stops[back].chargers
         return self.stay.chargers

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from ..geo import haversine_km
-from ..models import Charger, EVProfile, ICEProfile
+from ..models import Charger, EnergyTariff, EVProfile, ICEProfile
 from ..providers.routing import Route
 from .breaks import Break
 from .charging import simulate_charge
@@ -205,7 +205,7 @@ class _ChargeTimes:
         self.ev = ev
         self._tables: dict[tuple[float, float], list[float]] = {}
 
-    def minutes(self, power_kw: float, temp_factor: float, a_pct: float, b_pct: float) -> float:
+    def table(self, power_kw: float, temp_factor: float) -> list[float]:
         key = (power_kw, round(temp_factor, 2))
         tab = self._tables.get(key)
         if tab is None:
@@ -215,6 +215,10 @@ class _ChargeTimes:
                 acc += self.ev.battery_kwh * 0.005 / p * 60
                 tab.append(acc)
             self._tables[key] = tab
+        return tab
+
+    def minutes(self, power_kw: float, temp_factor: float, a_pct: float, b_pct: float) -> float:
+        tab = self.table(power_kw, temp_factor)
         return self._at(tab, b_pct) - self._at(tab, a_pct)
 
     @staticmethod
@@ -251,63 +255,90 @@ def _optimal_stops(
     min_kw = ctx.trip.min_charger_kw
     dc_cap = ev.kwh(ev.dc_max_pct)
 
-    # label: (objective, extra hours so far, arrival kWh, previous label key, charge_to at previous)
-    labels: dict[tuple[int, int], tuple[float, float, float, tuple[int, int] | None, float]] = {}
-    for j, c in enumerate(dc):
-        arr = start_kwh - prof.E(c.route_km)
+    # Everything that does not depend on the label, once per charger (this loop runs millions of times).
+    n = len(dc)
+    km = [c.route_km or 0.0 for c in dc]
+    e_at = [prof.E(x) for x in km]
+    h_at = [prof.H(x) for x in km]
+    e_end = prof.E(end_km)
+    to_pct = 100 / ev.battery_kwh
+    hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
+    rate = [ctx.money(1.0, c.currency) for c in dc]
+    fee = [c.session_fee * r for c, r in zip(dc, rate, strict=True)]
+    base_min = [STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60 for c in dc]
+    pen = [hassle + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
+           + (OFF_NETWORK_PENALTY_MIN if ev.charging_networks and not c.in_network(ev.charging_networks) else 0.0)
+           for c in dc]
+    flat_price = [c.tariff.price if isinstance(c.tariff, EnergyTariff) and not c.tariff.windows else None
+                  for c in dc]
+    at = _ChargeTimes._at
+
+    # labels per charger: arrival % -> (objective, extra hours so far, arrival kWh, previous label key,
+    # charge_to at previous)
+    Label = tuple[float, float, float, tuple[int, int] | None, float]
+    labels: list[dict[int, Label]] = [{} for _ in range(n)]
+    for j in range(n):
+        arr = start_kwh - e_at[j]
         if arr >= reserve - 1e-6:
-            labels[(j, round(ev.pct(arr)))] = (0.0, 0.0, arr, None, 0.0)
+            labels[j][round(arr * to_pct)] = (0.0, 0.0, arr, None, 0.0)
     best_end: tuple[float, tuple[int, int], float] | None = None
 
-    def edge(i: int, arr: float, extra_h: float, out: float) -> tuple[float, float]:
-        """(objective, minutes) of charging at dc[i] from arr to out."""
+    def at_stop(i: int, arr: float, extra_h: float) -> tuple[list[float], float, float]:
+        """What charging at dc[i] costs for a car arriving with ``arr`` after ``extra_h`` of stops so far:
+        (charge-time table, its minutes at ``arr``, money per kWh added to the battery)."""
         c = dc[i]
-        plug = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
+        plug = None
         if ev.preconditioning:
             factor = 1.0
         else:
+            plug = depart + timedelta(hours=h_at[i] + extra_h)
             wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, plug)
-            factor = dc_temp_factor(battery_temp_estimate(wx.temp_c, prof.H(c.route_km), False, parked_c))
-        minutes = (STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60
-                   + times.minutes(c.power_kw, factor, ev.pct(arr), ev.pct(out)))
-        money = ctx.money((out - arr) / DC_EFFICIENCY * c.tariff.price_at(plug) + c.session_fee, c.currency)
-        hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
-        penalty = hassle + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
-        if ev.charging_networks and not c.in_network(ev.charging_networks):
-            penalty += OFF_NETWORK_PENALTY_MIN
-        return money + (minutes + penalty) * vot, minutes
+            factor = dc_temp_factor(battery_temp_estimate(wx.temp_c, h_at[i], False, parked_c))
+        price = flat_price[i]
+        if price is None:
+            price = c.tariff.price_at(plug or depart + timedelta(hours=h_at[i] + extra_h))
+        tab = times.table(c.power_kw, factor)
+        return tab, at(tab, arr * to_pct), price * rate[i] / DC_EFFICIENCY
 
-    for i, c in enumerate(dc):
-        mine = [(k, v) for k, v in labels.items() if k[0] == i]
-        for key, (obj, extra_h, arr, _prev, _out) in mine:
+    for i in range(n):
+        for pk, (obj, extra_h, arr, _prev, _out) in list(labels[i].items()):
+            key = (i, pk)
+            tab, a_min, unit = at_stop(i, arr, extra_h)
+
+            def edge(out: float, i: int = i, tab: list[float] = tab, a_min: float = a_min, unit: float = unit,
+                     arr: float = arr) -> tuple[float, float]:
+                minutes = base_min[i] + at(tab, out * to_pct) - a_min
+                return (out - arr) * unit + fee[i] + (minutes + pen[i]) * vot, minutes
+
             # to the destination
-            need = (prof.E(end_km) - prof.E(c.route_km) + target_end) * LAST_STOP_MARGIN
+            need = (e_end - e_at[i] + target_end) * LAST_STOP_MARGIN
             if arr < need <= cap + 1e-6:
                 out = min(cap, max(need, arr + min_step))
-                o, _m = edge(i, arr, extra_h, out)
+                o, _m = edge(out)
                 if best_end is None or obj + o < best_end[0]:
                     best_end = (obj + o, key, out)
             # to a later charger
-            for j in range(i + 1, len(dc)):
-                d = dc[j]
-                if d.route_km <= c.route_km + 0.5:
+            more = bool(charge_more and charge_more[i])
+            full = edge(dc_cap) if more else None
+            for j in range(i + 1, n):
+                if km[j] <= km[i] + 0.5:
                     continue
-                hop = prof.E(d.route_km) - prof.E(c.route_km)
+                hop = e_at[j] - e_at[i]
                 need = hop + reserve
                 if need > cap + 1e-6:
                     break
                 if need <= arr:
                     continue  # no need to stop at c to reach d: that path is covered without this stop
                 out = min(cap, max(need, arr + min_step))
-                outs = [out]
-                if charge_more and charge_more[i] and dc_cap > out + min_step:
-                    outs.append(dc_cap)
-                for out in outs:
-                    o, m = edge(i, arr, extra_h, out)
-                    nkey = (j, round(ev.pct(out - hop)))
+                options = [(out, edge(out))]
+                if full is not None and dc_cap > out + min_step:
+                    options.append((dc_cap, full))
+                for out, (o, m) in options:
+                    nk = round((out - hop) * to_pct)
                     cand = (obj + o, extra_h + m / 60, out - hop, key, out)
-                    if nkey not in labels or cand[0] < labels[nkey][0]:
-                        labels[nkey] = cand
+                    have = labels[j].get(nk)
+                    if have is None or cand[0] < have[0]:
+                        labels[j][nk] = cand
     if best_end is None:
         return None
     plan: list[tuple[Charger, float, bool]] = []
@@ -316,7 +347,7 @@ def _optimal_stops(
     k: tuple[int, int] | None = key
     while k is not None:
         plan.append((dc[k[0]], out, last))
-        _obj, _eh, _arr, prev, prev_out = labels[k]
+        _obj, _eh, _arr, prev, prev_out = labels[k[0]][k[1]]
         k, out, last = prev, prev_out, False
     return plan[::-1]
 

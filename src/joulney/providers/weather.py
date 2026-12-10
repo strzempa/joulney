@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -32,12 +33,18 @@ class WeatherGrid:
     def at(self, lat: float, lon: float, when: datetime) -> WeatherSample:
         if not self.points:
             return WeatherSample(10.0, 0.0, 10.0)
-        i = min(range(len(self.points)), key=lambda k: haversine_km(lat, lon, *self.points[k]))
+        cache = self.__dict__.setdefault("_nearest", {})
+        i = cache.get((lat, lon))
+        if i is None:
+            i = cache[(lat, lon)] = min(range(len(self.points)),
+                                        key=lambda k: haversine_km(lat, lon, *self.points[k]))
         hrs = self.hours[i]
         if not hrs:
             return WeatherSample(10.0, 0.0, 10.0)
         w = when.astimezone(UTC)
-        j = min(range(len(hrs)), key=lambda k: abs((hrs[k] - w).total_seconds()))
+        j = bisect.bisect_left(hrs, w)  # the nearest hour (the earlier one on a tie)
+        if j == len(hrs) or (j > 0 and (w - hrs[j - 1]) <= (hrs[j] - w)):
+            j -= 1
         return self.values[i][j]
 
     def min_temp(self, lat: float, lon: float, start: datetime, end: datetime) -> float:
