@@ -33,6 +33,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Hotels with a charger next to them at the destination (and stops with a night).
 - Wind from the forecast in consumption, with a per-leg summary.
 - Navigation and sharing: Google / Apple / Waze links, GPX, calendar, schedule text, plan link.
+- Chargers near the destination tried automatically and compared with the plan without them.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -77,8 +78,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
 
 Later:
 
-- Destination chargers from OSM near the hotel (AC posts & DC on the outbound route) as automatic candidates,
-  with "closer to the hotel vs faster on the exit road" comparison.
+- ~~Destination chargers from OSM near the hotel~~ – done: AC posts and a DC site within a 1 km walk tried
+  automatically, each EV re-planned with it and compared with the plan without; "Use this charger" in the web
+  app. Left for later: charging at the hotel's own charger for guests (needs hotel data), parking fees.
 - Weekday/time-of-day tariffs for public operators in community data (peak/off-peak, Sunday morning).
 - Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, Tankerkönig / E-Control /
   prix-carburants (station-level fuel prices), ENTSO-E day-ahead prices for other countries.

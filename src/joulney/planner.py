@@ -186,6 +186,21 @@ ALT_SAME_COST = 5.0  # trip currency
 ALT_SAME_MIN = 5.0
 
 
+DEST_RADIUS_M = 1000  # chargers within this walk of the destination are tried for charging during the stay
+DEST_MAX_AC = 2
+DEST_MAX_DC = 1
+DEST_MIN_KW = 3.0
+
+
+@dataclass
+class DestOption:
+    """A charger near the destination, and every EV's plan if it charges there during the stay."""
+
+    charger: Charger
+    walk_m: float
+    plans: list[tuple[VehiclePlan, VehiclePlan]]  # (the plan without it, the plan with it)
+
+
 @dataclass
 class StayHotels:
     """Hotels with a charger around a place where the trip spends a night (the destination, a stop)."""
@@ -206,6 +221,7 @@ class PlanResult:
     fuel_prices: dict[str, dict[str, float]] = field(default_factory=dict)  # country -> fuel -> trip ccy/l
     nights: list[NightOption] = field(default_factory=list)  # the trip with a night on the way, if worth it
     stay_hotels: list[StayHotels] = field(default_factory=list)  # hotels with a charger where the trip stays
+    dest_charging: list[DestOption] = field(default_factory=list)  # chargers near the destination, compared
 
 
     @property
@@ -470,8 +486,11 @@ class Planner:
                     nights.append(opt)
 
         stay_hotels: list[StayHotels] = []
+        dest_charging: list[DestOption] = []
         if has_ev:
             stay_hotels = await self._stay_hotels(ctx, first, plans)
+            if not trip.stay.chargers:
+                dest_charging = await self._dest_charging(ctx, infos, plans, stations)
 
         sources = {
             "geocoding": "OpenStreetMap Nominatim",
@@ -501,7 +520,55 @@ class Planner:
         if nights or stay_hotels:
             sources["hotels"] = "OpenStreetMap Overpass"
         return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
-                          nights, stay_hotels)
+                          nights, stay_hotels, dest_charging)
+
+    async def _dest_charging(self, ctx: Ctx, infos: dict[str, RouteInfo], plans: list[VehiclePlan],
+                             stations: dict | None) -> list[DestOption]:
+        """When no charger at the destination is given: the closest AC posts (and a DC site) within a short walk,
+        and every EV planned again as if it charged there during the stay (when to plug in, what it saves)."""
+        trip = ctx.trip
+        k = len(trip.stops)  # the outbound leg that ends at the destination
+        info = next(iter(infos.values()))
+        if k >= len(info.legs):
+            return []
+        loc = info.legs[k].destination
+        if loc.lat is None or loc.lon is None:
+            return []
+        if stations is not None:
+            near = self.overpass._to_chargers(stations, [(loc.lat, loc.lon)], [0.0], 0, False)
+        else:
+            try:
+                near = await self.overpass.chargers_near(loc.lat, loc.lon, DEST_RADIUS_M)
+            except FetchError:
+                near = []
+        if self.eipa is not None:
+            near = eipa_merge(near, self.eipa.along([(loc.lat, loc.lon)], [0.0], DEST_RADIUS_M, min_kw=0))
+        near = [c for c in near if c.detour_km * 1000 <= DEST_RADIUS_M and c.power_kw >= DEST_MIN_KW]
+        ac = sorted((c for c in near if not c.dc), key=lambda c: (round(c.detour_km * 5), -c.power_kw))
+        dc = sorted((c for c in near if c.dc), key=lambda c: (round(c.detour_km * 3), -c.power_kw))
+        picked = ac[:DEST_MAX_AC] + dc[:DEST_MAX_DC]
+        if not picked:
+            return []
+        self.progress("dest_chargers")
+        cc = loc.country_code
+        out: list[DestOption] = []
+        for c in picked:
+            kind = "DC" if c.dc else "AC"
+            tariff, idle, conf = await self.community.charger_tariff(c.operator, cc, kind, c.power_kw)
+            if c.price_hint:
+                conf = "eipa" if c.osm_id.startswith("eipa:") else "osm"
+                tariff.price, tariff.currency, tariff.windows = c.price_hint[0], c.price_hint[1], []
+            ch = Charger(c.name, kind, c.power_kw, tariff, operator=c.operator, lat=c.lat, lon=c.lon,
+                         idle_fees=idle, source=c.osm_id if c.osm_id.startswith("eipa:") else f"osm:{c.osm_id}",
+                         price_confidence=conf, power_assumed=c.power_assumed,  # type: ignore[arg-type]
+                         stalls=c.capacity)
+            vtrip = replace(trip, stay=replace(trip.stay, chargers=[ch]))
+            vctx = replace(ctx, trip=vtrip, warnings=[])
+            pairs = [(p, self._plan_ev(vctx, p.vehicle, infos[p.variant], extras=False))  # type: ignore[arg-type]
+                     for p in plans if isinstance(p.vehicle, EVProfile) and p.variant in infos]
+            if pairs:
+                out.append(DestOption(ch, c.detour_km * 1000, pairs))
+        return out
 
     async def _price_hotels(self, ctx: Ctx, hotels: list[Hotel], checkin: date, checkout: date) -> None:
         """The stay's dates and a rough room price per night (trip currency, rounded to 10) on every hotel."""

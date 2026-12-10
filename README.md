@@ -37,6 +37,11 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
   charger and the plan counts charging overnight.
+- **Charging at the destination, found for you** – when no destination charger is given, the closest AC
+  posts (and a DC site) within a 1 km walk (OpenStreetMap, EIPA) are tried: every EV is planned again as if
+  it charged there during the stay, and the report compares cost, time and stops with the plan that does not
+  – when to plug in and unplug, the level you leave with, the best choice. In the web app "Use this charger"
+  puts it into the form and plans again.
 - **Navigation and sharing** – every vehicle's plan (and its variant with a night) out of Joulney: a Google
   Maps link per leg with the stops as waypoints (9 per link; a longer leg gets more links), Apple Maps and Waze
   links to each next stop (their links take no waypoints), a GPX file (stops, breaks, the route and the road

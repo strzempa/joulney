@@ -135,6 +135,19 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} do hotelu + {b} następnego dnia{soc}.",
         "night_soc": "; z hotelu wyjeżdżasz z {soc:.0f}%{cost}",
         "night_soc_cost": " (ładowanie w hotelu {cost})",
+        "dest_title": "Ładowanie u celu",
+        "dest_base": "Bez ładowania u celu (plan wyżej): {v} – {cost}, {time}; z celu wyjeżdżasz z {soc:.0f}%.",
+        "dest_opt": "{name} – {kw}{op}, {walk} od celu, {price}/kWh",
+        "dest_plan": "{v}: {cost} ({dcost}), {time} ({dtime}), postojów w trasie {n2} zamiast {n1}; {when}, wyjeżdżasz z {soc:.0f}%.",
+        "dest_when": "podłącz {a}, odłącz {b}", "dest_no_charge": "ładowanie tu się nie przyda",
+        "dest_worse": "{v}: nie opłaca się ({dcost}, {dtime}).",
+        "dest_same": "{v}: bez zmian – i tak lepiej ładować po drodze.",
+        "dest_needed": "{v}: bez niej plan się nie domyka – z nią {cost}, {time}; {when}, wyjeżdżasz z {soc:.0f}%.",
+        "dest_best_needed": "Najlepiej: {name} – {v} dopiero z nią dojedzie.",
+        "dest_best": "Najlepiej: {name} – {v}: {save} taniej i {time} krócej.",
+        "dest_best_cost": "Najlepiej: {name} – {v}: {save} taniej.",
+        "dest_best_time": "Najlepiej: {name} – {v}: {time} krócej.",
+        "dest_hint": "Plan wyżej zakłada, że u celu nie ładujesz. Żeby uwzględniał ładowarkę, wpisz ją jako ładowarkę u celu (w aplikacji przycisk „Użyj”). Ładowarki z OpenStreetMap/EIPA w promieniu {r} m, ceny z danych społecznościowych – sprawdź dostępność na miejscu.",
         "wind_title": "Wiatr na trasie",
         "wind_route": "Trasa {r}:",
         "wind_leg": "{leg}: średnio ~{w} km/h {dir} – {items}.",
@@ -309,6 +322,19 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} to the hotel + {b} the next day{soc}.",
         "night_soc": "; you leave the hotel with {soc:.0f}%{cost}",
         "night_soc_cost": " (charging at the hotel {cost})",
+        "dest_title": "Charging at the destination",
+        "dest_base": "Without charging there (the plan above): {v} – {cost}, {time}; you leave with {soc:.0f}%.",
+        "dest_opt": "{name} – {kw}{op}, {walk} from the destination, {price}/kWh",
+        "dest_plan": "{v}: {cost} ({dcost}), {time} ({dtime}), {n2} stops on the way instead of {n1}; {when}, you leave with {soc:.0f}%.",
+        "dest_when": "plug in {a}, unplug {b}", "dest_no_charge": "charging here would not help",
+        "dest_worse": "{v}: not worth it ({dcost}, {dtime}).",
+        "dest_same": "{v}: no change – charging on the way is still better.",
+        "dest_needed": "{v}: the plan does not work without it – with it {cost}, {time}; {when}, you leave with {soc:.0f}%.",
+        "dest_best_needed": "Best: {name} – only with it does {v} make it.",
+        "dest_best": "Best: {name} – {v}: {save} cheaper and {time} quicker.",
+        "dest_best_cost": "Best: {name} – {v}: {save} cheaper.",
+        "dest_best_time": "Best: {name} – {v}: {time} quicker.",
+        "dest_hint": "The plan above assumes no charging at the destination. To include a charger, enter it as the destination charger (the “Use” button in the web app). Chargers from OpenStreetMap/EIPA within {r} m, prices from community data – check availability there.",
         "wind_title": "Wind on the way",
         "wind_route": "Route {r}:",
         "wind_leg": "{leg}: ~{w} km/h {dir} on average – {items}.",
@@ -686,6 +712,87 @@ def night_lines(res: PlanResult, f: Fmt) -> list[str]:
 
 
 WIND_SHOW_PCT = 2.0
+DEST_BETTER_COST = 1.0  # a destination charger is shown as worth it from this saving…
+DEST_BETTER_MIN = 5.0  # …or this many minutes
+
+
+def _signed_dur(f: Fmt, minutes: float) -> str:
+    return ("+" if minutes >= 0 else "−") + f.dur(abs(minutes))
+
+
+def _n_stops(p: Any) -> int:
+    return sum(len(leg.stops) for leg in p.legs)
+
+
+def _dest_stay(res: PlanResult, p: Any) -> Any:
+    k = len(res.trip.stops)
+    return p.stays[k] if k < len(p.stays) else None
+
+
+def _better(base: Any, alt: Any) -> bool:
+    if not base.feasible:
+        return alt.feasible
+    return alt.feasible and (alt.total_cost <= base.total_cost - DEST_BETTER_COST
+                             or alt.total_min <= base.total_min - DEST_BETTER_MIN) \
+        and alt.total_cost <= base.total_cost + DEST_BETTER_COST and alt.total_min <= base.total_min + DEST_BETTER_MIN
+
+
+def dest_charging(res: PlanResult, f: Fmt) -> dict[str, Any]:
+    """Chargers near the destination compared with the plan that does not charge there."""
+    if not res.dest_charging:
+        return {"base": [], "options": [], "best": None}
+    multi = len({b.variant for o in res.dest_charging for b, _ in o.plans}) > 1
+    name = (lambda p: f.label(p)) if multi else (lambda p: p.vehicle.name)  # noqa: E731
+    base_lines = []
+    for p, _ in res.dest_charging[0].plans:
+        st = _dest_stay(res, p)
+        soc = st.best.soc_departure_pct if st else p.legs[-1].start_level_pct
+        base_lines.append(f.m("dest_base", v=name(p), cost=f.money(p.total_cost), time=f.dur(p.total_min), soc=soc))
+    options, best = [], None
+    for o in res.dest_charging:
+        c = o.charger
+        kw = f.m("kw_assumed", kw=c.power_kw) if c.power_assumed else f"{c.power_kw:.0f}\u00a0kW {c.kind}"
+        op = f" ({c.operator})" if c.operator and c.operator.lower() not in c.name.lower() else ""
+        price = f.money(c.tariff.price) if c.tariff.currency == f.cur else f"{c.tariff.price:.2f} {c.tariff.currency}"
+        head = f.m("dest_opt", name=c.name, kw=kw, op=op, walk=f"{round(o.walk_m / 10) * 10:.0f}\u00a0m", price=price)
+        rows = []
+        for base, alt in o.plans:
+            dcost, dtime = alt.total_cost - base.total_cost, alt.total_min - base.total_min
+            if abs(dcost) < 0.5 and abs(dtime) < 1:
+                rows.append(f.m("dest_same", v=name(base)))
+                continue
+            if not _better(base, alt):
+                rows.append(f.m("dest_worse", v=name(base), dcost=_signed(f, dcost, f.money), dtime=_signed_dur(f, dtime)))
+                continue
+            st = _dest_stay(res, alt)
+            opt = st.best if st else None
+            when = (f.m("dest_when", a=f.t(opt.plug_in), b=f.t(opt.unplug))
+                    if opt and opt.charger is not None and opt.plug_in and opt.unplug else f.m("dest_no_charge"))
+            if not base.feasible:
+                rows.append(f.m("dest_needed", v=name(base), cost=f.money(alt.total_cost), time=f.dur(alt.total_min),
+                                when=when, soc=opt.soc_departure_pct if opt else 0.0))
+                if best is None or best[0] < 1e9:
+                    best = (1e9, c.name, name(base), None, None)
+                continue
+            rows.append(f.m("dest_plan", v=name(base), cost=f.money(alt.total_cost), dcost=_signed(f, dcost, f.money),
+                            time=f.dur(alt.total_min), dtime=_signed_dur(f, dtime), n1=_n_stops(base),
+                            n2=_n_stops(alt), when=when, soc=opt.soc_departure_pct if opt else 0.0))
+            score = -dcost - dtime * 0.5
+            if best is None or score > best[0]:
+                best = (score, c.name, name(base), -dcost, -dtime)
+        options.append({"charger": c, "walk_m": o.walk_m, "head": head, "lines": rows})
+    best_line = None
+    if best is not None:
+        _, cname, v, save, quick = best
+        if save is None:
+            best_line = f.m("dest_best_needed", name=cname, v=v)
+        elif save >= DEST_BETTER_COST and quick >= DEST_BETTER_MIN:
+            best_line = f.m("dest_best", name=cname, v=v, save=f.money(save), time=f.dur(quick))
+        elif save >= DEST_BETTER_COST:
+            best_line = f.m("dest_best_cost", name=cname, v=v, save=f.money(save))
+        else:
+            best_line = f.m("dest_best_time", name=cname, v=v, time=f.dur(quick))
+    return {"base": base_lines, "options": options, "best": best_line}
 
 
 def wind_lines(res: PlanResult, f: Fmt) -> list[str]:
@@ -1155,6 +1262,17 @@ def render_text(res: PlanResult) -> str:
     if nights:
         lines += [f.m("night_title"), *["  " + x if x.startswith("   ↳") else "  • " + x for x in nights],
                   "  " + f.m("night_note"), ""]
+    dc = dest_charging(res, f)
+    if dc["options"]:
+        from .planner import DEST_RADIUS_M
+
+        lines.append(f.m("dest_title"))
+        lines += ["  • " + x for x in dc["base"]]
+        for o in dc["options"]:
+            lines += ["  • " + o["head"] + ":", *["     ↳ " + x for x in o["lines"]]]
+        if dc["best"]:
+            lines.append("  » " + dc["best"])
+        lines += ["  " + f.m("dest_hint", r=DEST_RADIUS_M), ""]
     wind = wind_lines(res, f)
     if wind:
         note = [] if "weather_proxy" in res.warnings else ["  " + f.m("wind_note")]
@@ -1307,6 +1425,29 @@ def _hotel_dict(h: Any) -> dict[str, Any] | None:
                                                "distance_m": round(h.charger_m or 0.0)}}
 
 
+def _dest_dict(res: PlanResult, f: Fmt) -> dict[str, Any] | None:
+    from .planner import DEST_RADIUS_M
+
+    dc = dest_charging(res, f)
+    if not dc["options"]:
+        return None
+    return {
+        "base_lines": dc["base"], "best": dc["best"], "note": f.m("dest_hint", r=DEST_RADIUS_M),
+        "options": [{
+            "name": o["charger"].name, "operator": o["charger"].operator, "kind": o["charger"].kind,
+            "power_kw": o["charger"].power_kw, "power_assumed": o["charger"].power_assumed,
+            "price_per_kwh": o["charger"].tariff.price, "currency": o["charger"].tariff.currency,
+            "lat": o["charger"].lat, "lon": o["charger"].lon, "walk_m": round(o["walk_m"]),
+            "head": o["head"], "lines": o["lines"],
+            "plans": [{"vehicle": b.vehicle.name, "route": b.variant, "cost_total": round(a.total_cost, 2),
+                       "cost_delta": round(a.total_cost - b.total_cost, 2), "time_min": round(a.total_min),
+                       "time_delta_min": round(a.total_min - b.total_min), "stops": _n_stops(a),
+                       "stops_base": _n_stops(b)} for b, a in next(x for x in res.dest_charging
+                                                                   if x.charger is o["charger"]).plans],
+        } for o in dc["options"]],
+    }
+
+
 def _night_dict(o: Any) -> dict[str, Any]:
     return {
         "variant": o.variant,
@@ -1423,6 +1564,7 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "nights": [_night_dict(o) for o in res.nights],
         "night_lines": night_lines(res, f),
         "night_note": f.m("night_note") if res.nights else None,
+        "dest_charging": _dest_dict(res, f),
         "wind_lines": wind_lines(res, f),
         "wind_note": f.m("wind_note") if wind_lines(res, f) and "weather_proxy" not in res.warnings else None,
         "stay_hotels": [{"point": sh.point, "place": place(sh.place),

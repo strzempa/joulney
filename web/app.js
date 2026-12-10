@@ -16,7 +16,7 @@ const T = {
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
     prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu", wind: "Wiatr na trasie",
-    export: "Nawigacja i udostępnianie", exportPlan: "Plan:", exShare: "Wyślij plan pasażerom", exGpx: "Pobierz GPX",
+    dest: "Ładowanie u celu", useCharger: "Użyj tej ładowarki", export: "Nawigacja i udostępnianie", exportPlan: "Plan:", exShare: "Wyślij plan pasażerom", exGpx: "Pobierz GPX",
     exIcs: "Dodaj do kalendarza (.ics)", exShared: "Skopiowano – wklej w czacie", withNight: "z noclegiem",
     exportHint: "Postoje jako punkty pośrednie. Google Maps otworzy cały odcinek naraz; Apple Mapy i Waze nie przyjmują punktów pośrednich w linku, więc mają link do każdego kolejnego postoju. GPX wgrasz do OsmAnd, Organic Maps, Garmina albo nawigacji w aucie.",
     apple: "Apple Mapy", waze: "Waze", google: "Google Maps",
@@ -66,7 +66,7 @@ const T = {
       routing: "Wyznaczam trasy…", countries: "Sprawdzam kraje na trasie…",
       weather: "Pobieram pogodę, kursy walut i ceny paliw…",
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
-      simulation: "Symuluję jazdę, ładowanie i noc…", night: "Szukam noclegu z ładowarką po drodze…", stay_hotels: "Szukam hoteli z ładowarką na miejscu…" },
+      simulation: "Symuluję jazdę, ładowanie i noc…", night: "Szukam noclegu z ładowarką po drodze…", stay_hotels: "Szukam hoteli z ładowarką na miejscu…", dest_chargers: "Liczę ładowanie przy celu…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje i przerwy",
     planB: "Plan B", stress: "Czy na pewno dojadę?", subs: "Abonament na ten wyjazd?", alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
     altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
@@ -88,7 +88,7 @@ const T = {
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
     prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay", wind: "Wind on the way",
-    export: "Navigation and sharing", exportPlan: "Plan:", exShare: "Send the plan to passengers", exGpx: "Download GPX",
+    dest: "Charging at the destination", useCharger: "Use this charger", export: "Navigation and sharing", exportPlan: "Plan:", exShare: "Send the plan to passengers", exGpx: "Download GPX",
     exIcs: "Add to calendar (.ics)", exShared: "Copied – paste it into a chat", withNight: "with a night",
     exportHint: "Stops as waypoints. Google Maps opens a whole leg at once; Apple Maps and Waze take no waypoints in a link, so they get a link to each next stop. Load the GPX into OsmAnd, Organic Maps, a Garmin or the car's navigation.",
     apple: "Apple Maps", waze: "Waze", google: "Google Maps",
@@ -138,7 +138,7 @@ const T = {
       routing: "Routing…", countries: "Checking countries on the route…",
       weather: "Fetching weather, exchange rates and fuel prices…",
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
-      simulation: "Simulating driving, charging and the night…", night: "Looking for a hotel with a charger on the way…", stay_hotels: "Looking for hotels with a charger where you stay…" },
+      simulation: "Simulating driving, charging and the night…", night: "Looking for a hotel with a charger on the way…", stay_hotels: "Looking for hotels with a charger where you stay…", dest_chargers: "Trying chargers near the destination…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops and breaks",
     planB: "Plan B", stress: "Will I make it?", subs: "A subscription for this trip?", alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
     altsHint: "Click a row to see its stops on the map.",
@@ -604,6 +604,20 @@ function renderResult(r) {
   $("#nightSection").hidden = !nights.length;
   $("#nightLines").innerHTML = nights.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${linkify(esc(x.trim()))}</li>`).join("");
   $("#nightNote").textContent = r.night_note || "";
+  const dc = r.dest_charging;
+  $("#destSection").hidden = !dc;
+  if (dc) {
+    const li = (x, cls = "") => `<li class="${cls}">${esc(x)}</li>`;
+    $("#destLines").innerHTML = [
+      ...dc.base_lines.map((x) => li(x)),
+      ...dc.options.map((o, k) => `<li><strong>${esc(o.head)}</strong>${o.kind === "AC" && o.power_kw <= 50
+        ? ` <button type="button" class="quiet use-charger" data-k="${k}">${esc(t("useCharger"))}</button>` : ""}</li>`
+        + o.lines.map((x) => li("↳ " + x, "sub")).join("")),
+      dc.best ? li("» " + dc.best) : "",
+    ].join("");
+    $("#destNote").textContent = dc.note || "";
+    $$("#destLines .use-charger").forEach((b) => b.addEventListener("click", () => useDestCharger(dc.options[Number(b.dataset.k)])));
+  }
   const wind = r.wind_lines || [];
   $("#windSection").hidden = !wind.length;
   $("#windLines").innerHTML = wind.map((x) => `<li>${esc(x)}</li>`).join("");
@@ -765,6 +779,19 @@ function tripUrl(form) {
 function share() {
   navigator.clipboard?.writeText(tripUrl(readForm()));
   flash($("#shareBtn"), t("shared"));
+}
+
+// A charger found near the destination → the form's destination charger, and plan again
+function useDestCharger(o) {
+  const f = $("#form");
+  f.has_charger.checked = true;
+  $("#chargerFields").hidden = false;
+  f.ch_name.value = o.name;
+  f.ch_power.value = Math.min(50, Math.round(o.power_kw * 10) / 10);
+  f.ch_price.value = Math.round(o.price_per_kwh * 100) / 100;
+  f.ch_currency.value = o.currency;
+  save();
+  f.requestSubmit();
 }
 
 // ---------------------------------------------------------------- export: navigation, GPX, calendar, sharing

@@ -644,3 +644,48 @@ def test_wind_from_the_forecast():
     assert legs[90.0].energy_used > legs[None].energy_used > legs[270.0].energy_used
     assert legs[90.0].wind_energy > 0 > legs[270.0].wind_energy and legs[None].wind_energy == 0
     assert round(legs[90.0].headwind_kmh) == 25 and legs[None].headwind_kmh == 0
+
+
+def test_chargers_near_the_destination():
+    import asyncio
+
+    from joulney.engine.context import Ctx
+    from joulney.planner import Planner
+    from joulney.providers.chargers import Overpass
+    from joulney.providers.community import CommunityData
+    from joulney.providers.fx import Rates
+    from joulney.report import Fmt, dest_charging, render_text
+
+    from .offline import fake_plan, flat_weather
+
+    trip = trip_from_dict({"lang": "pl", "trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00",
+                                                  "return_depart": "2026-12-13T10:00"},
+                           "vehicles": [{"preset": "vw-id4-77"}]})
+    res = asyncio.run(fake_plan(None, trip))
+    ctx = Ctx(trip, flat_weather(-2.0, trip.depart), Rates({"PLN": 1.0, "EUR": 4.25}))
+    stations = {"elements": [  # the destination of the fake route is at 52.0, 23.0
+        {"type": "node", "id": 1, "lat": 52.003, "lon": 23.0,
+         "tags": {"amenity": "charging_station", "name": "Post by the hotel", "socket:type2:output": "22 kW"}},
+        {"type": "node", "id": 2, "lat": 52.05, "lon": 23.0,  # ~5.6 km: too far to walk
+         "tags": {"amenity": "charging_station", "name": "Far away", "socket:type2:output": "22 kW"}},
+    ]}
+    p = Planner.__new__(Planner)
+    p.progress = lambda *_: None
+    p.overpass = Overpass(None)
+    p.community = CommunityData(None)
+    p.eipa = None
+    p.subscription_data = None
+    opts = asyncio.run(p._dest_charging(ctx, res.routes, res.plans, stations))
+    assert [o.charger.name for o in opts] == ["Post by the hotel"]
+    o = opts[0]
+    assert o.charger.kind == "AC" and o.charger.power_kw == 22 and 300 < o.walk_m < 360
+    base, alt = o.plans[0]
+    # the fake way back has no charger within reach of what is left: only charging overnight makes it work
+    assert not base.feasible and alt.feasible
+    assert alt.stays[0].best.charger is not None and alt.stays[0].best.soc_departure_pct > 60
+    res.dest_charging = opts
+    dc = dest_charging(res, Fmt("pl", "PLN"))
+    assert dc["best"] == "Najlepiej: Post by the hotel – Volkswagen ID.4 Pro 77 kWh dopiero z nią dojedzie."
+    line = dc["options"][0]["lines"][0]
+    assert "bez niej plan się nie domyka" in line and "podłącz sob" in line
+    assert "Ładowanie u celu" in render_text(res)
