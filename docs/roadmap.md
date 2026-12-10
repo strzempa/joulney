@@ -35,6 +35,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Navigation and sharing: Google / Apple / Waze links, GPX, calendar, schedule text, plan link.
 - Chargers near the destination tried automatically and compared with the plan without them.
 - Time-of-day prices at public chargers (e.g. a night tariff): used in the plan, a note at the stop.
+- Plug-in hybrids: EV / Hold modes, charging where it pays, ways to charge compared, presets.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -89,6 +90,9 @@ Later:
 - Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, Tankerkönig / E-Control /
   prix-carburants (station-level fuel prices), ENTSO-E day-ahead prices for other countries.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.
-- Hybrids/PHEV, payload.
+- ~~Plug-in hybrids~~ – done: battery spent where it saves the most fuel (EV / Hold modes), charging at home,
+  during stays (AC / DC, nearby chargers found), DC on the way when it pays, every way to charge compared,
+  presets. Left for later: full hybrids without a plug (a preset with a low consumption table works today),
+  blended mode at high power, engine heating in hard frost, payload.
 - ~~Web UI~~ – done: PWA on GitHub Pages (Pyodide). Next: Lovelace card.
 - Publish `joulney` to PyPI (required by the Home Assistant manifest) and submit to HACS default.

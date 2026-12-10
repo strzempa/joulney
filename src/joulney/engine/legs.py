@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import bisect
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from ..geo import haversine_km
 from ..models import Charger, EnergyTariff, EVProfile, ICEProfile
@@ -135,6 +136,7 @@ class LegResult:
     break_min: float = 0.0  # breaks + stops stretched to a full break
     wind_energy: float = 0.0  # kWh or litres the wind adds (negative: saves) – included in energy_used
     headwind_kmh: float = 0.0  # average wind against the direction of travel at 10 m (negative: tailwind)
+    phev: Any = None  # plug-in hybrids: battery use on this leg (engine.phev.PhevLeg)
 
     @property
     def stop_cost(self) -> float:
@@ -679,9 +681,12 @@ def simulate_ice_leg(
     start_fuel_pct: float,
     direction: Literal["outbound", "return"] = "outbound",
     fills: dict[int, tuple[float, PriceNote | None]] | None = None,
+    litres_by_seg: list[float] | None = None,
+    charge_before: dict[int, Callable[[datetime], Stop]] | None = None,
 ) -> LegResult:
     """One combustion-car leg. ``fills`` (segment index -> fill to litres) comes from ``plan_refuels``; without
-    it the car fills up whenever it would drop below the reserve."""
+    it the car fills up whenever it would drop below the reserve. Plug-in hybrids pass the fuel each segment
+    takes after the battery's share (``litres_by_seg``) and charging stops to make before a segment."""
     tank = ice.tank_l
     fuel = tank * start_fuel_pct / 100
     reserve = tank * ice.reserve_pct / 100
@@ -694,8 +699,17 @@ def simulate_ice_leg(
     for j, s in enumerate(route.segments):
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
+        if charge_before and j in charge_before:
+            st = charge_before[j](t)
+            stops.append(st)
+            stop_h += st.minutes / 60
+            t = st.depart
         litres = ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
-        wind += ice_wind_l(ice, s, wx, ctx.trip.max_speed_kmh)
+        share = 1.0
+        if litres_by_seg is not None:
+            share = litres_by_seg[j] / litres if litres > 1e-9 else 0.0
+            litres = litres_by_seg[j]
+        wind += ice_wind_l(ice, s, wx, ctx.trip.max_speed_kmh) * share
         head += headwind_kmh(s, wx) * s.length_km
         planned = fills.get(j) if fills else None
         if planned is not None or fuel - litres < reserve:

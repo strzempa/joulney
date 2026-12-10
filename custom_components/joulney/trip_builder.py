@@ -90,6 +90,8 @@ def vehicle_dict(hass: HomeAssistant, entry: ConfigEntry, sub: ConfigSubentry) -
         v["start_fuel_pct"] = float(level)
         if d.get(CONF_FUEL_PRICE):
             v["home_fuel_price"] = float(d[CONF_FUEL_PRICE])
+        if PRESETS.get(d[CONF_PRESET], {}).get("type") == "phev":  # charged at home at the entry's tariff
+            v["home_tariff"] = home_tariff(hass, entry)
     if d.get(CONF_CONSUMPTION_SCALE):
         v["consumption_scale"] = float(d[CONF_CONSUMPTION_SCALE])
     return v

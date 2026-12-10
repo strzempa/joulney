@@ -12,7 +12,7 @@ from .engine.legs import PLAN_B_MAX_KM, LegResult, Stop
 from .engine.physics import cold_start_kwh
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
-from .models import EVProfile, ICEProfile
+from .models import EVProfile, ICEProfile, PHEVProfile
 from .planner import ChargingAlternative, PlanResult, VehiclePlan
 
 MSG: dict[str, dict[str, str]] = {
@@ -72,6 +72,31 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
         "ck_queue": "{name} wypada w szczycie ({why}) – licz się z kolejką ~{a}–{b} min{alt}.",
         "ck_queue_alt": " albo jedź do {name}",
+        "phev_leg": "   ↳ bateria {a:.0f}% → {b:.0f}%: ~{km:.0f} km na prądzie ({kwh} kWh), reszta jako hybryda ({l} l).",
+        "phev_leg_empty": "   ↳ bateria pusta – cały odcinek jako hybryda ({l} l).",
+        "phev_mode_first": "   ↳ tryb EV od startu{until}, potem hybryda.",
+        "phev_mode_until": " aż do wyczerpania baterii (ok. km {km:.0f})",
+        "phev_mode_all": "   ↳ tryb EV przez cały odcinek – baterii wystarczy.",
+        "phev_modes": "   ↳ EV na: {ev}; poza tym tryb Hold (bateria na później){end}.",
+        "phev_modes_end": ", bateria skończy się ok. km {km:.0f}",
+        "phev_home": "{t} powrót do domu z ~{lvl:.0f}% baku i {soc:.0f}% baterii; w domu paliwo do {start:.0f}% i ładowanie: {cost}.",
+        "phev_title": "Hybryda plug-in – {v}",
+        "phev_sum": "Na prądzie ~{ev:.0f} z {km:.0f} km ({pct:.0f}%), z baterii {kwh} kWh; paliwo {l} l (śr. {cons} l/100 km).",
+        "phev_charged": "Ładowanie: {how}.",
+        "phev_how_home": "w domu ({kwh} kWh po powrocie)", "phev_how_stays": "na postoju z noclegiem {kwh} kWh",
+        "phev_how_route": "DC w trasie {kwh} kWh", "phev_how_none": "żadne – jedziesz jako zwykła hybryda",
+        "phev_found": "Ładowarka przy celu znaleziona automatycznie: {name}, {walk} m pieszo.",
+        "phev_nw_dest": "Ładowanie u celu się tu nie opłaca – prąd kosztowałby więcej niż paliwo, które by zastąpił (litr ~{fuel}).",
+        "phev_nw_route_dc": "Postój DC w trasie się nie opłaca – przy małej baterii czas i cena prądu przeważają nad paliwem.",
+        "phev_gain": "Tryby z planu (EV tam, gdzie prąd daje najwięcej, Hold gdzie indziej) oszczędzają ~{l} l ({money}) względem jazdy na prądzie od startu.",
+        "phev_opts": "Sposoby ładowania (koszt całej podróży, czas, km na prądzie):",
+        "phev_opt": "{name}: {cost} ({d}), {time}, na prądzie ~{km:.0f} km{mark}",
+        "phev_opt_plan": " ← plan",
+        "phev_c_none": "bez ładowania", "phev_c_home": "dom", "phev_c_dest_ac": "AC u celu", "phev_c_dest_dc": "DC u celu",
+        "phev_c_route_dc": "DC w trasie",
+        "phev_note": "Tryb Hold (zachowanie baterii) i tryb EV włączysz przyciskiem lub w menu jazdy; na prądzie auto jedzie do ~{v:.0f} km/h. Ładowanie DC w trasie rzadko się opłaca przy małej baterii – paliwo tankujesz w 10 minut.",
+        "ck_phev_home": "Naładuj baterię do {soc:.0f}% w domu (taryfa {price}/kWh).",
+        "ck_phev_hold": "Na trasie włączaj tryby według planu (EV / Hold).",
         "tou_cheap": "   ↳ tańsze godziny {win}{days}: {cheap}/kWh zamiast {usual} – oszczędzasz ~{save}.",
         "tou_wait": "   ↳ od {at} tańsze godziny {win}{days}: {cheap}/kWh zamiast {now} – podłączenie wtedy (+{m:.0f} min) oszczędzi ~{save}{worth}.",
         "tou_worth": ", opłaca się", "tou_break": " – warto, jeśli i tak robisz dłuższą przerwę",
@@ -263,6 +288,31 @@ MSG: dict[str, dict[str, str]] = {
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
         "ck_queue": "{name} falls in a peak ({why}) – expect a queue of ~{a}–{b} min{alt}.",
         "ck_queue_alt": " or go to {name}",
+        "phev_leg": "   ↳ battery {a:.0f}% → {b:.0f}%: ~{km:.0f} km on electricity ({kwh} kWh), the rest as a hybrid ({l} l).",
+        "phev_leg_empty": "   ↳ battery empty – the whole leg as a hybrid ({l} l).",
+        "phev_mode_first": "   ↳ EV mode from the start{until}, then hybrid.",
+        "phev_mode_until": " until the battery is empty (around km {km:.0f})",
+        "phev_mode_all": "   ↳ EV mode all the way – the battery lasts.",
+        "phev_modes": "   ↳ EV on: {ev}; elsewhere Hold mode (battery saved for later){end}.",
+        "phev_modes_end": ", the battery runs out around km {km:.0f}",
+        "phev_home": "{t} home with ~{lvl:.0f}% fuel and {soc:.0f}% battery; at home fuel to {start:.0f}% and charging: {cost}.",
+        "phev_title": "Plug-in hybrid – {v}",
+        "phev_sum": "~{ev:.0f} of {km:.0f} km on electricity ({pct:.0f}%), {kwh} kWh from the battery; fuel {l} l (avg {cons} l/100 km).",
+        "phev_charged": "Charging: {how}.",
+        "phev_how_home": "at home ({kwh} kWh after the trip)", "phev_how_stays": "during a stay {kwh} kWh",
+        "phev_how_route": "DC on the way {kwh} kWh", "phev_how_none": "none – you drive it as a plain hybrid",
+        "phev_found": "Charger near the destination found for you: {name}, {walk} m walk.",
+        "phev_nw_dest": "Charging at the destination does not pay here – the electricity would cost more than the fuel it replaces (~{fuel} a litre).",
+        "phev_nw_route_dc": "A DC stop on the way does not pay – with a small battery the time and the price of electricity outweigh the fuel.",
+        "phev_gain": "The plan's modes (EV where electricity saves the most, Hold elsewhere) save ~{l} l ({money}) against driving on electricity from the start.",
+        "phev_opts": "Ways to charge (cost of the whole trip, time, km on electricity):",
+        "phev_opt": "{name}: {cost} ({d}), {time}, ~{km:.0f} km on electricity{mark}",
+        "phev_opt_plan": " ← plan",
+        "phev_c_none": "no charging", "phev_c_home": "home", "phev_c_dest_ac": "AC at the destination",
+        "phev_c_dest_dc": "DC at the destination", "phev_c_route_dc": "DC on the way",
+        "phev_note": "Hold (battery save) and EV modes are a button or a drive-menu setting; on electricity the car goes up to ~{v:.0f} km/h. DC on the way rarely pays with a small battery – refuelling takes 10 minutes.",
+        "ck_phev_home": "Charge the battery to {soc:.0f}% at home ({price}/kWh).",
+        "ck_phev_hold": "On the way, switch modes as planned (EV / Hold).",
         "tou_cheap": "   ↳ cheaper hours {win}{days}: {cheap}/kWh instead of {usual} – saves ~{save}.",
         "tou_wait": "   ↳ cheaper hours {win}{days} from {at}: {cheap}/kWh instead of {now} – plugging in then (+{m:.0f} min) saves ~{save}{worth}.",
         "tou_worth": ", worth it", "tou_break": " – worth it if you take a longer break anyway",
@@ -1097,6 +1147,80 @@ def _stay_option_text(o: StayOption, f: Fmt) -> str:
                idle=f.money(o.idle_fee), soc=o.soc_departure_pct)
 
 
+def _kwh(f: Fmt, x: float) -> str:
+    return f.n(x)
+
+
+def _phev_leg_lines(leg: LegResult, f: Fmt) -> list[str]:
+    x = leg.phev
+    if x is None:
+        return []
+    if x.kwh < 0.1:
+        return [f.m("phev_leg_empty", l=f.n(round(x.litres, 1)))]
+    out = [f.m("phev_leg", a=x.soc_start_pct, b=x.soc_end_pct, km=x.ev_km, kwh=_kwh(f, x.kwh),
+               l=f.n(round(x.litres, 1)))]
+    ev = [m for m in x.modes if m.ev]
+    if len(ev) == 1 and ev[0].km0 < 1:
+        if x.empty_km is not None:
+            out.append(f.m("phev_mode_first", until=f.m("phev_mode_until", km=x.empty_km)))
+        elif len(x.modes) == 1:
+            out.append(f.m("phev_mode_all"))
+        else:
+            out.append(f.m("phev_mode_first", until=""))
+    elif ev:
+        where = ", ".join(f"km {m.km0:.0f}–{m.km1:.0f}" + (f" ({m.place})" if m.place else "") for m in ev)
+        end = f.m("phev_modes_end", km=x.empty_km) if x.empty_km is not None else ""
+        out.append(f.m("phev_modes", ev=where, end=end))
+    return out
+
+
+def _phev_name(how: list[str], f: Fmt) -> str:
+    return " + ".join(f.m(f"phev_c_{c}") for c in how) if how else f.m("phev_c_none")
+
+
+def phev_lines(p: VehiclePlan, f: Fmt) -> list[str]:
+    """The battery over the whole trip, how it charges, the modes and the other ways to charge."""
+    ph = p.phev
+    if ph is None:
+        return []
+    out = [f.m("phev_sum", ev=ph.ev_km, km=ph.km, pct=100 * ph.ev_km / max(ph.km, 1), kwh=_kwh(f, ph.battery_kwh),
+               l=f.n(round(ph.litres, 1)), cons=f.n(100 * ph.litres / max(ph.km, 1)))]
+    how = []
+    if "home" in ph.charging and ph.kwh_home > 0.05:
+        how.append(f.m("phev_how_home", kwh=_kwh(f, ph.kwh_home)))
+    if ph.kwh_stays > 0.05:
+        how.append(f.m("phev_how_stays", kwh=_kwh(f, ph.kwh_stays)))
+    if ph.kwh_route > 0.05:
+        how.append(f.m("phev_how_route", kwh=_kwh(f, ph.kwh_route)))
+    out.append(f.m("phev_charged", how=", ".join(how) or f.m("phev_how_none")))
+    for name, walk in ph.dest_found:
+        out.append(f.m("phev_found", name=name, walk=f"{round(walk / 10) * 10:.0f}"))
+    for what in ph.not_worth:
+        out.append(f.m(f"phev_nw_{what}", fuel=f.money(ph.fuel_price)))
+    if ph.naive_litres * ph.fuel_price >= 1.0:
+        out.append(f.m("phev_gain", l=f.n(round(ph.naive_litres, 1)), money=f.money(ph.naive_cost)))
+    if len(ph.options) > 1:
+        out.append(f.m("phev_opts"))
+        base = ph.options[0][1]
+        groups: list[tuple[list[str], Any, bool]] = []  # names, plan, holds the plan's own way
+        for how_, q in sorted(ph.options, key=lambda o: (o[1].total_cost, o[1].total_min, len(o[0]))):
+            g = next((x for x in groups if abs(x[1].total_cost - q.total_cost) < 0.5
+                      and abs(x[1].total_min - q.total_min) < 1), None)
+            if g is None:
+                groups.append(([_phev_name(how_, f)], q, q is base))
+            else:
+                g[0].append(_phev_name(how_, f))
+                if q is base:
+                    groups[groups.index(g)] = (g[0], g[1], True)
+        for names, q, mine in groups:
+            out.append("   ↳ " + f.m("phev_opt", name=" / ".join(names), cost=f.money(q.total_cost),
+                                     d=_signed(f, q.total_cost - base.total_cost, f.money), time=f.dur(q.total_min),
+                                     km=q.phev.ev_km if q.phev else 0.0, mark=f.m("phev_opt_plan") if mine else ""))
+    assert isinstance(p.vehicle, PHEVProfile)
+    out.append(f.m("phev_note", v=p.vehicle.ev_max_kmh))
+    return out
+
+
 def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
     v = p.vehicle
     ev = isinstance(v, EVProfile)
@@ -1118,6 +1242,7 @@ def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
                        else f.m("depart_from_ice", t=f.t(leg.depart), place=place(pts[i]), lvl=leg.start_level_pct))
         if ev and leg.warmup_kwh >= WARMUP_SHOW_KWH:
             out.append(_warmup_line(leg, v, f, i == 0))  # type: ignore[arg-type]
+        out += _phev_leg_lines(leg, f)
         out += _speed_lines(p.speed_advice[i] if i < len(p.speed_advice) else None, f)
         out += _leg_lines(leg, p, f)
         if home_leg:
@@ -1131,8 +1256,14 @@ def strategy(p: VehiclePlan, res: PlanResult, f: Fmt) -> list[str]:
         st = p.stays[i] if i < len(p.stays) else None
         if st is not None and ev:
             out += _stay_lines(st, v, f, place(pts[i + 1]) if multi and i < len(p.legs) - 1 else None)
+        elif st is not None and st.best.charger is not None:  # a plug-in hybrid charging during the stay
+            out.append(_stay_option_text(st.best, f))
     last = p.return_leg or (None if p.stays[-1] is not None else p.legs[-1])
-    if last is not None:
+    if last is not None and p.phev is not None:
+        assert isinstance(v, PHEVProfile)
+        out.append(f.m("phev_home", t=f.t(last.arrive), lvl=last.end_level_pct, soc=p.phev.soc_end_pct,
+                       start=v.start_fuel_pct, cost=f.money(p.cost_home)))
+    elif last is not None:
         start = v.start_soc_pct if isinstance(v, EVProfile) else v.start_fuel_pct
         out.append(f.m("home", t=f.t(last.arrive), lvl=last.end_level_pct, start=start, cost=f.money(p.cost_home)))
     return out
@@ -1195,8 +1326,18 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
             ck["ck_return"].append(f.m("ck_precond_back", name=p.return_leg.stops[0].name))
     else:
         assert isinstance(v, ICEProfile)
+        if isinstance(v, PHEVProfile) and p.phev is not None:
+            if "home" in p.phev.charging:
+                ck["ck_before"].append(f.m("ck_phev_home", soc=v.start_soc_pct, price=f.money(
+                    v.home_tariff.cheapest_price())))
+            if any(len([m for m in leg.phev.modes if m.ev]) > 1 or (leg.phev.modes and not leg.phev.modes[0].ev
+                                                                     and any(m.ev for m in leg.phev.modes))
+                   for leg in p.legs if leg.phev is not None):
+                ck["ck_route"].append(f.m("ck_phev_hold"))
         for leg in p.legs:
             for s in leg.stops:
+                if s.kind != "refuel":
+                    continue
                 ck["ck_route"].append(f.m("ck_refuel", where=f"{s.country or '?'} km {s.route_km:.0f}",
                                           price=f.money(s.unit_price)))
     if info.tolls.items:
@@ -1239,7 +1380,7 @@ class BreakEven:
 def break_evens(res: PlanResult) -> list[BreakEven]:
     """For each EV (its cheapest plan): the average charging price on the way at which it costs as much as the
     cheapest combustion car on the same route – with the same stops, everything else unchanged."""
-    ices = [p for p in res.plans if p.vehicle.kind != "ev"]
+    ices = [p for p in res.plans if p.vehicle.kind == "ice"]
     if not ices:
         return []
     out, seen = [], set()
@@ -1313,6 +1454,11 @@ def render_text(res: PlanResult) -> str:
         lines.append(f.m("strategy", v=f.label(p)))
         lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in strategy(p, res, f)]
         lines.append("")
+        ph = phev_lines(p, f)
+        if ph:
+            lines.append(f.m("phev_title", v=f.label(p)))
+            lines += ["  • " + x if not x.startswith("   ↳") else "  " + x for x in ph]
+            lines.append("")
         alts = alternative_lines(p, f)
         nets = getattr(p.vehicle, "charging_networks", None)
         if nets:
@@ -1350,10 +1496,33 @@ def render_text(res: PlanResult) -> str:
 
 
 # ---------------------------------------------------------------------- JSON
+def _phev_dict(p: VehiclePlan, f: Fmt) -> dict[str, Any] | None:
+    ph = p.phev
+    if ph is None:
+        return None
+    return {
+        "charging": ph.charging, "soc_start_pct": round(ph.soc_start_pct), "soc_end_pct": round(ph.soc_end_pct),
+        "battery_kwh": round(ph.battery_kwh, 1), "ev_km": round(ph.ev_km), "km": round(ph.km),
+        "litres": round(ph.litres, 1), "kwh_home": round(ph.kwh_home, 1), "kwh_stays": round(ph.kwh_stays, 1),
+        "kwh_route": round(ph.kwh_route, 1), "modes_saving_litres": round(ph.naive_litres, 2),
+        "modes_saving": round(ph.naive_cost, 2), "dest_found": [{"name": n, "walk_m": round(w)} for n, w in ph.dest_found],
+        "not_worth": ph.not_worth, "lines": phev_lines(p, f),
+        "options": [{"charging": how, "cost_total": round(q.total_cost, 2), "time_min": round(q.total_min),
+                     "ev_km": round(q.phev.ev_km) if q.phev else 0, "litres": round(q.phev.litres, 1) if q.phev else 0,
+                     "plan": q is p} for how, q in ph.options],
+    }
+
+
 def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = None) -> dict[str, Any] | None:
     if leg is None:
         return None
     return {
+        "phev": None if leg.phev is None else {
+            "soc_start_pct": round(leg.phev.soc_start_pct), "soc_end_pct": round(leg.phev.soc_end_pct),
+            "kwh": round(leg.phev.kwh, 1), "ev_km": round(leg.phev.ev_km), "litres": round(leg.phev.litres, 1),
+            "empty_km": None if leg.phev.empty_km is None else round(leg.phev.empty_km),
+            "modes": [{"km0": round(m.km0, 1), "km1": round(m.km1, 1), "mode": "ev" if m.ev else "hold",
+                       "place": m.place} for m in leg.phev.modes]},
         **({"from": frm, "to": to} if frm is not None else {}),
         "depart": leg.depart.isoformat(),
         "arrive": leg.arrive.isoformat(),
@@ -1578,6 +1747,7 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             "subscription_note": f.m("subs_note") if p.subscriptions else None,
             "price_saving": round(p.price_saving, 2),
             "strategy": strategy(p, res, f),
+            "phev": _phev_dict(p, f),
             "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
         })
     cheap, fast = res.cheapest, res.fastest

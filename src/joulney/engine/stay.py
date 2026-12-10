@@ -142,7 +142,7 @@ def plan_stay(
     fc, fm, ok = follow(soc_dep)
     options.append(StayOption("none", None, soc_arrival_pct=soc_arrival_pct, soc_target_pct=soc_arrival_pct,
                               soc_departure_pct=soc_dep, total_with_followup=fc, followup_minutes=fm,
-                              feasible=ok and soc_dep > ev.min_soc_pct / 2))
+                              feasible=ok and soc_dep >= ev.min_soc_pct / 2 - 1e-9))
 
     naive_by: dict[str, StayOption] = {}
     first_plug = arrive + timedelta(minutes=PLUG_WALK_MIN)

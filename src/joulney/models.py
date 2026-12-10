@@ -304,7 +304,42 @@ class ICEProfile:
     kind: Literal["ice"] = "ice"
 
 
-Vehicle = EVProfile | ICEProfile
+PHEV_CHARGING = ("home", "dest_ac", "dest_dc", "route_dc")
+
+
+@dataclass
+class PHEVProfile(ICEProfile):
+    """A plug-in hybrid: a small battery used first where it saves the most fuel, then a hybrid (charge-sustaining)
+    with ``consumption`` as its fuel table. ``charging`` says where it may charge: "home" (full at the start, the
+    electricity to refill counted at home), "dest_ac" / "dest_dc" (at a stay: the given or a nearby charger),
+    "route_dc" (a DC stop on the way when it pays off; needs ``dc_max_kw``)."""
+
+    battery_kwh: float = 15.0  # usable
+    ev_consumption: dict[float, float] = field(default_factory=lambda: {30: 14.0, 50: 15.0, 90: 18.5, 120: 24.0,
+                                                                         140: 29.0})
+    ev_max_kmh: float = 135.0  # above this the engine runs anyway
+    ac_max_kw: float = 3.7
+    dc_max_kw: float = 0.0  # 0 = no DC socket
+    start_soc_pct: float = 100.0
+    heat_pump: bool = False
+    home_tariff: EnergyTariff | DynamicTariff = field(default_factory=lambda: EnergyTariff(1.0))
+    home_charge_efficiency: float = 0.88
+    charging: list[str] = field(default_factory=lambda: ["home", "dest_ac"])
+    kind: Literal["phev"] = "phev"  # type: ignore[assignment]
+
+    def ev_view(self) -> EVProfile:
+        """The car on electricity, for the EV physics, charging and stay code."""
+        dc = self.dc_max_kw or 1.0
+        return EVProfile(
+            name=self.name, battery_kwh=self.battery_kwh, consumption=self.ev_consumption,
+            charge_curve=[(0, dc), (70, dc), (85, dc * 0.6), (100, dc * 0.25)], ac_max_kw=self.ac_max_kw,
+            mass_kg=self.mass_kg, heat_pump=self.heat_pump, standby_w=0.0, sentry_w=0.0,
+            start_soc_pct=self.start_soc_pct, min_soc_pct=0.0, arrival_soc_pct=0.0, dc_max_pct=100.0,
+            preconditioning=False, home_tariff=self.home_tariff, home_charge_efficiency=self.home_charge_efficiency,
+        )
+
+
+Vehicle = EVProfile | ICEProfile  # PHEVProfile is an ICEProfile
 
 
 @dataclass

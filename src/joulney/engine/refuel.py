@@ -53,13 +53,15 @@ class _Point:
     country: str | None
 
 
-def _points(ctx: Ctx, ice: ICEProfile, routes: list[Route], departs: list[datetime]) -> list[_Point]:
+def _points(ctx: Ctx, ice: ICEProfile, routes: list[Route], departs: list[datetime],
+            litres: list[list[float]] | None = None) -> list[_Point]:
     out = []
     for i, (route, depart) in enumerate(zip(routes, departs, strict=False)):
         t = depart
         for j, s in enumerate(route.segments):
             wx = ctx.weather.at(s.lat, s.lon, t)
-            out.append(_Point(i, j, ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh),
+            used = litres[i][j] if litres is not None else ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
+            out.append(_Point(i, j, used,
                               ctx.fuel_price(s.country, ice.fuel)[0], s.country))
             t += timedelta(hours=segment_hours(s, ctx.trip.max_speed_kmh))
     return out
@@ -67,10 +69,11 @@ def _points(ctx: Ctx, ice: ICEProfile, routes: list[Route], departs: list[dateti
 
 def plan_refuels(
     ctx: Ctx, ice: ICEProfile, routes: list[Route], departs: list[datetime], start_pct: float,
-    home_price: float, vot_per_min: float, hassle_min: float,
+    home_price: float, vot_per_min: float, hassle_min: float, litres: list[list[float]] | None = None,
 ) -> RefuelPlan | None:
-    """The price-aware refuelling plan, or None when prices do not differ or it would not save anything."""
-    pts = _points(ctx, ice, routes, departs)
+    """The price-aware refuelling plan, or None when prices do not differ or it would not save anything.
+    ``litres``: fuel per leg and segment when it is not the car's own table (plug-in hybrids)."""
+    pts = _points(ctx, ice, routes, departs, litres)
     if not pts:
         return None
     prices = [p.price for p in pts] + [home_price]

@@ -17,6 +17,13 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
 - **Your car's figures** – for a combustion car pick the fuel (Pb95, Pb98, diesel, LPG) and enter its average
   trip consumption (`avg_consumption_l_100km`, read as the figure at ~110 km/h; speed, frost and rain are
   added on top) and tank size.
+- **Plug-in hybrids (PHEV)** – presets for popular models (RAV4, Golf / Passat eHybrid, Superb iV,
+  Outlander, Sportage, 330e, C 300 e) or your own (`type = "phev"`: usable battery, kWh/100 km on electricity,
+  l/100 km as a hybrid, electric top speed, AC/DC limits). You choose where it may charge (`charging`: `home`,
+  `dest_ac` – during a stay, at the destination or a hotel, `dest_dc`, `route_dc` – a DC stop when it pays); the
+  battery goes where it saves the most fuel (the plan says where to drive in EV and where in Hold mode), a
+  charger near the destination is found for you, charging that does not pay is left out and said so, and the
+  report compares every way to charge with not charging at all – km on electricity and on fuel per leg.
 - **Multi-stop trips** – add stops on the way (`[[trip.stops]]`, or “+ Add a stop” in the web app), e.g.
   Kraków → Poznań → Berlin → home, each with its own departure time and an optional charger for the night;
   how full to arrive at each stop is chosen together with the charging there and on the following legs.
@@ -157,7 +164,8 @@ uv venv && uv pip install -e '.[dev]'
 A trip file is plain TOML – see [examples/poznan-berlin-winter.toml](examples/poznan-berlin-winter.toml):
 origin/destination (address or lat/lon), departure and return times, route variants, the stay (parking,
 Sentry, destination chargers with tariffs and idle-fee rules) and vehicles (presets or full profiles:
-battery, consumption table per speed, charging curve, AC limit, home tariff with time windows or PSE dynamic).
+battery, consumption table per speed, charging curve, AC limit, home tariff with time windows or PSE dynamic;
+plug-in hybrids with `type = "phev"` and `charging = ["home", "dest_ac", "dest_dc", "route_dc"]`).
 
 ## Home Assistant
 

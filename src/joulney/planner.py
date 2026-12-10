@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import partial
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from .engine.breaks import apply_breaks
@@ -24,6 +25,19 @@ from .engine.legs import (
 from .engine.night import MAX_OTHERS as NIGHT_MAX_OTHERS
 from .engine.night import WINDOW_KM as NIGHT_WINDOW_KM
 from .engine.night import NightOption, NightPlan, hotel_departure, nights_needed, rank_hotels, with_nights
+from .engine.phev import (
+    DC_TARGET_PCT,
+    PhevLeg,
+    Saver,
+    allocate,
+    choose_dc,
+    dc_stop_maker,
+    fuel_price,
+    litres_after,
+    modes_of,
+    phev_segments,
+    spend,
+)
 from .engine.refuel import plan_refuels
 from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
@@ -38,6 +52,7 @@ from .models import (
     EVProfile,
     ICEProfile,
     Location,
+    PHEVProfile,
     Trip,
     Vehicle,
     in_network,
@@ -117,6 +132,7 @@ class VehiclePlan:
     subscriptions: list[SubscriptionOffer] = field(default_factory=list)  # would a monthly plan pay off
     stress: StressResult | None = None  # the plan in worse conditions (EVs)
     price_saving: float = 0.0  # fuel bought where it is cheaper vs filling up whenever the reserve is reached
+    phev: PhevPlan | None = None  # plug-in hybrids: battery use, charging, other ways to charge
 
     @property
     def outbound(self) -> LegResult:
@@ -160,6 +176,28 @@ class VehiclePlan:
 
 
 @dataclass
+class PhevPlan:
+    """How a plug-in hybrid's plan uses its battery."""
+
+    charging: list[str]
+    soc_start_pct: float
+    soc_end_pct: float
+    battery_kwh: float  # taken from the battery over the trip
+    ev_km: float
+    km: float
+    litres: float
+    kwh_home: float  # from the grid at home to refill after the trip
+    kwh_stays: float  # charged during stays
+    kwh_route: float  # charged at DC stops on the way
+    naive_litres: float  # more fuel with the same charging if the battery were used from the start until empty
+    naive_cost: float
+    fuel_price: float  # average on the route, trip currency per litre
+    dest_found: list[tuple[str, float]] = field(default_factory=list)  # a nearby charger it uses: name, walk m
+    not_worth: list[str] = field(default_factory=list)  # allowed but left out: "dest", "route_dc"
+    options: list[tuple[list[str], VehiclePlan]] = field(default_factory=list)  # the trip charged other ways
+
+
+@dataclass
 class ChargingAlternative:
     """Another way to charge on the same route: a different objective or a single network."""
 
@@ -185,6 +223,8 @@ MIN_NETWORK_CHARGERS = 2
 ALT_SAME_COST = 5.0  # trip currency
 ALT_SAME_MIN = 5.0
 
+
+PHEV_MODES_MIN_EUR = 1.5  # below this saving a plug-in hybrid simply drives on electricity from the start
 
 DEST_RADIUS_M = 1000  # chargers within this walk of the destination are tried for charging during the stay
 DEST_MAX_AC = 2
@@ -269,6 +309,7 @@ class Planner:
         self.overpass = Overpass(http)
         self.community = CommunityData(http, community_base_url)
         self.subscription_data: dict | None = None  # loaded in plan(); bundled copy when planning directly
+        self.dest_found: list[tuple[Charger, float]] = []  # chargers near the destination (none given), walk m
 
     # ------------------------------------------------------------------ data
     async def _assign_countries(self, route: Route) -> None:
@@ -441,8 +482,10 @@ class Planner:
 
         infos: dict[str, RouteInfo] = {}
         has_ev = any(isinstance(v, EVProfile) for v in trip.vehicles)
+        has_phev = any(isinstance(v, PHEVProfile) for v in trip.vehicles)
+        plug_in = has_ev or has_phev
         stations = None
-        if has_ev:
+        if plug_in:
             self.progress("chargers")
             all_routes = [r for legs in routes.values() for r in legs]
             stations, self.eipa = await asyncio.gather(self._corridor_stations(all_routes), self._eipa(all_routes))
@@ -453,7 +496,7 @@ class Planner:
             toll_cost = sum(ctx.money(i.amount, i.currency) for i in tolls.items)
             chargers: list[list[Charger]] = [[] for _ in legs]
             assumed = False
-            if has_ev:
+            if plug_in:
                 for i, r in enumerate(legs):
                     chargers[i], a = await self._route_chargers(ctx, r, stations)
                     assumed = assumed or a
@@ -468,10 +511,15 @@ class Planner:
             self.subscription_data = await self.community.load("subscriptions.json")
         except (OSError, ValueError):
             self.subscription_data = None
+        self.dest_found = []
+        if plug_in and not trip.stay.chargers:
+            self.dest_found = await self._dest_candidates(ctx, infos, stations)
         self.progress("simulation")
         for v in trip.vehicles:
             for info in infos.values():
-                if isinstance(v, EVProfile):
+                if isinstance(v, PHEVProfile):
+                    plans.append(self._plan_phev(ctx, v, info))
+                elif isinstance(v, EVProfile):
                     plans.append(self._plan_ev(ctx, v, info))
                 else:
                     plans.append(self._plan_ice(ctx, v, info))
@@ -487,10 +535,10 @@ class Planner:
 
         stay_hotels: list[StayHotels] = []
         dest_charging: list[DestOption] = []
-        if has_ev:
+        if plug_in:
             stay_hotels = await self._stay_hotels(ctx, first, plans)
-            if not trip.stay.chargers:
-                dest_charging = await self._dest_charging(ctx, infos, plans, stations)
+        if has_ev and self.dest_found:
+            dest_charging = await self._dest_charging(ctx, infos, plans)
 
         sources = {
             "geocoding": "OpenStreetMap Nominatim",
@@ -502,7 +550,7 @@ class Planner:
         }
         if fuel is not None:
             sources["fuel"] = f"EC Weekly Oil Bulletin {fuel.as_of}"
-        if has_ev:
+        if plug_in:
             sources["chargers"] = "OpenStreetMap Overpass" + (
                 f" + EIPA (UDT) {(self.eipa.generated or '')[:10]}".rstrip() if self.eipa else "")
             sources["charging_prices"] = self.community.origin.get("charging_tariffs.json", "bundled")
@@ -522,10 +570,25 @@ class Planner:
         return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
                           nights, stay_hotels, dest_charging)
 
-    async def _dest_charging(self, ctx: Ctx, infos: dict[str, RouteInfo], plans: list[VehiclePlan],
-                             stations: dict | None) -> list[DestOption]:
+    async def _dest_charging(self, ctx: Ctx, infos: dict[str, RouteInfo], plans: list[VehiclePlan]
+                             ) -> list[DestOption]:
+        """Every EV planned again as if it charged at a charger found near the destination during the stay (when
+        to plug in, what it saves)."""
+        self.progress("dest_chargers")
+        out: list[DestOption] = []
+        for ch, walk in self.dest_found:
+            vtrip = replace(ctx.trip, stay=replace(ctx.trip.stay, chargers=[ch]))
+            vctx = replace(ctx, trip=vtrip, warnings=[])
+            pairs = [(p, self._plan_ev(vctx, p.vehicle, infos[p.variant], extras=False))  # type: ignore[arg-type]
+                     for p in plans if isinstance(p.vehicle, EVProfile) and p.variant in infos]
+            if pairs:
+                out.append(DestOption(ch, walk, pairs))
+        return out
+
+    async def _dest_candidates(self, ctx: Ctx, infos: dict[str, RouteInfo], stations: dict | None
+                               ) -> list[tuple[Charger, float]]:
         """When no charger at the destination is given: the closest AC posts (and a DC site) within a short walk,
-        and every EV planned again as if it charged there during the stay (when to plug in, what it saves)."""
+        with their prices, and how far each is to walk."""
         trip = ctx.trip
         k = len(trip.stops)  # the outbound leg that ends at the destination
         info = next(iter(infos.values()))
@@ -549,9 +612,8 @@ class Planner:
         picked = ac[:DEST_MAX_AC] + dc[:DEST_MAX_DC]
         if not picked:
             return []
-        self.progress("dest_chargers")
         cc = loc.country_code
-        out: list[DestOption] = []
+        out: list[tuple[Charger, float]] = []
         for c in picked:
             kind = "DC" if c.dc else "AC"
             tariff, idle, conf = await self.community.charger_tariff(c.operator, cc, kind, c.power_kw)
@@ -562,12 +624,7 @@ class Planner:
                          idle_fees=idle, source=c.osm_id if c.osm_id.startswith("eipa:") else f"osm:{c.osm_id}",
                          price_confidence=conf, power_assumed=c.power_assumed,  # type: ignore[arg-type]
                          stalls=c.capacity)
-            vtrip = replace(trip, stay=replace(trip.stay, chargers=[ch]))
-            vctx = replace(ctx, trip=vtrip, warnings=[])
-            pairs = [(p, self._plan_ev(vctx, p.vehicle, infos[p.variant], extras=False))  # type: ignore[arg-type]
-                     for p in plans if isinstance(p.vehicle, EVProfile) and p.variant in infos]
-            if pairs:
-                out.append(DestOption(ch, c.detour_km * 1000, pairs))
+            out.append((ch, c.detour_km * 1000))
         return out
 
     async def _price_hotels(self, ctx: Ctx, hotels: list[Hotel], checkin: date, checkout: date) -> None:
@@ -678,8 +735,12 @@ class Planner:
         out = NightOption(info.variant, [n for n, _ in chosen])
         for p in plans:
             v = p.vehicle
-            night = self._plan_ev(vctx, v, vinfo, extras=False) if isinstance(v, EVProfile) \
-                else self._plan_ice(vctx, v, vinfo)
+            if isinstance(v, PHEVProfile):
+                night = self._plan_phev(vctx, v, vinfo, extras=False)
+            elif isinstance(v, EVProfile):
+                night = self._plan_ev(vctx, v, vinfo, extras=False)
+            else:
+                night = self._plan_ice(vctx, v, vinfo)
             out.plans.append(NightPlan(p, night))
         return out
 
@@ -847,6 +908,217 @@ class Planner:
             if stops(fewest) < max(stops(a) for a in pool):
                 fewest.keys.append("fewest_stops")
         return rows + [a for a in extra if a.keys]
+
+    def _plan_phev(self, ctx: Ctx, phev: PHEVProfile, info: RouteInfo, charging: list[str] | None = None,
+                   extras: bool = True) -> VehiclePlan:
+        """A plug-in hybrid: between the places it charges (home, a stay with a charger, a DC stop that pays
+        off) the battery goes where it saves the most fuel; the fuel is bought like a combustion car's."""
+        trip = ctx.trip
+        charging = list(phev.charging if charging is None else charging)
+        pts, deps, n = trip.points, trip.departures, len(info.legs)
+        bat = phev.battery_kwh
+        ev = phev.ev_view()
+        vot = time_value_per_min(ctx)
+        hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
+        home_e = ctx.money(phev.home_tariff.cheapest_price(), phev.home_tariff.currency)
+        home_fuel = phev.home_fuel_price if phev.home_fuel_price is not None else \
+            ctx.fuel_price(trip.origin.country_code, phev.fuel)[0]
+        built = [phev_segments(ctx, phev, r, deps[i], i) for i, r in enumerate(info.legs)]
+        segs = [b[0] for b in built]
+        price = fuel_price(ctx, phev, [s for leg in segs for s in leg], home_fuel)
+        dest_k = len(trip.stops)
+        found = {id(c): (c.name, walk) for c, walk in self.dest_found}
+
+        def stay_pool(i: int) -> list[Charger]:
+            if trip.round_trip and i == n - 1:
+                return []
+            given = trip.stay_chargers(i + 1)
+            return given or ([c for c, _ in self.dest_found] if i == dest_k else [])
+
+        def usable(c: Charger, how: list[str]) -> bool:
+            return (c.kind == "AC" and "dest_ac" in how) or (c.kind != "AC" and "dest_dc" in how
+                                                              and phev.dc_max_kw > 0)
+
+        at_stay = [[c for c in stay_pool(i) if usable(c, charging)] for i in range(n)]
+        start_soc = phev.start_soc_pct if "home" in charging else 0.0
+        fr: list[list[float]] = [[] for _ in range(n)]
+        on: list[list[bool]] = [[] for _ in range(n)]
+        dc_at: dict[int, tuple[int, Callable[[datetime], Any]]] = {}
+        dc_min: dict[int, float] = {}
+        stays: list[StayResult | None] = [None] * n
+        stay_args: dict[int, tuple[Any, datetime, float, Callable[[float], tuple[float, float, bool]]]] = {}
+        soc_leg = [(0.0, 0.0)] * n
+        naive_l = 0.0
+        soc, i = start_soc, 0
+        while i < n:
+            j = i
+            while j < n - 1 and not at_stay[j]:
+                j += 1
+            group = [s for k in range(i, j + 1) for s in segs[k]]
+            b = bat * soc / 100
+            cut = choose_dc(ctx, phev, group, b, info.chargers, price, vot, hassle) \
+                if "route_dc" in charging and phev.dc_max_kw > 0 else None
+            def pools(cut: Any, group: list[Any] = group, b: float = b) -> tuple[Any, ...]:
+                """Electric shares and modes over the group, split at the DC stop; the stop (segment index,
+                level on arrival) or None when the battery would still be too full there."""
+                g_fr: list[float] = []
+                g_on: list[bool] = []
+                left, stop, extra_l = b, None, 0.0
+                for a, z in ([(0, len(group))] if cut is None else [(0, cut.pos), (cut.pos, len(group))]):
+                    part = group[a:z]
+                    if a > 0:
+                        if 100 * left / bat >= DC_TARGET_PCT - 5:
+                            return None
+                        stop = (a, 100 * left / bat)
+                        left = bat * DC_TARGET_PCT / 100
+                    modes, f, rest = allocate(part, left)
+                    nf, n_rest = spend(part, [True] * len(part), left)
+                    extra = sum(litres_after(part, nf)) - sum(litres_after(part, f))
+                    if extra * price < ctx.money(PHEV_MODES_MIN_EUR, "EUR"):  # not worth switching modes for
+                        modes, f, rest = [True] * len(part), nf, n_rest
+                    else:
+                        extra_l += extra
+                    g_fr += f
+                    g_on += modes
+                    left = rest
+                return g_fr, g_on, extra_l, stop
+
+            done = pools(cut) if cut is not None else None
+            if done is None:
+                cut, done = None, pools(None)
+            g_fr, g_on, extra_l, stop = done
+            naive_l += extra_l
+            dc_pos = None
+            if stop is not None and cut is not None:
+                s0 = group[stop[0]]
+                dc_at[s0.leg] = (s0.j, dc_stop_maker(ctx, phev, cut.charger, stop[1], DC_TARGET_PCT, vot, s0.country))
+                dc_min[s0.leg] = cut.minutes
+                dc_pos = stop[0]
+            run, pos = b, 0
+            for k in range(i, j + 1):
+                m = len(segs[k])
+                fr[k], on[k] = g_fr[pos:pos + m], g_on[pos:pos + m]
+                start_k = run
+                for q, s in enumerate(segs[k]):
+                    if dc_pos is not None and pos + q == dc_pos:
+                        run = bat * DC_TARGET_PCT / 100
+                    run -= g_fr[pos + q] * s.kwh
+                soc_leg[k] = (100 * start_k / bat, 100 * max(0.0, run) / bat)
+                pos += m
+            soc = soc_leg[j][1]
+            if at_stay[j]:
+                arrive = built[j][1] + timedelta(minutes=dc_min.get(j, 0.0))
+                last = j == n - 1
+                stay_end = deps[j + 1] if not last else (trip.stay.until or arrive + timedelta(hours=12))
+                nxt: list[Any] = []
+                if not last:
+                    e = j + 1
+                    while e < n - 1 and not at_stay[e]:
+                        e += 1
+                    nxt = [s for k in range(j + 1, e + 1) for s in segs[k]]
+                sv, total_l = Saver(nxt), sum(x.litres for x in nxt)
+
+                def follow(s: float, sv: Saver = sv, total_l: float = total_l, nxt: list[Any] = nxt
+                           ) -> tuple[float, float, bool]:
+                    kwh = bat * s / 100
+                    cost = (total_l - sv.saved(kwh)) * price
+                    ends = not nxt or nxt[-1].leg == n - 1
+                    if ends and "home" in charging:
+                        cost += (bat * start_soc / 100 - max(0.0, kwh - sv.need)) / phev.home_charge_efficiency \
+                            * home_e
+                    return cost, 0.0, True
+
+                here = pts[j + 1]
+                st = plan_stay(ctx, ev, replace(trip.stay, chargers=at_stay[j]), here.lat, here.lon,  # type: ignore[arg-type]
+                               arrive, max(stay_end, arrive), soc, follow)
+                stays[j] = st
+                stay_args[j] = (here, stay_end, soc, follow)
+                soc = st.best.soc_departure_pct
+            i = j + 1
+
+        litres = [litres_after(segs[k], fr[k]) for k in range(n)]
+        refuels = plan_refuels(ctx, phev, info.legs, deps, phev.start_fuel_pct, home_fuel, vot, hassle, litres)
+        legs: list[LegResult] = []
+        level = phev.start_fuel_pct
+        for k, r in enumerate(info.legs):
+            direction = "return" if trip.round_trip and k == n - 1 and k > 0 else "outbound"
+            leg = simulate_ice_leg(ctx, phev, r, deps[k], level, direction, refuels.fills[k] if refuels else None,
+                                   litres[k], {dc_at[k][0]: dc_at[k][1]} if k in dc_at else None)
+            used = [f * s.kwh for f, s in zip(fr[k], segs[k], strict=True)]
+            empty = None
+            if soc_leg[k][1] < 0.5 and any(used):
+                lastq = max(q for q, u in enumerate(used) if u > 0)
+                empty = segs[k][lastq].km0 + segs[k][lastq].km
+            leg.phev = PhevLeg(soc_leg[k][0], soc_leg[k][1], sum(used),
+                               sum(f * s.elig * s.km for f, s in zip(fr[k], segs[k], strict=True)), sum(litres[k]),
+                               modes_of(segs[k], on[k], fr[k]), empty)
+            legs.append(leg)
+            level = leg.end_level_pct
+        legs = [apply_breaks(x, trip.break_every_h, trip.break_min) for x in legs]
+        for j, (here, stay_end, soc_in, follow_j) in stay_args.items():  # again, from the real arrival time
+            arrive = legs[j].arrive
+            stays[j] = plan_stay(ctx, ev, replace(trip.stay, chargers=at_stay[j]), here.lat, here.lon, arrive,
+                                 max(stay_end, arrive), soc_in, follow_j)
+        end_soc = stays[-1].best.soc_departure_pct if stays[-1] is not None else soc_leg[-1][1]
+        kwh_home = bat * (start_soc - end_soc) / 100 / phev.home_charge_efficiency if "home" in charging else 0.0
+        warnings = []
+        if any(deps[k + 1] < legs[k].arrive for k in range(n - 1)):
+            warnings.append("return_before_arrival")
+        result = VehiclePlan(
+            vehicle=phev,
+            variant=info.variant,
+            legs=legs,
+            stays=stays,
+            cost_home=(phev.start_fuel_pct - level) / 100 * phev.tank_l * home_fuel + kwh_home * home_e,
+            cost_en_route=sum(leg.stop_cost for leg in legs),
+            cost_destination=sum(st.best.cost for st in stays if st is not None),
+            cost_tolls=info.toll_cost,
+            warnings=warnings,
+            round_trip=trip.round_trip,
+            price_saving=refuels.saving if refuels else 0.0,
+        )
+        result.phev = PhevPlan(
+            charging=charging, soc_start_pct=start_soc, soc_end_pct=end_soc,
+            battery_kwh=sum(leg.phev.kwh for leg in legs), ev_km=sum(leg.phev.ev_km for leg in legs),
+            km=sum(r.distance_km for r in info.legs), litres=sum(sum(x) for x in litres), kwh_home=kwh_home,
+            kwh_stays=sum(st.best.kwh_grid for st in stays if st is not None),
+            kwh_route=sum(s.amount for leg in legs for s in leg.stops if s.kind == "charge"),
+            naive_litres=naive_l, naive_cost=naive_l * price, fuel_price=price,
+            dest_found=[found[id(st.best.charger)] for st in stays
+                        if st is not None and st.best.charger is not None and id(st.best.charger) in found],
+        )
+        # charging away from home is chosen on estimates – keep it only if the whole plan really comes out better
+        used = {"dest": any(at_stay), "route_dc": bool(dc_at)}  # a stay with a charger splits the battery plan
+        if "route_dc" in charging and phev.dc_max_kw > 0 and not dc_at \
+                and any(c.kind == "DC" for cs in info.chargers for c in cs):
+            result.phev.not_worth.append("route_dc")
+        for what, drop in (("route_dc", ("route_dc",)), ("dest", ("dest_ac", "dest_dc"))):
+            if not used[what]:
+                continue
+            alt = self._plan_phev(ctx, phev, info, [c for c in charging if c not in drop], extras=False)
+            if alt.total_cost + alt.total_min * vot < result.total_cost + result.total_min * vot - 0.01:
+                assert alt.phev is not None
+                alt.phev.charging, alt.phev.not_worth = charging, [*result.phev.not_worth, what]
+                result = alt
+        assert result.phev is not None
+        if used["dest"] and result.phev.kwh_stays < 0.05 and "dest" not in result.phev.not_worth:
+            result.phev.not_worth.append("dest")
+        if extras:
+            pool = [c for k in range(n) for c in stay_pool(k)]
+            combos: list[list[str]] = [[], ["home"]]
+            if any(usable(c, ["dest_ac"]) for c in pool):
+                combos += [["home", "dest_ac"], ["dest_ac"]]
+            if any(usable(c, ["dest_dc"]) for c in pool):
+                combos += [["home", "dest_dc"], ["dest_dc"]]
+            if phev.dc_max_kw > 0 and any(c.kind == "DC" for cs in info.chargers for c in cs):
+                combos.append(["home", "dest_ac", "route_dc"] if any(usable(c, ["dest_ac"]) for c in pool)
+                              else ["home", "route_dc"])
+            opts: list[tuple[list[str], VehiclePlan]] = [(charging, result)]
+            for combo in combos:
+                if set(combo) != set(charging):
+                    opts.append((combo, self._plan_phev(ctx, phev, info, combo, extras=False)))
+            result.phev.options = opts
+        return result
 
     def _plan_ice(self, ctx: Ctx, ice: ICEProfile, info: RouteInfo) -> VehiclePlan:
         trip = ctx.trip

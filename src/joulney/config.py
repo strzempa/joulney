@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from .engine.physics import interp
 from .models import (
+    PHEV_CHARGING,
     Charger,
     DynamicTariff,
     EnergyTariff,
@@ -17,6 +18,7 @@ from .models import (
     ICEProfile,
     IdleFeeRule,
     Location,
+    PHEVProfile,
     Stay,
     TimeWindow,
     Trip,
@@ -144,7 +146,7 @@ def vehicle_from(v: dict[str, Any], currency: str) -> Vehicle:
         if "consumption_scale" in spec:
             ev.consumption = {k: x * float(spec["consumption_scale"]) for k, x in ev.consumption.items()}
         return ev
-    if vtype == "ice":
+    if vtype in ("ice", "phev"):
         if spec.get("fuel", "pb95") not in ("pb95", "pb98", "diesel", "lpg"):
             raise ConfigError(f"Unknown fuel {spec.get('fuel')!r} (pb95 | pb98 | diesel | lpg)")
         table = _table(spec["consumption"])
@@ -154,6 +156,35 @@ def vehicle_from(v: dict[str, Any], currency: str) -> Vehicle:
             table = {k: x * factor for k, x in table.items()}
         elif "consumption_scale" in spec:
             table = {k: x * float(spec["consumption_scale"]) for k, x in table.items()}
+        if vtype == "phev":
+            charging = [str(c) for c in spec.get("charging", ["home", "dest_ac"])]
+            bad = [c for c in charging if c not in PHEV_CHARGING]
+            if bad:
+                raise ConfigError(f"Unknown PHEV charging {bad} ({' | '.join(PHEV_CHARGING)})")
+            ev_table = _table(spec.get("ev_consumption", {30: 14, 50: 15, 90: 18.5, 120: 24, 140: 29}))
+            if "consumption_scale" in spec:
+                ev_table = {k: x * float(spec["consumption_scale"]) for k, x in ev_table.items()}
+            return PHEVProfile(
+                name=spec.get("name", "PHEV"),
+                fuel=spec.get("fuel", "pb95"),
+                tank_l=float(spec.get("tank_l", 45)),
+                consumption=table,
+                mass_kg=float(spec.get("mass_kg", 1800)),
+                start_fuel_pct=float(spec.get("start_fuel_pct", 100)),
+                reserve_pct=float(spec.get("reserve_pct", 12)),
+                home_fuel_price=spec.get("home_fuel_price"),
+                refuel_minutes=float(spec.get("refuel_minutes", 10)),
+                battery_kwh=float(spec.get("battery_kwh", 15)),
+                ev_consumption=ev_table,
+                ev_max_kmh=float(spec.get("ev_max_kmh", 135)),
+                ac_max_kw=float(spec.get("ac_max_kw", 3.7)),
+                dc_max_kw=float(spec.get("dc_max_kw", 0) or 0),
+                start_soc_pct=float(spec.get("start_soc_pct", 100)),
+                heat_pump=bool(spec.get("heat_pump", False)),
+                home_tariff=tariff_from(spec.get("home_tariff", 1.0), currency),
+                home_charge_efficiency=float(spec.get("home_charge_efficiency", 0.88)),
+                charging=charging,
+            )
         return ICEProfile(
             name=spec.get("name", "ICE"),
             fuel=spec.get("fuel", "pb95"),

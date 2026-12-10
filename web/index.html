@@ -246,7 +246,7 @@
       </div>
       <div class="ice-only">
         <div class="row">
-          <label><span data-i18n="fuelType"></span><select class="v-fueltype">
+          <label class="fuel-type"><span data-i18n="fuelType"></span><select class="v-fueltype">
             <option value="pb95" data-i18n="fuel_pb95"></option><option value="pb98" data-i18n="fuel_pb98"></option>
             <option value="diesel" data-i18n="fuel_diesel"></option><option value="lpg" data-i18n="fuel_lpg"></option></select></label>
           <label><span data-i18n="tank"></span><input type="number" inputmode="numeric" class="v-tank" min="20" max="150" step="1"></label>
@@ -254,6 +254,18 @@
         <label class="with-hint"><span data-i18n="avgCons"></span><input type="number" inputmode="decimal" class="v-avg" min="2" max="30" step="0.1">
           <small class="hint" data-i18n="avgConsHint"></small></label>
         <label><span data-i18n="fuelPrice"></span><input type="number" inputmode="decimal" class="v-fuel" step="0.01" min="0" data-i18n-placeholder="fuelPricePh"></label>
+      </div>
+      <div class="phev-only">
+        <div class="row">
+          <label><span data-i18n="phevSoc"></span><input type="number" inputmode="numeric" class="v-soc" min="0" max="100" value="100"></label>
+          <label><span data-i18n="homePrice"></span><input type="number" inputmode="decimal" class="v-phome" step="0.01" min="0" value="1.10"></label>
+        </div>
+        <p class="subhead" data-i18n="phevCharging"></p>
+        <label class="check"><input type="checkbox" class="v-ch" value="home" checked><span data-i18n="phevChHome"></span></label>
+        <label class="check"><input type="checkbox" class="v-ch" value="dest_ac" checked><span data-i18n="phevChDestAc"></span></label>
+        <label class="check dc-only"><input type="checkbox" class="v-ch" value="dest_dc"><span data-i18n="phevChDestDc"></span></label>
+        <label class="check dc-only"><input type="checkbox" class="v-ch" value="route_dc"><span data-i18n="phevChRouteDc"></span></label>
+        <small class="hint" data-i18n="phevHint"></small>
       </div>
       <label class="ev-only with-hint"><span data-i18n="consumptionScale"></span><input type="number" inputmode="decimal" class="v-scale" min="0.5" max="2" step="0.01" value="1.00">
         <small class="hint" data-i18n="scaleHint"></small></label>

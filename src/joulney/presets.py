@@ -52,4 +52,61 @@ PRESETS: dict[str, dict[str, Any]] = {
         "type": "ice", "name": "LPG car", "fuel": "lpg", "tank_l": 45, "mass_kg": 1450,
         "consumption": {50: 7.0, 90: 7.4, 110: 8.3, 130: 9.7, 150: 11.5},
     },
+    # Plug-in hybrids: usable battery, on-board AC / DC charging (0 = no DC), top speed on electricity, kWh/100 km
+    # on electricity and l/100 km as a hybrid once the battery is used (charge-sustaining). Approximate figures from
+    # makers' data and tests.
+    "toyota-rav4-phev": {
+        "type": "phev", "name": "Toyota RAV4 Plug-in Hybrid", "fuel": "pb95", "tank_l": 55, "mass_kg": 1910,
+        "battery_kwh": 16.0, "ac_max_kw": 6.6, "dc_max_kw": 0, "ev_max_kmh": 135,
+        "ev_consumption": {30: 15.5, 50: 16.5, 90: 20.0, 120: 26.0, 140: 31.0},
+        "consumption": {50: 5.0, 90: 5.6, 110: 6.4, 130: 7.6, 150: 9.2},
+    },
+    "vw-golf-ehybrid": {
+        "type": "phev", "name": "Volkswagen Golf eHybrid (2024)", "fuel": "pb95", "tank_l": 40, "mass_kg": 1600,
+        "battery_kwh": 19.7, "ac_max_kw": 11, "dc_max_kw": 40, "ev_max_kmh": 140,
+        "ev_consumption": {30: 13.0, 50: 13.5, 90: 16.5, 120: 21.5, 140: 26.0},
+        "consumption": {50: 5.0, 90: 5.0, 110: 5.6, 130: 6.6, 150: 8.0},
+    },
+    "vw-passat-ehybrid": {
+        "type": "phev", "name": "Volkswagen Passat eHybrid (2024)", "fuel": "pb95", "tank_l": 45, "mass_kg": 1800,
+        "battery_kwh": 19.7, "ac_max_kw": 11, "dc_max_kw": 50, "ev_max_kmh": 140,
+        "ev_consumption": {30: 14.0, 50: 14.5, 90: 17.5, 120: 22.5, 140: 27.0},
+        "consumption": {50: 5.3, 90: 5.3, 110: 5.9, 130: 6.9, 150: 8.3},
+    },
+    "skoda-superb-phev": {
+        "type": "phev", "name": "Škoda Superb iV (2024)", "fuel": "pb95", "tank_l": 45, "mass_kg": 1800,
+        "battery_kwh": 19.7, "ac_max_kw": 11, "dc_max_kw": 50, "ev_max_kmh": 140,
+        "ev_consumption": {30: 14.0, 50: 14.5, 90: 17.5, 120: 22.5, 140: 27.0},
+        "consumption": {50: 5.3, 90: 5.3, 110: 5.9, 130: 6.9, 150: 8.3},
+    },
+    "mitsubishi-outlander-phev": {
+        "type": "phev", "name": "Mitsubishi Outlander PHEV", "fuel": "pb95", "tank_l": 56, "mass_kg": 2100,
+        "battery_kwh": 20.0, "ac_max_kw": 3.7, "dc_max_kw": 30, "ev_max_kmh": 135,
+        "ev_consumption": {30: 17.0, 50: 18.0, 90: 22.0, 120: 28.5, 140: 34.0},
+        "consumption": {50: 6.5, 90: 6.8, 110: 7.6, 130: 8.9, 150: 10.6},
+    },
+    "kia-sportage-phev": {
+        "type": "phev", "name": "Kia Sportage Plug-in Hybrid", "fuel": "pb95", "tank_l": 42, "mass_kg": 1900,
+        "battery_kwh": 12.5, "ac_max_kw": 3.3, "dc_max_kw": 0, "ev_max_kmh": 125,
+        "ev_consumption": {30: 16.0, 50: 17.0, 90: 21.0, 120: 27.0, 140: 32.0},
+        "consumption": {50: 5.8, 90: 6.0, 110: 6.8, 130: 8.0, 150: 9.6},
+    },
+    "bmw-330e": {
+        "type": "phev", "name": "BMW 330e", "fuel": "pb95", "tank_l": 40, "mass_kg": 1740,
+        "battery_kwh": 10.5, "ac_max_kw": 7.4, "dc_max_kw": 0, "ev_max_kmh": 140,
+        "ev_consumption": {30: 14.0, 50: 14.5, 90: 17.5, 120: 22.5, 140: 27.0},
+        "consumption": {50: 5.6, 90: 5.6, 110: 6.2, 130: 7.2, 150: 8.6},
+    },
+    "mercedes-c300e": {
+        "type": "phev", "name": "Mercedes-Benz C 300 e", "fuel": "pb95", "tank_l": 50, "mass_kg": 2040,
+        "battery_kwh": 20.0, "ac_max_kw": 11, "dc_max_kw": 55, "ev_max_kmh": 140,
+        "ev_consumption": {30: 15.0, 50: 15.5, 90: 18.5, 120: 23.5, 140: 28.0},
+        "consumption": {50: 5.8, 90: 5.8, 110: 6.4, 130: 7.4, 150: 8.8},
+    },
+    "generic-phev": {
+        "type": "phev", "name": "Plug-in hybrid (generic)", "fuel": "pb95", "tank_l": 45, "mass_kg": 1800,
+        "battery_kwh": 15.0, "ac_max_kw": 3.7, "dc_max_kw": 0, "ev_max_kmh": 135,
+        "ev_consumption": {30: 14.0, 50: 15.0, 90: 18.5, 120: 24.0, 140: 29.0},
+        "consumption": {50: 5.5, 90: 5.7, 110: 6.4, 130: 7.6, 150: 9.1},
+    },
 }

@@ -16,7 +16,7 @@ const T = {
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
     prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu", wind: "Wiatr na trasie",
-    dest: "Ładowanie u celu", useCharger: "Użyj tej ładowarki", export: "Nawigacja i udostępnianie", exportPlan: "Plan:", exShare: "Wyślij plan pasażerom", exGpx: "Pobierz GPX",
+    dest: "Ładowanie u celu", useCharger: "Użyj tej ładowarki", phev: "Hybryda plug-in", phevSoc: "Bateria na starcie (%)", phevCharging: "Gdzie ładujesz", phevChHome: "W domu przed wyjazdem", phevChDestAc: "AC na postoju z noclegiem (u celu, w hotelu)", phevChDestDc: "DC u celu (szybko przed wyjazdem)", phevChRouteDc: "DC w trasie, jeśli się opłaci", phevHint: "Joulney porówna też inne sposoby ładowania i jazdę bez ładowania.", kindPhev: "hybryda plug-in", export: "Nawigacja i udostępnianie", exportPlan: "Plan:", exShare: "Wyślij plan pasażerom", exGpx: "Pobierz GPX",
     exIcs: "Dodaj do kalendarza (.ics)", exShared: "Skopiowano – wklej w czacie", withNight: "z noclegiem",
     exportHint: "Postoje jako punkty pośrednie. Google Maps otworzy cały odcinek naraz; Apple Mapy i Waze nie przyjmują punktów pośrednich w linku, więc mają link do każdego kolejnego postoju. GPX wgrasz do OsmAnd, Organic Maps, Garmina albo nawigacji w aucie.",
     apple: "Apple Mapy", waze: "Waze", google: "Google Maps",
@@ -88,7 +88,7 @@ const T = {
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
     prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay", wind: "Wind on the way",
-    dest: "Charging at the destination", useCharger: "Use this charger", export: "Navigation and sharing", exportPlan: "Plan:", exShare: "Send the plan to passengers", exGpx: "Download GPX",
+    dest: "Charging at the destination", useCharger: "Use this charger", phev: "Plug-in hybrid", phevSoc: "Battery at the start (%)", phevCharging: "Where you charge", phevChHome: "At home before leaving", phevChDestAc: "AC during a stay (destination, hotel)", phevChDestDc: "DC at the destination (quick, before leaving)", phevChRouteDc: "DC on the way, if it pays", phevHint: "Joulney also compares other ways to charge, and not charging at all.", kindPhev: "plug-in hybrid", export: "Navigation and sharing", exportPlan: "Plan:", exShare: "Send the plan to passengers", exGpx: "Download GPX",
     exIcs: "Add to calendar (.ics)", exShared: "Copied – paste it into a chat", withNight: "with a night",
     exportHint: "Stops as waypoints. Google Maps opens a whole leg at once; Apple Maps and Waze take no waypoints in a link, so they get a link to each next stop. Load the GPX into OsmAnd, Organic Maps, a Garmin or the car's navigation.",
     apple: "Apple Maps", waze: "Waze", google: "Google Maps",
@@ -247,7 +247,8 @@ function presetOptions(select, value) {
     const o = document.createElement("option");
     o.value = key;
     const size = `${p.battery_kwh} kWh`;
-    o.textContent = p.type === "ice" ? t(`iceName_${p.fuel}`) : /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
+    o.textContent = p.type === "ice" ? t(`iceName_${p.fuel}`) : p.type === "phev" ? `${p.name} (PHEV, ${size})`
+      : /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
     select.append(o);
   }
   select.value = value in presets ? value : Object.keys(presets)[0];
@@ -256,12 +257,14 @@ function presetOptions(select, value) {
 function syncVehicleKind(card) {
   const p = presets[$(".preset", card).value];
   const ev = p?.type === "ev";
-  card.dataset.kind = ev ? "ev" : "ice";
-  $(".kind-icon use", card).setAttribute("href", ev ? "#i-ev" : "#i-ice");
+  const phev = p?.type === "phev";
+  card.dataset.kind = ev ? "ev" : phev ? "phev" : "ice";
+  $(".kind-icon use", card).setAttribute("href", ev || phev ? "#i-ev" : "#i-ice");
   $(".sc-only", card).hidden = p?.brand !== "tesla";
+  $$(".dc-only", card).forEach((el) => { el.hidden = !(phev && p.dc_max_kw > 0); });
   if (!ev && p) {
     const fuel = $(".v-fueltype", card);
-    if (FUEL_PRESET[fuel.value] !== $(".preset", card).value) fuel.value = p.fuel;
+    if (!phev && FUEL_PRESET[fuel.value] !== $(".preset", card).value) fuel.value = p.fuel;
     $(".v-avg", card).placeholder = interpTable(p.consumption, 110).toFixed(1);
     $(".v-tank", card).placeholder = p.tank_l;
   }
@@ -293,6 +296,9 @@ function addVehicle(v = {}) {
     save();
   });
   $(".v-scale", card).value = v.scale ?? 1;
+  $(".v-soc", card).value = v.soc ?? 100;
+  $(".v-phome", card).value = v.phome ?? 1.1;
+  if (v.charging) $$(".v-ch", card).forEach((c) => { c.checked = v.charging.includes(c.value); });
   sel.addEventListener("change", () => { syncVehicleKind(card); save(); });
   $(".remove", card).addEventListener("click", () => {
     const next = card.nextElementSibling || card.previousElementSibling;
@@ -347,6 +353,8 @@ function readVehicles() {
     cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, sc: $(".v-sc", c).checked, garage: $(".v-garage", c).checked, fuel: num($(".v-fuel", c).value),
     fuelType: $(".v-fueltype", c).value, avg: num($(".v-avg", c).value), tank: num($(".v-tank", c).value),
     scale: num($(".v-scale", c).value),
+    soc: num($(".v-soc", c).value), phome: num($(".v-phome", c).value),
+    charging: $$(".v-ch", c).filter((x) => x.checked && !x.closest("[hidden]")).map((x) => x.value),
   }));
 }
 
@@ -439,6 +447,14 @@ function toConfig(d) {
           out.home_tariff = { price_per_kwh: v.home ?? 1, currency: d.currency,
             windows: v.cheapHours.split(",").map((h) => ({ hours: h.trim(), price: v.cheap })) };
         } else out.home_tariff = { price_per_kwh: v.home ?? 1, currency: d.currency };
+      } else if (p?.type === "phev") {
+        out.start_fuel_pct = v.level ?? 100;
+        out.start_soc_pct = v.soc ?? 100;
+        out.home_tariff = { price_per_kwh: v.phome ?? 1.1, currency: d.currency };
+        out.charging = v.charging ?? ["home", "dest_ac"];
+        if (v.avg) out.avg_consumption_l_100km = v.avg;
+        if (v.tank) out.tank_l = v.tank;
+        if (v.fuel !== null) out.home_fuel_price = v.fuel;
       } else {
         out.start_fuel_pct = v.level ?? 100;
         out.fuel = v.fuelType || p?.fuel || "pb95";
@@ -576,9 +592,9 @@ function showError(...parts) {
 const money = (x, cur) => new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-GB", { style: "currency", currency: cur }).format(x);
 const dur = (m) => { m = Math.round(m); const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
 
-const icon = (kind) => `<svg aria-hidden="true"><use href="#i-${kind === "ev" ? "ev" : "ice"}"></use></svg>`;
+const icon = (kind) => `<svg aria-hidden="true"><use href="#i-${kind === "ice" ? "ice" : "ev"}"></use></svg>`;
 const routeName = (p) => t("routeNames")[p.route] || p.route;
-const kindText = (p) => `<span class="visually-hidden">(${t(p.kind === "ev" ? "kindEv" : "kindIce")})</span>`;
+const kindText = (p) => `<span class="visually-hidden">(${t(p.kind === "ev" ? "kindEv" : p.kind === "phev" ? "kindPhev" : "kindIce")})</span>`;
 
 function renderResult(r) {
   $("#output").hidden = false;
@@ -640,6 +656,7 @@ function renderResult(r) {
         ${legSummary(p, r)}
         <h3>${t("strategy")}</h3>
         <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
+        ${p.phev ? `<h3>${t("phev")}</h3><ul class="steps">${p.phev.lines.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""}">${esc(s.trim())}</li>`).join("")}</ul>` : ""}
         ${altTable(p, i, r)}
         ${p.stress_lines?.length ? `<h3>${t("stress")}</h3><p class="hint">${esc(p.stress_lines[0])}</p>
           <ul class="steps stress-${esc(p.stress?.status || "ok")}">${p.stress_lines.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
@@ -738,7 +755,7 @@ function drawMap(r, p, alt = null) {
   if (mapLayers) mapLayers.remove();
   mapLayers = L.layerGroup().addTo(map);
   const route = r.routes[p.route];
-  const color = p.kind === "ev" ? "#1f4fa3" : "#c27300";
+  const color = p.kind === "ev" ? "#1f4fa3" : p.kind === "phev" ? "#2f7d5b" : "#c27300";
   const geoms = route.geometries || [route.geometry, route.geometry_back].filter(Boolean);
   const back = Boolean(p.return);
   const lines = geoms.map((g, i) => L.polyline(g, back && i === geoms.length - 1 && i > 0

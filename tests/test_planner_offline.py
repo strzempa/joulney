@@ -675,7 +675,8 @@ def test_chargers_near_the_destination():
     p.community = CommunityData(None)
     p.eipa = None
     p.subscription_data = None
-    opts = asyncio.run(p._dest_charging(ctx, res.routes, res.plans, stations))
+    p.dest_found = asyncio.run(p._dest_candidates(ctx, res.routes, stations))
+    opts = asyncio.run(p._dest_charging(ctx, res.routes, res.plans))
     assert [o.charger.name for o in opts] == ["Post by the hotel"]
     o = opts[0]
     assert o.charger.kind == "AC" and o.charger.power_kw == 22 and 300 < o.walk_m < 360

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from joulney.engine.context import Ctx
 from joulney.http import Http
-from joulney.models import Charger, EnergyTariff, EVProfile, Location, Trip
+from joulney.models import Charger, EnergyTariff, EVProfile, Location, PHEVProfile, Trip
 from joulney.planner import Planner, PlanResult, RouteInfo
 from joulney.providers.community import TollEstimate
 from joulney.providers.fx import Rates
@@ -50,5 +50,8 @@ async def fake_plan(self: Planner, trip: Trip) -> PlanResult:
     p = Planner(Http())
     for v in trip.vehicles:
         for info in infos.values():
-            plans.append(p._plan_ev(ctx, v, info) if isinstance(v, EVProfile) else p._plan_ice(ctx, v, info))
+            if isinstance(v, PHEVProfile):
+                plans.append(p._plan_phev(ctx, v, info))
+            else:
+                plans.append(p._plan_ev(ctx, v, info) if isinstance(v, EVProfile) else p._plan_ice(ctx, v, info))
     return PlanResult(trip, infos, plans, {"test": "offline"}, [], datetime.now(ZoneInfo(trip.timezone)))
