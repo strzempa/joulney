@@ -40,6 +40,7 @@ from .engine.phev import (
 )
 from .engine.refuel import plan_refuels
 from .engine.speed import SpeedAdvice, speed_advice
+from .engine.stations import MAX_OFF_HIGHWAY_KM
 from .engine.stay import StayResult, plan_stay
 from .engine.stress import StressResult, stress_test
 from .engine.subscriptions import SubscriptionOffer, subscription_advice
@@ -66,7 +67,10 @@ from .providers.fuel import FuelPrices, OilBulletin
 from .providers.fx import NBP
 from .providers.geocoding import Nominatim
 from .providers.hotels import STAY_SHOWN, Hotel, hotels_along, hotels_near, room_price_eur
-from .providers.routing import VALHALLA, Route, Valhalla
+from .providers.routing import VALHALLA, Route, Segment, Valhalla
+from .providers.stations import COUNTRIES as STATION_COUNTRIES
+from .providers.stations import FuelStationPrices
+from .providers.stations import along as stations_along
 from .providers.weather import OpenMeteo
 
 _LOGGER = logging.getLogger(__name__)
@@ -305,6 +309,7 @@ class Planner:
         self.weather = OpenMeteo(http)
         self.fx = NBP(http)
         self.fuel = OilBulletin(http)
+        self.stations = FuelStationPrices(http)
         self.pse = PSE(http)
         self.overpass = Overpass(http)
         self.community = CommunityData(http, community_base_url)
@@ -364,6 +369,36 @@ class Planner:
         except FetchError as err:
             _LOGGER.warning("Overpass failed: %s", err)
             return None
+
+    async def _fuel_stations(self, trip: Trip, routes: list[Route], warnings: list[str]) -> list[str]:
+        """Prices at each station near the routes, where a country publishes them (Austria, France); each
+        route gets the stations close to it. Returns the sources used."""
+        stretches: dict[str, list[list[tuple[float, float]]]] = {}
+        for r in routes:
+            pts = resample(r.shape, r.shape_km, 1.0)
+            km = [i * r.distance_km / max(len(pts) - 1, 1) for i in range(len(pts))]
+            for cc in set(r.countries) & set(STATION_COUNTRIES):
+                run: list[tuple[float, float]] = []
+                for p, k in zip(pts, km, strict=False):
+                    seg = _segment_at(r, k)
+                    if seg is not None and seg.country == cc:
+                        run.append(p)
+                    elif run:
+                        stretches.setdefault(cc, []).append(run)
+                        run = []
+                if run:
+                    stretches.setdefault(cc, []).append(run)
+        if not stretches:
+            return []
+        fuels = {v.fuel for v in trip.vehicles if isinstance(v, ICEProfile)}
+        self.progress("fuel_stations")
+        res = await self.stations.along(stretches, fuels, datetime.now(trip.depart.tzinfo))
+        for cc in res.failed:
+            warnings.append(f"fuel_stations_failed:{cc}")
+        for r in routes:
+            samples, sample_km = self._samples(r)
+            r.fuel_stations = stations_along(res.stations, samples, sample_km, MAX_OFF_HIGHWAY_KM)
+        return res.sources
 
     async def _eipa(self, routes: list[Route]) -> EipaStations | None:
         """EIPA snapshot, only when a route passes through Poland."""
@@ -475,6 +510,8 @@ class Planner:
             self.fx.rates(),
             self._fuel_prices() if has_ice else _none(),
         )
+        station_src = await self._fuel_stations(trip, [r for legs in routes.values() for r in legs], warnings) \
+            if has_ice else []
         if "weather_proxy" in weather.notes:
             warnings.append("weather_proxy")
         await self._fill_dynamic_tariffs(trip, tz)
@@ -550,6 +587,8 @@ class Planner:
         }
         if fuel is not None:
             sources["fuel"] = f"EC Weekly Oil Bulletin {fuel.as_of}"
+        if station_src:
+            sources["fuel_stations"] = ", ".join(station_src) + f" {datetime.now(tz):%Y-%m-%d}"
         if plug_in:
             sources["chargers"] = "OpenStreetMap Overpass" + (
                 f" + EIPA (UDT) {(self.eipa.generated or '')[:10]}".rstrip() if self.eipa else "")
@@ -1043,7 +1082,7 @@ class Planner:
         for k, r in enumerate(info.legs):
             direction = "return" if trip.round_trip and k == n - 1 and k > 0 else "outbound"
             leg = simulate_ice_leg(ctx, phev, r, deps[k], level, direction, refuels.fills[k] if refuels else None,
-                                   litres[k], {dc_at[k][0]: dc_at[k][1]} if k in dc_at else None)
+                                   litres[k], {dc_at[k][0]: dc_at[k][1]} if k in dc_at else None, vot)
             used = [f * s.kwh for f, s in zip(fr[k], segs[k], strict=True)]
             empty = None
             if soc_leg[k][1] < 0.5 and any(used):
@@ -1130,12 +1169,12 @@ class Planner:
         else:
             home_price, _ = ctx.fuel_price(trip.origin.country_code, ice.fuel)
         hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
-        refuels = plan_refuels(ctx, ice, info.legs, deps, ice.start_fuel_pct, home_price,
-                               time_value_per_min(ctx), hassle)
+        vot = time_value_per_min(ctx)
+        refuels = plan_refuels(ctx, ice, info.legs, deps, ice.start_fuel_pct, home_price, vot, hassle)
         for i, r in enumerate(info.legs):
             direction = "return" if trip.round_trip and i == len(info.legs) - 1 and i > 0 else "outbound"
             legs.append(simulate_ice_leg(ctx, ice, r, deps[i], level, direction,
-                                         refuels.fills[i] if refuels else None))
+                                         refuels.fills[i] if refuels else None, vot_per_min=vot))
             level = legs[-1].end_level_pct
         legs = [apply_breaks(x, trip.break_every_h, trip.break_min) for x in legs]
         cost_home = (ice.start_fuel_pct - level) / 100 * ice.tank_l * home_price
@@ -1177,3 +1216,10 @@ def _dc_prices(ctx: Ctx, legs: list[Route], chargers: list[list[Charger]]) -> di
 
 async def _none() -> None:
     return None
+
+
+def _segment_at(route: Route, km: float) -> Segment | None:
+    for s in route.segments:
+        if s.km0 <= km < s.km1:
+            return s
+    return route.segments[-1] if route.segments and km >= route.segments[-1].km0 else None

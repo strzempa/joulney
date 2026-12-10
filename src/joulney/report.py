@@ -40,6 +40,16 @@ MSG: dict[str, dict[str, str]] = {
         "start_ice": "{t} start z {lvl:.0f}% baku (śr. spalanie {cons} l/100 km).",
         "kw_assumed": "moc nieznana, przyjęto {kw:.0f} kW",
         "stop_charge": "{t} {name} ({kw}, km {km:.0f}): ładuj {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
+        "stop_refuel_at": "{t} tankowanie: {name} ({cc}, km {km:.0f}, {where}): {l:.0f} l × {price} = {cost}.",
+        "st_on_road": "przy trasie",
+        "st_off": "{d} km od trasy, ~{m:.0f} min zjazdu",
+        "st_e10": "   ↳ cena za E10 – większość aut benzynowych po 2011 r. je przyjmuje (sprawdź klapkę wlewu).",
+        "st_alts": "   ↳ inne w pobliżu: {items}.",
+        "st_alt": "{name} (km {km:.0f}, {where}) {price}/l, {diff} za to tankowanie",
+        "st_today": "Ceny konkretnych stacji ({src}) są z dziś – w dniu wyjazdu mogą być trochę inne.",
+        "w_fuel_stations_failed": "Serwis z cenami stacji ({cc}) nie odpowiedział – tam liczę średnią krajową.",
+        "pn_fill_before_here": "   ↳ do pełna: dalej przy trasie litr kosztuje {price}.",
+        "pn_only_to_station": "   ↳ tylko tyle, by dojechać do tańszej stacji: {where} ({price}/l).",
         "stop_refuel": "{t} tankowanie ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
         "last_stop": "   ↳ ostatni postój przed celem: ładuj tylko do {b:.0f}% – wystarczy na dojazd z ~{arr:.0f}% buforem; powyżej 80% moc spada, a koszt rośnie.",
         "cheaper_here": "   ↳ doładowanie tutaj do {b:.0f}% wychodzi taniej niż dokupienie tej energii u celu lub w drodze powrotnej.",
@@ -259,6 +269,16 @@ MSG: dict[str, dict[str, str]] = {
         "start_ice": "{t} depart with {lvl:.0f}% fuel (avg {cons} l/100 km).",
         "kw_assumed": "power unknown, assuming {kw:.0f} kW",
         "stop_charge": "{t} {name} ({kw}, km {km:.0f}): charge {a:.0f}% → {b:.0f}% (~{m:.0f} min, ~{cost}, {price}/kWh{conf}).",
+        "stop_refuel_at": "{t} refuel: {name} ({cc}, km {km:.0f}, {where}): {l:.0f} l × {price} = {cost}.",
+        "st_on_road": "on the route",
+        "st_off": "{d} km off the route, ~{m:.0f} min detour",
+        "st_e10": "   ↳ the price is for E10 – most petrol cars from 2011 on take it (check the filler flap).",
+        "st_alts": "   ↳ others nearby: {items}.",
+        "st_alt": "{name} (km {km:.0f}, {where}) {price}/l, {diff} for this fill",
+        "st_today": "Station prices ({src}) are today's – on the day of the trip they may differ a little.",
+        "w_fuel_stations_failed": "The station price service ({cc}) did not answer – the national average is used there.",
+        "pn_fill_before_here": "   ↳ fill up: further along the route a litre costs {price}.",
+        "pn_only_to_station": "   ↳ only enough to reach a cheaper station: {where} ({price}/l).",
         "stop_refuel": "{t} refuel ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
         "last_stop": "   ↳ last stop before the destination: charge only to {b:.0f}% – enough to arrive with a ~{arr:.0f}% buffer; above 80% power drops and cost rises.",
         "cheaper_here": "   ↳ topping up to {b:.0f}% here is cheaper than buying that energy at the destination or on the way back.",
@@ -612,6 +632,21 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
                     out.append(f.m("last_stop", b=s.level_out_pct, arr=leg.end_level_pct))
                 else:
                     out.append(f.m("cheaper_here", b=s.level_out_pct))
+        elif s.station is not None:
+            out.append(f.m("stop_refuel_at", t=f.t(s.arrive), name=s.name, cc=s.country or "?", km=s.route_km,
+                           where=_station_where(s.station, f), l=s.amount, price=f.money(s.unit_price),
+                           cost=f.money(s.cost)))
+            if s.station.station.e10 and getattr(v, "fuel", "") == "pb95":
+                out.append(f.m("st_e10"))
+            if s.alternatives:
+                out.append(f.m("st_alts", items="; ".join(
+                    f.m("st_alt", name=c.station.label, km=c.station.route_km, where=_station_where(c, f),
+                        price=f.money(c.price), diff=_signed(f, d, f.money)) for c, d in s.alternatives)))
+            if s.rest_min >= 1:
+                out.append(f.m("rest_stretch", m=s.rest_min))
+            if _lunch(s.arrive):
+                out.append(f.m("lunch"))
+            out += _price_note_lines(s, f)
         else:
             out.append(f.m("stop_refuel", t=f.t(s.arrive), cc=s.country or "?", km=s.route_km, l=s.amount,
                            price=f.money(s.unit_price), cost=f.money(s.cost), conf=conf))
@@ -696,7 +731,17 @@ def _price_note_lines(s: Stop, f: Fmt) -> list[str]:
     n = s.price_note
     if n is None:
         return []
+    if n.kind == "only_to" and n.where:
+        return [f.m("pn_only_to_station", where=n.where, price=f.money(n.unit_price))]
+    if n.kind == "fill_before" and n.country is None:
+        return [f.m("pn_fill_before_here", price=f.money(n.unit_price))]
     return [f.m(f"pn_{n.kind}", cc=_country(n.country, f), price=f.money(n.unit_price))]
+
+
+def _station_where(c: Any, f: Fmt) -> str:
+    if c.extra_min < 0.5:
+        return f.m("st_on_road")
+    return f.m("st_off", d=f"{c.station.off_km:.1f}".replace(".", "," if f.lang == "pl" else "."), m=c.extra_min)
 
 
 def _money0(f: Fmt, x: float) -> str:
@@ -1338,8 +1383,8 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
             for s in leg.stops:
                 if s.kind != "refuel":
                     continue
-                ck["ck_route"].append(f.m("ck_refuel", where=f"{s.country or '?'} km {s.route_km:.0f}",
-                                          price=f.money(s.unit_price)))
+                ck["ck_route"].append(f.m("ck_refuel", where=s.name if s.station else
+                                          f"{s.country or '?'} km {s.route_km:.0f}", price=f.money(s.unit_price)))
     if info.tolls.items:
         items = ", ".join(f"{i.label}{' ×' + str(i.passes) if i.passes > 1 else ''} ({i.amount:.2f} {i.currency})"
                           for i in info.tolls.items)
@@ -1354,6 +1399,8 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
             out.append(f.m("w_weather_proxy"))
         elif w.startswith("chargers_assumed:"):
             out.append(f.m("w_chargers_assumed", v=w.split(":", 1)[1]))
+        elif w.startswith("fuel_stations_failed:"):
+            out.append(f.m("w_fuel_stations_failed", cc=_country(w.split(":", 1)[1], f)))
         elif w.startswith("toll_unknown:"):
             _, cc, km = w.split(":")
             out.append(f.m("w_toll_unknown", cc=cc, km=km))
@@ -1365,6 +1412,8 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
     if any(s.price_confidence == "estimate" for p in res.plans for leg in p.legs
            for s in leg.stops if s.kind == "charge"):
         out.append(f.m("w_price_estimate"))
+    if any(s.station is not None for p in res.plans for leg in p.legs for s in leg.stops):
+        out.append(f.m("st_today", src=res.sources.get("fuel_stations", "")))
     return out
 
 
@@ -1571,7 +1620,9 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                         "unit_price": round(s.queue.quieter.unit_price, 3)}},
                 "price_note": None if s.price_note is None else {
                     "kind": s.price_note.kind, "country": s.price_note.country,
-                    "unit_price": round(s.price_note.unit_price, 3)},
+                    "unit_price": round(s.price_note.unit_price, 3), "where": s.price_note.where},
+                "station": None if s.station is None else _station_dict(s.station),
+                "alternatives": [{**_station_dict(c), "cost_delta": round(d, 2)} for c, d in s.alternatives],
                 "backup": None if s.backup is None else {
                     "name": s.backup.name, "operator": s.backup.operator, "route_km": round(s.backup.route_km, 1),
                     "lat": s.backup.lat, "lon": s.backup.lon, "power_kw": s.backup.power_kw,
@@ -1799,3 +1850,10 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "sources": res.sources,
         "generated": res.generated.isoformat(),
     }
+
+
+def _station_dict(c: Any) -> dict[str, Any]:
+    st = c.station
+    return {"id": st.id, "name": st.label, "lat": st.lat, "lon": st.lon, "route_km": round(st.route_km, 1),
+            "off_km": round(st.off_km, 2), "detour_min": round(c.extra_min, 1), "unit_price": round(c.price, 3),
+            "e10": st.e10, "on_motorway": st.on_motorway, "source": st.source}

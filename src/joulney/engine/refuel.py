@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from .physics import ice_segment_l, segment_hours
+from .stations import TYPICAL_FILL, best, choices
 
 if TYPE_CHECKING:
     from ..models import ICEProfile
@@ -35,6 +36,7 @@ class PriceNote:
     kind: Literal["fill_before", "only_to", "only_home", "charge_before", "charge_less"]
     country: str | None
     unit_price: float  # trip currency per litre / kWh where it is cheaper or dearer
+    where: str | None = None  # station prices: the cheaper station (only_to), or None for "further on"
 
 
 @dataclass
@@ -51,18 +53,24 @@ class _Point:
     litres: float
     price: float
     country: str | None
+    extra_min: float = 0.0  # to reach the station that sets the price, and back
+    where: str | None = None  # that station, where station prices are known
 
 
 def _points(ctx: Ctx, ice: ICEProfile, routes: list[Route], departs: list[datetime],
-            litres: list[list[float]] | None = None) -> list[_Point]:
+            litres: list[list[float]] | None = None, vot_per_min: float = 0.0) -> list[_Point]:
     out = []
     for i, (route, depart) in enumerate(zip(routes, departs, strict=False)):
         t = depart
         for j, s in enumerate(route.segments):
             wx = ctx.weather.at(s.lat, s.lon, t)
             used = litres[i][j] if litres is not None else ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
-            out.append(_Point(i, j, used,
-                              ctx.fuel_price(s.country, ice.fuel)[0], s.country))
+            opts = best(choices(ctx, route, s.km0, s.km1, ice.fuel, t), ice.tank_l * TYPICAL_FILL, vot_per_min)
+            if opts:
+                c = opts[0]
+                out.append(_Point(i, j, used, c.price, s.country, c.extra_min, c.station.label))
+            else:
+                out.append(_Point(i, j, used, ctx.fuel_price(s.country, ice.fuel)[0], s.country))
             t += timedelta(hours=segment_hours(s, ctx.trip.max_speed_kmh))
     return out
 
@@ -73,7 +81,7 @@ def plan_refuels(
 ) -> RefuelPlan | None:
     """The price-aware refuelling plan, or None when prices do not differ or it would not save anything.
     ``litres``: fuel per leg and segment when it is not the car's own table (plug-in hybrids)."""
-    pts = _points(ctx, ice, routes, departs, litres)
+    pts = _points(ctx, ice, routes, departs, litres, vot_per_min)
     if not pts:
         return None
     prices = [p.price for p in pts] + [home_price]
@@ -116,7 +124,7 @@ def plan_refuels(
                 left = to - p.litres
                 if left < reserve - 1e-6:
                     continue
-                cost = buy * p.price + stop_cost if why else 0.0
+                cost = buy * p.price + stop_cost + p.extra_min * vot_per_min if why else 0.0
                 k = round(100 * left / tank)
                 cand: Label = (obj + cost, left, key, None if why is None else (to, why),
                                money + (buy * p.price if why else 0.0))
@@ -130,7 +138,7 @@ def plan_refuels(
     best = cur[end_key][0] - cur[end_key][1] * home_price
     best_money = cur[end_key][4] - cur[end_key][1] * home_price
 
-    simple = _simple(pts, tank, reserve, start, stop_cost, home_price)
+    simple = _simple(pts, tank, reserve, start, stop_cost, home_price, vot_per_min)
     if simple is not None:
         s_obj, s_money, s_stops = simple
         if best > s_obj - ctx.money(MIN_SAVING_EUR, "EUR"):
@@ -154,26 +162,27 @@ def _note(pts: list[_Point], i: int, fill: tuple[float, str], cheaper: list[int 
     here = pts[i].price
     if why == "cheaper" and cheaper[i] is not None and to < tank - 1e-6:
         q = pts[cheaper[i]]  # type: ignore[index]
-        return PriceNote("only_to", q.country, q.price)
+        return PriceNote("only_to", q.country, q.price, q.where)
     if why == "end" and to < tank - 1e-6 and home_price < here * (1 - MIN_SPREAD):
         return PriceNote("only_home", None, home_price)
     if to >= tank - 1e-6:
         for q in pts[i + 1:]:
             if q.price > here * (1 + MIN_SPREAD):
-                return PriceNote("fill_before", q.country, q.price)
+                # a dearer stretch in the same country (station prices): say "further on", not the country
+                return PriceNote("fill_before", q.country if q.country != pts[i].country else None, q.price)
             if q.price < here * (1 - MIN_SPREAD):
                 break
     return None
 
 
 def _simple(pts: list[_Point], tank: float, reserve: float, start: float, stop_cost: float,
-            home_price: float) -> tuple[float, float, int] | None:
+            home_price: float, vot_per_min: float = 0.0) -> tuple[float, float, int] | None:
     """The default rule (fill up when the reserve would be crossed): objective, money, stops."""
     fuel, obj, money, stops = start, 0.0, 0.0, 0
     for p in pts:
         if fuel - p.litres < reserve:
             buy = tank - fuel
-            obj += buy * p.price + stop_cost
+            obj += buy * p.price + stop_cost + p.extra_min * vot_per_min
             money += buy * p.price
             stops += 1
             fuel = tank

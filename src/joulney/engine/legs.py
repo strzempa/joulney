@@ -39,6 +39,7 @@ from .queues import (
     queue_minutes,
 )
 from .refuel import PriceNote
+from .stations import WINDOW_KM, StationChoice, best, choices
 from .tou import TariffNote, stop_note
 
 STOP_OVERHEAD_MIN = 4.0  # parking, plugging in, paying
@@ -104,6 +105,8 @@ class Stop:
     price_note: PriceNote | None = None  # bought more or less here because of prices further on
     queue: QueueRisk | None = None  # charging stops at peak times: the expected wait and a quieter site
     tariff_note: TariffNote | None = None  # time-of-day prices: cheaper hours used, or starting soon
+    station: StationChoice | None = None  # refuelling where station prices are published: the station
+    alternatives: list[tuple[StationChoice, float]] = field(default_factory=list)  # others nearby, cost difference
 
     @property
     def minutes(self) -> float:
@@ -683,6 +686,7 @@ def simulate_ice_leg(
     fills: dict[int, tuple[float, PriceNote | None]] | None = None,
     litres_by_seg: list[float] | None = None,
     charge_before: dict[int, Callable[[datetime], Stop]] | None = None,
+    vot_per_min: float = 0.0,
 ) -> LegResult:
     """One combustion-car leg. ``fills`` (segment index -> fill to litres) comes from ``plan_refuels``; without
     it the car fills up whenever it would drop below the reserve. Plug-in hybrids pass the fuel each segment
@@ -717,12 +721,22 @@ def simulate_ice_leg(
             to = tank if planned is None else min(tank, max(planned[0] + PLAN_MARGIN_L, litres + reserve))
             amount = max(0.0, to - fuel)
             arrive = t
-            leave = t + timedelta(minutes=ice.refuel_minutes)
+            here = best(choices(ctx, route, s.km0, s.km1, ice.fuel, t), amount, vot_per_min)
+            pick = here[0] if here else None
+            extra = pick.extra_min if pick else 0.0
+            alts: list[tuple[StationChoice, float]] = []
+            if pick is not None:
+                price = pick.price
+                near = best(choices(ctx, route, s.km0 - WINDOW_KM, s.km1 + WINDOW_KM, ice.fuel, t), amount, vot_per_min)
+                alts = [(c, c.price * amount - pick.price * amount) for c in near
+                        if c.station.id != pick.station.id][:3]
+            leave = t + timedelta(minutes=ice.refuel_minutes + extra)
             stops.append(
                 Stop(
                     kind="refuel",
-                    name=f"{s.country or ''} {'/'.join(s.names[:1])}".strip() or "fuel station",
-                    route_km=s.km0,
+                    name=pick.station.label if pick else
+                    (f"{s.country or ''} {'/'.join(s.names[:1])}".strip() or "fuel station"),
+                    route_km=pick.station.route_km if pick else s.km0,
                     arrive=arrive,
                     depart=leave,
                     level_in_pct=100 * fuel / tank,
@@ -730,16 +744,18 @@ def simulate_ice_leg(
                     amount=amount,
                     cost=amount * price,
                     unit_price=price,
-                    lat=s.lat,
-                    lon=s.lon,
+                    lat=pick.station.lat if pick else s.lat,
+                    lon=pick.station.lon if pick else s.lon,
                     country=s.country,
-                    price_confidence="national average" if exact else "estimate",
+                    price_confidence="station" if pick else "national average" if exact else "estimate",
                     price_note=planned[1] if planned else None,
+                    station=pick,
+                    alternatives=alts,
                 )
             )
             min_fuel = min(min_fuel, fuel)
             fuel += amount
-            stop_h += ice.refuel_minutes / 60
+            stop_h += (ice.refuel_minutes + extra) / 60
             t = leave
         h = segment_hours(s, ctx.trip.max_speed_kmh)
         fuel -= litres

@@ -36,6 +36,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Chargers near the destination tried automatically and compared with the plan without them.
 - Time-of-day prices at public chargers (e.g. a night tariff): used in the plan, a note at the stop.
 - Plug-in hybrids: EV / Hold modes, charging where it pays, ways to charge compared, presets.
+- Fuel prices at real stations in Austria and France: price plus detour, opening hours, alternatives.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -87,8 +88,12 @@ Later:
   Mobility night tariff, Tesla), priced at the moment of charging, with a note at the stop (cheaper hours used,
   or starting within the hour and whether waiting pays). Left for later: public holidays in windows, more
   operators as they publish fixed hours (send PRs with sources), dynamic ad-hoc prices.
-- Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, Tankerkönig / E-Control /
-  prix-carburants (station-level fuel prices), ENTSO-E day-ahead prices for other countries.
+- ~~Station-level fuel prices~~ – done for Austria (E-Control) and France (prix-carburants): the refuelling plan
+  picks real stations by price plus detour, checks opening hours and shows alternatives nearby. Left for later:
+  Germany (Tankerkönig, needs each user's own free key), Spain and Italy (official data without browser access –
+  a daily snapshot), Slovenia and Croatia, the stations on the map with their prices.
+- Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, ENTSO-E day-ahead prices for
+  other countries.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.
 - ~~Plug-in hybrids~~ – done: battery spent where it saves the most fuel (EV / Hold modes), charging at home,
   during stays (AC / DC, nearby chargers found), DC on the way when it pays, every way to charge compared,

@@ -6,10 +6,14 @@ import json
 import math
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from ..geo import bearing_deg, cumulative_km, decode_polyline, haversine_km, point_at_km
 from ..http import BaseHttp, FetchError
 from ..models import Location, RouteVariant
+
+if TYPE_CHECKING:
+    from .stations import FuelStation
 
 VALHALLA = "https://valhalla1.openstreetmap.de"
 CHUNK_KM = 10.0
@@ -57,6 +61,7 @@ class Route:
     countries: list[str] = field(default_factory=list)
     source: str = "valhalla"
     encoded_shape: str | None = None  # single-leg polyline6, used for trace_attributes
+    fuel_stations: list[FuelStation] = field(default_factory=list)  # with published prices, near this route
 
     def point_at(self, km: float) -> tuple[float, float]:
         return point_at_km(self.shape, self.shape_km, km * self.shape_km[-1] / max(self.distance_km, 1e-6))

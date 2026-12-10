@@ -81,6 +81,11 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   where charging typically costs more, and only enough for the next charger when that one is cheaper. A
   short table lists fuel and typical DC prices per country on the route, and the strategy says why a stop
   buys as much as it does. DC defaults for 27 countries live in `src/joulney/data/charging_tariffs.json`.
+- **Prices at real stations (Austria, France)** – where every station's price is published (E-Control,
+  prix-carburants), a refuelling stop is a named station with today's price, how far off the route it is and
+  the minutes to get there; the plan buys where price and detour together come out cheapest (a few cents a
+  litre do not pay for leaving the motorway; twenty do), skips stations closed at that hour and lists two or
+  three others nearby with what they would cost for that fill. Elsewhere the national average is used.
 - **Up to what charging price is the EV cheaper?** – under the verdict: the average price at chargers on the
   way at which the EV costs as much as the cheapest combustion car on the same route (same stops, everything
   else unchanged), next to today's average.
@@ -144,6 +149,7 @@ Everything is fetched at runtime; nothing is hard-coded in the engine.
 | Route, time, toll flags, elevation, countries on the route | **Valhalla** (FOSSGIS public server) | no |
 | Weather along the route & overnight | **Open-Meteo** forecast (≤16 days), archive as proxy beyond | no |
 | Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes); the web app reads a daily snapshot of it, because the EC site blocks browser requests | no |
+| Fuel prices at each station (AT, FR) | **E-Control** Spritpreisrechner, **prix-carburants** (data.economie.gouv.fr) | no |
 | Exchange rates | **NBP** table A | no |
 | Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |
 | Fast chargers along the route | OpenStreetMap **Overpass** (all mirrors at once, merged) | no |
