@@ -347,6 +347,10 @@ class Trip:
     # What an hour of the driver's time is worth, in trip currency, when trading stop time against price.
     # None = the equivalent of 30 PLN.
     time_value_per_hour: float | None = None
+    # Driver breaks: one of break_min every break_every_h hours of driving (a charging or fuel stop counts);
+    # 0 = none.
+    break_every_h: float = 2.0
+    break_min: float = 15.0
     stay: Stay = field(default_factory=Stay)
     # Further stops before the destination: origin → stops… → destination (→ origin with return_depart).
     stops: list[TripStop] = field(default_factory=list)

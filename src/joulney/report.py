@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from .engine.breaks import Break
 from .engine.legs import PLAN_B_MAX_KM, LegResult, Stop
 from .engine.physics import cold_start_kwh
 from .engine.speed import SpeedAdvice
@@ -70,6 +71,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_nav_charger": "Ustaw ładowarkę jako cel w nawigacji auta – bateria sama się przygotuje do szybkiego ładowania.",
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
         "ck_stop_b": "Postój: {name} – do {b:.0f}%. Gdyby nie działała: {backup}.",
+        "break": "{t} przerwa {m:.0f} min (ok. km {km:.0f}) – po {h} jazdy.",
+        "rest_stretch": "   ↳ zostań {m:.0f} min dłużej – to i tak Twoja przerwa.",
+        "lunch": "   ↳ wypada w porze obiadu – dobry moment na posiłek.",
+        "breaks_note": "Czas obejmuje przerwy, które i tak byś zrobił: {m} min co {h} jazdy (postój na ładowanie lub tankowanie liczy się jako przerwa).",
         "plan_b": "   ↳ plan B, gdyby nie działała: {name} ({where}, {kw}, {price}/kWh) – dojedziesz z ~{lvl:.0f}%.",
         "plan_b_ahead": "{d} km dalej", "plan_b_behind": "{d} km wstecz", "plan_b_near": "w pobliżu, {d} km",
         "plan_b_none": "   ↳ ⚠ brak planu B: gdyby ta ładowarka nie działała, z ~{lvl:.0f}% nie dojedziesz do innej w promieniu {r} km. Zaplanuj wcześniejszy postój albo większy zapas.",
@@ -185,6 +190,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_nav_charger": "Navigate to the charger in the car so the battery preconditions for fast charging.",
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
         "ck_stop_b": "Stop: {name} – to {b:.0f}%. If it is down: {backup}.",
+        "break": "{t} break {m:.0f} min (around km {km:.0f}) – after {h} of driving.",
+        "rest_stretch": "   ↳ stay {m:.0f} min longer – it is your break anyway.",
+        "lunch": "   ↳ around lunchtime – a good moment for a meal.",
+        "breaks_note": "Times include the breaks you would take anyway: {m} min every {h} of driving (a charging or fuel stop counts as one).",
         "plan_b": "   ↳ plan B if it is down: {name} ({where}, {kw}, {price}/kWh) – you get there with ~{lvl:.0f}%.",
         "plan_b_ahead": "{d} km further", "plan_b_behind": "{d} km back", "plan_b_near": "nearby, {d} km",
         "plan_b_none": "   ↳ ⚠ no plan B: if this charger is down, ~{lvl:.0f}% will not get you to another one within {r} km. Plan an earlier stop or a bigger buffer.",
@@ -278,6 +287,10 @@ class Fmt:
     def temp(self, x: float) -> str:
         return f"{int(round(x)) + 0:+d}°C"
 
+    def hours(self, minutes: float) -> str:
+        """Like dur(), but whole hours without the minutes: "2 h"."""
+        return f"{round(minutes) // 60} h" if round(minutes) % 60 == 0 and minutes >= 60 else self.dur(minutes)
+
     def dur(self, minutes: float) -> str:
         minutes = round(minutes)
         h, mm = divmod(abs(minutes), 60)
@@ -361,7 +374,7 @@ def _table(res: PlanResult, f: Fmt) -> list[str]:
             f.money(p.cost_tolls),
             f.money(p.total_cost),
             f.dur(p.drive_min),
-            f.dur(p.stop_min),
+            f.dur(p.stop_min + p.break_min),
             f.dur(p.total_min),
         ])
     widths = [max(len(str(r[i])) for r in [head, *rows]) for i in range(len(head))]
@@ -378,7 +391,13 @@ def _table(res: PlanResult, f: Fmt) -> list[str]:
 def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
     out: list[str] = []
     v = p.vehicle
-    for s in leg.stops:
+    items: list[Any] = sorted([*leg.stops, *leg.breaks], key=lambda x: x.arrive if isinstance(x, Stop) else x.at)
+    for s in items:
+        if isinstance(s, Break):
+            out.append(f.m("break", t=f.t(s.at), m=s.minutes, km=s.route_km, h=f.hours(s.after_min)))
+            if _lunch(s.at):
+                out.append(f.m("lunch"))
+            continue
         conf = (f.m("est") if s.price_confidence in ("estimate", "")
                 else f.m("est_eipa") if s.price_confidence == "eipa" else "")
         if s.kind == "charge":
@@ -386,6 +405,10 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
             out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=kw, km=s.route_km,
                            a=s.level_in_pct, b=s.level_out_pct, m=s.minutes, cost=f.money(s.cost),
                            price=f.money(s.unit_price), conf=conf))
+            if s.rest_min >= 1:
+                out.append(f.m("rest_stretch", m=s.rest_min))
+            if s.minutes + s.rest_min >= LUNCH_MIN_STOP and _lunch(s.arrive):
+                out.append(f.m("lunch"))
             out += _plan_b_lines(s, f)
             if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
                 if leg.end_level_pct <= v.arrival_soc_pct + 5 or leg.direction == "return":
@@ -395,7 +418,19 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
         else:
             out.append(f.m("stop_refuel", t=f.t(s.arrive), cc=s.country or "?", km=s.route_km, l=s.amount,
                            price=f.money(s.unit_price), cost=f.money(s.cost), conf=conf))
+            if s.rest_min >= 1:
+                out.append(f.m("rest_stretch", m=s.rest_min))
+            if _lunch(s.arrive):
+                out.append(f.m("lunch"))
     return out
+
+
+LUNCH_FROM, LUNCH_TO = (11, 45), (14, 0)
+LUNCH_MIN_STOP = 15.0
+
+
+def _lunch(t: datetime) -> bool:
+    return LUNCH_FROM <= (t.hour, t.minute) <= LUNCH_TO
 
 
 def _plan_b_lines(s: Stop, f: Fmt) -> list[str]:
@@ -761,7 +796,10 @@ def render_text(res: PlanResult) -> str:
     lines = [f.m("title", o=o, d=d) + f" ({f.m('round') if trip.round_trip else f.m('oneway')})", ""]
     lines += ["» " + verdict(res, f), *["  " + x for x in route_verdicts(res, f)],
               *["  " + x for x in break_even_lines(res, f)], "", f.m("table"),
-              *_table(res, f), ""]
+              *_table(res, f)]
+    if any(p.break_min for p in res.plans):
+        lines.append(f.m("breaks_note", m=f"{trip.break_min:.0f}", h=f.hours(trip.break_every_h * 60)))
+    lines.append("")
     for p in sorted(res.plans, key=lambda p: p.total_cost):
         lines.append(f.m("strategy", v=f.label(p)))
         lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in strategy(p, res, f)]
@@ -808,6 +846,9 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
         "distance_km": round(leg.distance_km, 1),
         "drive_min": round(leg.drive_min),
         "stop_min": round(leg.stop_min),
+        "break_min": round(leg.break_min),
+        "breaks": [{"route_km": round(b.route_km, 1), "at": b.at.isoformat(), "minutes": round(b.minutes)}
+                   for b in leg.breaks],
         "start_level_pct": round(leg.start_level_pct, 1),
         "end_level_pct": round(leg.end_level_pct, 1),
         "min_level_pct": round(leg.min_level_pct, 1),
@@ -878,7 +919,8 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                 "destination": round(p.cost_destination, 2), "tolls": round(p.cost_tolls, 2),
                 "total": round(p.total_cost, 2),
             },
-            "time_min": {"drive": round(p.drive_min), "stops": round(p.stop_min), "total": round(p.total_min)},
+            "time_min": {"drive": round(p.drive_min), "stops": round(p.stop_min + p.break_min),
+                         "breaks": round(p.break_min), "total": round(p.total_min)},
             "arrival_target_pct": p.arrival_target_pct,
             "outbound": _leg_dict(p.outbound),
             "return": _leg_dict(p.return_leg),
@@ -938,6 +980,8 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                         "kwh": round(b.kwh, 1), "price_now": round(b.price_now, 2),
                         "price_max": round(b.price_max, 2)} for b in break_evens(res)],
         "break_even_lines": break_even_lines(res, f),
+        "breaks_note": (f.m("breaks_note", m=f"{res.trip.break_min:.0f}", h=f.hours(res.trip.break_every_h * 60))
+                        if any(p.break_min for p in res.plans) else None),
         "currency": res.trip.currency,
         "cheapest": f.label(cheap),
         "fastest": f.label(fast),

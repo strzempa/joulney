@@ -10,6 +10,7 @@ from typing import Literal
 from ..geo import haversine_km
 from ..models import Charger, EVProfile, ICEProfile
 from ..providers.routing import Route
+from .breaks import Break
 from .charging import simulate_charge
 from .context import Ctx
 from .physics import (
@@ -78,6 +79,7 @@ class Stop:
     last_before_destination: bool = False
     battery_temp_c: float | None = None
     preconditioned: bool = False
+    rest_min: float = 0.0  # added to the stop so it makes a full break (see breaks.py)
     member_unit_price: float | None = None  # with the network's membership (e.g. Tesla for other brands)
     backup: Backup | None = None  # charging stops: the nearest working alternative, if any is reachable
     backup_checked: bool = False
@@ -109,6 +111,8 @@ class LegResult:
     consumption_per_100: float = 0.0
     parked_temp_c: float | None = None  # where the car stood before the leg (garage) – None: outside
     warmup_kwh: float = 0.0  # warming a cold-soaked cabin and pack at the start
+    breaks: list[Break] = field(default_factory=list)  # driver breaks on the way, besides the stops
+    break_min: float = 0.0  # breaks + stops stretched to a full break
 
     @property
     def stop_cost(self) -> float:
@@ -116,7 +120,7 @@ class LegResult:
 
     @property
     def total_min(self) -> float:
-        return self.drive_min + self.stop_min
+        return self.drive_min + self.stop_min + self.break_min
 
 
 class _Profile:

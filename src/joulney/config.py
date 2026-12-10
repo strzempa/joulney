@@ -218,6 +218,8 @@ def trip_from_dict(d: dict[str, Any]) -> Trip:
         routes=routes,
         max_speed_kmh=float(t.get("max_speed_kmh", 130)),
         min_charger_kw=float(t.get("min_charger_kw", 100)),
+        break_every_h=float(t.get("break_every_h", 2.0)),
+        break_min=float(t.get("break_min", 15.0)),
         time_value_per_hour=None if t.get("time_value_per_hour") is None else float(t["time_value_per_hour"]),
         stay=stay,
         stops=stops,

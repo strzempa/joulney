@@ -27,6 +27,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Cold start (cabin and pack warm-up) and leaving from a garage.
 - Plan B for every charging stop (nearest reachable other site), warning when there is none.
 - Charging price break-even vs the combustion car, under the verdict.
+- Breaks you would take anyway (15 min every 2 h, charging and fuel stops count), lunchtime stops.
 - "Will I make it?" – the plan in worse conditions, with what to charge more where.
 - Subscription advice (Poland): the trip re-planned as if you had GreenWay / IONITY / Tesla membership, compared
   with the recommended plan with one month's fee; data in `src/joulney/data/subscriptions.json`.
@@ -42,8 +43,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    caravan, trailer speed limits per country, chargers you can reach with a trailer.
 3. ~~DC price break-even vs ICE~~ – done: under the verdict, the average en-route price at which each EV costs
    as much as the cheapest combustion car on the same route (same stops).
-4. **Breaks you would take anyway** – count e.g. 15 min every 2 h for both cars, so charging that overlaps a
-   natural break is not "lost" time; suggest the longest stop around lunch.
+4. ~~Breaks you would take anyway~~ – done: 15 min every 2 h of driving for every car (a charging or fuel stop
+   counts, a short one is stretched), stops around lunchtime pointed out. Moving the longest stop to lunch
+   is left for later.
 5. ~~"Will I make it?"~~ – done: the plan driven again 5°C colder, +10% consumption, chargers 25% slower and a
    10 min queue per stop; lowest level, where, and how much more to charge where. A charger being down is
    covered by plan B (the count of stops without one is repeated here).

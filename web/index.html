@@ -66,6 +66,8 @@
         <label class="with-hint"><span data-i18n="maxSpeed"></span>
           <input type="number" inputmode="numeric" name="max_speed" min="60" max="200" step="5" value="130" aria-describedby="maxSpeedHint">
           <small id="maxSpeedHint" class="hint" data-i18n="maxSpeedHint"></small></label>
+        <label class="check with-hint"><input type="checkbox" name="breaks" checked aria-describedby="breaksHint"><span data-i18n="breaks"></span>
+          <small id="breaksHint" class="hint" data-i18n="breaksHint"></small></label>
         <div class="row">
           <label><span data-i18n="currency"></span>
             <select name="currency"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select></label>
@@ -141,6 +143,7 @@
         <section aria-labelledby="h-comparison">
           <h3 id="h-comparison" data-i18n="comparison"></h3>
           <div class="table-wrap"><table id="table"></table></div>
+          <p class="hint" id="breaksNote"></p>
         </section>
         <figure class="map-figure"><div id="map"></div><figcaption data-i18n="mapHint"></figcaption></figure>
         <div id="plans"></div>

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from zoneinfo import ZoneInfo
 
+from .engine.breaks import apply_breaks
 from .engine.context import Ctx
 from .engine.legs import LegResult, country_at, simulate_ev_leg, simulate_ice_leg, time_value_per_min
 from .engine.speed import SpeedAdvice, speed_advice
@@ -117,8 +118,12 @@ class VehiclePlan:
         return sum(leg.stop_min for leg in self.legs)
 
     @property
+    def break_min(self) -> float:
+        return sum(leg.break_min for leg in self.legs)
+
+    @property
     def total_min(self) -> float:
-        return self.drive_min + self.stop_min
+        return self.drive_min + self.stop_min + self.break_min
 
     @property
     def feasible(self) -> bool:
@@ -520,7 +525,7 @@ class Planner:
             return best
 
         plan = chain(0, ev.start_soc_pct)
-        legs, stays = plan.legs, plan.stays
+        legs, stays = [apply_breaks(x, trip.break_every_h, trip.break_min) for x in plan.legs], plan.stays
         end_pct = legs[-1].end_level_pct if trip.round_trip else stays[-1].best.soc_departure_pct  # type: ignore[union-attr]
         warnings = [w for leg in legs for w in leg.warnings]
         if any(deps[i + 1] < legs[i].arrive for i in range(len(legs) - 1)):
@@ -617,6 +622,7 @@ class Planner:
             direction = "return" if trip.round_trip and i == len(info.legs) - 1 and i > 0 else "outbound"
             legs.append(simulate_ice_leg(ctx, ice, r, deps[i], level, direction))
             level = legs[-1].end_level_pct
+        legs = [apply_breaks(x, trip.break_every_h, trip.break_min) for x in legs]
         if ice.home_fuel_price is not None:
             home_price = ice.home_fuel_price
         else:

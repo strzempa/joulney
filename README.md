@@ -24,6 +24,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   time, chargers and consumption.
 - **Physics-based consumption** – speed profile from the route, elevation, temperature, rain, cabin heating
   (heat pump vs resistive), cold-battery charging speed, preconditioning.
+- **Breaks you would take anyway** – every car gets a 15 min break every 2 h of driving (`break_every_h`,
+  `break_min` in `[trip]`; 0 = none). A charging or fuel stop counts as the break – a short one is stretched
+  to 15 min – so an EV is not charged for time a petrol driver would spend on coffee anyway. Stops and
+  breaks around lunchtime are pointed out.
 - **Up to what charging price is the EV cheaper?** – under the verdict: the average price at chargers on the
   way at which the EV costs as much as the cheapest combustion car on the same route (same stops, everything
   else unchanged), next to today's average.

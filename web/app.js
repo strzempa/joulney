@@ -15,12 +15,13 @@ const T = {
     destinationPh: "np. hotel, adres albo miasto…", depart: "Start podróży", returnDepart: "Start powrotu (opcjonalnie)",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
+    breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
     addStop: "+ Dodaj przystanek po drodze", stop: "Przystanek", stopPlace: "Przystanek po drodze",
     stopPh: "np. Poznań, hotel…", stopDepart: "Start z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
     stopPrice: "Cena za kWh", removeStop: "Usuń przystanek", needStop: "Przystanek potrzebuje miejsca i godziny wyjazdu.",
     stopOrder: "Godziny wyjazdu muszą iść po kolei: start, kolejne przystanki, powrót.", stopCharger_name: "Ładowarka – {p}",
-    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h", legEco: "najtaniej przy {v} km/h (−{c}, +{m})",
+    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje i przerwy {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h", legEco: "najtaniej przy {v} km/h (−{c}, +{m})",
     maxSpeedHint: "Tyle jedziesz autostradą i ekspresówką, jeśli przepisy pozwalają. Dla elektryka podpowiemy, czy przy danej temperaturze warto zwolnić.", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
     currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
@@ -60,7 +61,7 @@ const T = {
       weather: "Pobieram pogodę, kursy walut i ceny paliw…",
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
       simulation: "Symuluję jazdę, ładowanie i noc…" },
-    colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje",
+    colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje i przerwy",
     planB: "Plan B", stress: "Czy na pewno dojadę?", subs: "Abonament na ten wyjazd?", alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
     altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
     colAlt: "Wariant", colAltStops: "Postoje", altNoStops: "bez ładowania w trasie",
@@ -80,12 +81,13 @@ const T = {
     destinationPh: "e.g. a hotel, an address or a city…", depart: "Trip start", returnDepart: "Return start (optional)",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
+    breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
     addStop: "+ Add a stop on the way", stop: "Stop", stopPlace: "Stop on the way",
     stopPh: "e.g. Poznań, hotel…", stopDepart: "Leave the stop", stopCharger: "There is an AC charger (11 kW)",
     stopPrice: "Price per kWh", removeStop: "Remove stop", needStop: "A stop needs a place and a departure time.",
     stopOrder: "Departure times must be in order: start, each stop, return.", stopCharger_name: "Charger – {p}",
-    outbound: "Outbound", returnLeg: "Return", legStops: "stops {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h", legEco: "cheapest at {v} km/h (−{c}, +{m})",
+    outbound: "Outbound", returnLeg: "Return", legStops: "stops and breaks {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h", legEco: "cheapest at {v} km/h (−{c}, +{m})",
     maxSpeedHint: "Your cruising speed on motorways and expressways where the law allows. For an EV we suggest whether slowing down pays off at the day's temperature.", noPay: "nothing to pay en route", noStops: "no stops",
     currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
@@ -125,7 +127,7 @@ const T = {
       weather: "Fetching weather, exchange rates and fuel prices…",
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
       simulation: "Simulating driving, charging and the night…" },
-    colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops",
+    colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops and breaks",
     planB: "Plan B", stress: "Will I make it?", subs: "A subscription for this trip?", alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
     altsHint: "Click a row to see its stops on the map.",
     colAlt: "Option", colAltStops: "Stops", altNoStops: "no charging en route",
@@ -343,6 +345,7 @@ function readForm() {
   d.route_fastest = f.route_fastest.checked;
   d.route_no_tolls = f.route_no_tolls.checked;
   d.sentry = f.sentry.checked;
+  d.breaks = f.breaks.checked;
   d.has_charger = f.has_charger.checked;
   d.vehicles = readVehicles();
   d.stops = readStops();
@@ -402,6 +405,7 @@ function toConfig(d) {
     lang, currency: d.currency, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     trip: { origin: d.origin, destination: d.destination, depart: d.depart, routes,
       max_speed_kmh: Number(d.max_speed) || 130,
+      break_every_h: d.breaks === false ? 0 : 2,
       min_charger_kw: d.min_kw === "" || d.min_kw == null || Number.isNaN(Number(d.min_kw)) ? 100 : Number(d.min_kw) },
     stay: { parking: d.parking, sentry: d.sentry },
     vehicles: d.vehicles.map((v) => {
@@ -570,6 +574,7 @@ function renderResult(r) {
       <td class="num">${money(p.cost.total, r.currency)}</td><td class="num">${money(p.cost.tolls, r.currency)}</td>
       <td class="num">${dur(p.time_min.total)}</td><td class="num">${dur(p.time_min.stops)}</td></tr>`).join("")}</tbody>`;
   $$("#table tbody tr").forEach((tr) => tr.addEventListener("click", () => selectPlan(Number(tr.dataset.plan))));
+  $("#breaksNote").textContent = r.breaks_note || "";
 
   $("#plans").innerHTML = rows.map(({ p, i }) => `
     <details class="plan" data-plan="${i}" ${p === cheapest ? "open" : ""}>
@@ -638,8 +643,8 @@ function legSummary(p, r) {
   const speed = (a) => (a && a.suggested_kmh < a.limit_kmh ? `<span>${fmt(t("legSpeed"), { v: a.suggested_kmh })}</span>` : "")
     + (a && a.economy_kmh && a.economy_kmh < a.suggested_kmh && a.economy_saving >= 1
       ? `<span>${fmt(t("legEco"), { v: a.economy_kmh, c: money(a.economy_saving, r.currency), m: dur(Math.max(0, a.economy_extra_min)) })}</span>` : "");
-  return `<dl class="legs">${legs.map(([k, l, a]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min)}</strong>
-    <span>${l.stops.length ? fmt(t("legStops"), { m: dur(l.stop_min) }) : t("noStops")}</span>
+  return `<dl class="legs">${legs.map(([k, l, a]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min + (l.break_min || 0))}</strong>
+    <span>${l.stops.length || l.break_min ? fmt(t("legStops"), { m: dur(l.stop_min + (l.break_min || 0)) }) : t("noStops")}</span>
     <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span>${speed(a)}</dd></div>`).join("")}</dl>`;
 }
 

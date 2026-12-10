@@ -304,3 +304,38 @@ def test_dc_price_break_even():
     res = NS(plans=[ev, plan("ice", "ICE", 50.0)])  # cheaper than the EV's other costs
     assert "nawet przy darmowych" in break_even_lines(res, Fmt("pl", "PLN"))[0]
     assert break_evens(NS(plans=[plan("ev", "EV", 50.0), plan("ice", "ICE", 100.0)])) == []  # no charging on the way
+
+
+def test_breaks_you_would_take_anyway():
+    from datetime import datetime as dt
+    from datetime import timedelta as td
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.breaks import apply_breaks
+    from joulney.engine.legs import LegResult, Stop
+
+    t0 = dt(2026, 12, 12, 8, tzinfo=ZoneInfo("Europe/Warsaw"))
+
+    def leg(drive_min, stops=()):
+        out, stopped = [], 0.0
+        for at_drive, mins, km in stops:
+            a = t0 + td(minutes=at_drive + stopped)
+            out.append(Stop("charge", f"S{km}", km, a, a + td(minutes=mins), 10, 60, 30, 60, 2.0))
+            stopped += mins
+        return LegResult("car", "fastest", "outbound", t0, t0 + td(minutes=drive_min + stopped), drive_min,
+                         drive_min, stopped, 0, 100, 20, 20, stops=out)
+
+    # petrol car, 5 h straight: breaks after 2 h and 4 h of driving
+    a = apply_breaks(leg(300), 2.0, 15.0)
+    assert [round(b.route_km) for b in a.breaks] == [120, 240] and a.break_min == 30
+    assert a.arrive == t0 + td(minutes=330) and a.total_min == 330
+    # 2 h 10 min: the destination is close – no break
+    assert apply_breaks(leg(130), 2.0, 15.0).break_min == 0
+    # EV charging 25 min after 1 h 50 min: that is the break; the next one 2 h after it
+    e = apply_breaks(leg(300, [(110, 25, 110)]), 2.0, 15.0)
+    assert e.break_min == 15 and [round(b.route_km) for b in e.breaks] == [230]
+    # a 10 min stop after 1 h 30 min is stretched to a full break, and later times shift
+    s = apply_breaks(leg(200, [(90, 10, 90)]), 2.0, 15.0)
+    assert s.stops[0].rest_min == 5 and s.break_min == 5 and s.breaks == []
+    # switched off
+    assert apply_breaks(leg(300), 0, 15.0).break_min == 0
