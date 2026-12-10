@@ -482,3 +482,48 @@ async def test_night_on_the_way(monkeypatch):
     d = to_dict(res)
     assert d["nights"][0]["stops"][0]["hotel"]["charger"]["power_kw"] == 11
     assert d["night_lines"] and d["night_note"]
+
+
+def test_queues_at_peak_times():
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.engine.legs import simulate_ev_leg
+    from joulney.engine.queues import long_weekends, peak, queue_minutes
+    from joulney.models import Charger, EnergyTariff
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather, straight_route
+
+    tz = ZoneInfo("Europe/Warsaw")
+    # Corpus Christi 2026 is a Thursday: Friday is a bridge day, Thu–Sun is a long weekend
+    assert (dt(2026, 6, 4).date(), dt(2026, 6, 7).date()) in long_weekends(2026)
+    assert peak(dt(2026, 6, 3, 16, tzinfo=tz)) == (2, "before_long")
+    assert peak(dt(2026, 6, 7, 15, tzinfo=tz)) == (2, "end_long")
+    assert peak(dt(2026, 7, 10, 15, tzinfo=tz)) == (2, "summer_weekend")
+    assert peak(dt(2026, 12, 11, 15, tzinfo=tz)) == (1, "friday")
+    assert peak(dt(2026, 12, 9, 11, tzinfo=tz)) is None  # an ordinary Wednesday
+    # a small motorway site queues longer than a big one or one away from the motorway
+    assert queue_minutes(2, 2, True) > queue_minutes(2, 12, True) > queue_minutes(2, 12, False)
+
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-06-03T14:00"},
+                           "vehicles": [{"preset": "tesla-model-y-lr"}]})
+    ev = trip.vehicles[0]
+    depart = dt(2026, 6, 3, 14, tzinfo=tz)
+    ctx = Ctx(trip, flat_weather(20.0, depart), Rates({"PLN": 1.0}))
+    small = Charger("Small MOP", "DC", 150, EnergyTariff(2.0), lat=52.0, lon=17.0 + 200 / 70, route_km=200,
+                    stalls=2)
+    big = Charger("Big hub", "DC", 150, EnergyTariff(2.1), lat=52.03, lon=17.0 + 210 / 70, route_km=210,
+                  detour_km=2.0, stalls=12)
+    leg = simulate_ev_leg(ctx, ev, straight_route(450), depart, 85.0, [small, big], 15.0)
+    stop = leg.stops[0]
+    assert stop.name == "Small MOP" and stop.queue is not None
+    assert stop.queue.reason == "before_long" and stop.queue.motorway and stop.queue.stalls == 2
+    assert stop.queue.quieter is not None and stop.queue.quieter.name == "Big hub"
+    assert stop.queue.quieter.saves_min >= 10
+    # the same trip on an ordinary day: no warning
+    calm = dt(2026, 12, 9, 9, tzinfo=tz)
+    leg = simulate_ev_leg(Ctx(trip, flat_weather(20.0, calm), Rates({"PLN": 1.0})), ev, straight_route(450), calm,
+                          85.0, [small, big], 15.0)
+    assert all(s.queue is None for s in leg.stops)

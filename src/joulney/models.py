@@ -221,6 +221,7 @@ class Charger:
     # Some networks bill their own brand's cars less (Tesla Superchargers for Tesla owners).
     owner_brands: tuple[str, ...] = ()
     owner_tariff: EnergyTariff | None = None
+    stalls: int | None = None  # charging points at the site (OSM capacity / EIPA), None = unknown
 
     @property
     def currency(self) -> str:

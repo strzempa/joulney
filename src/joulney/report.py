@@ -70,6 +70,16 @@ MSG: dict[str, dict[str, str]] = {
         "ck_precond_home": "Rozgrzej kabinę i baterię na kablu 20–30 min przed wyjazdem (na zewnątrz {temp}).",
         "ck_nav_charger": "Ustaw ładowarkę jako cel w nawigacji auta – bateria sama się przygotuje do szybkiego ładowania.",
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
+        "ck_queue": "{name} wypada w szczycie ({why}) – licz się z kolejką ~{a}–{b} min{alt}.",
+        "ck_queue_alt": " albo jedź do {name}",
+        "queue": "   ↳ szczyt – {why}: {where}{stalls}; licz się z kolejką ~{a}–{b} min.",
+        "queue_motorway": "stacja przy autostradzie", "queue_off": "stacja poza autostradą",
+        "queue_quieter": "   ↳ spokojniej: {name} ({where}{stalls}, {kw}, {price}/kWh) – kolejka ~{q} min; w sumie ok. {m} min krócej{cost}.",
+        "queue_ahead": "{d} km dalej", "queue_behind": "{d} km wcześniej", "queue_off_route": ", {d} od trasy",
+        "q_before_long": "dzień przed długim weekendem", "q_start_long": "początek długiego weekendu",
+        "q_end_long": "powroty z długiego weekendu", "q_long": "długi weekend", "q_xmas": "przed świętami",
+        "q_summer_weekend": "wakacyjny weekend", "q_summer": "wakacje", "q_ferie": "ferie zimowe",
+        "q_friday": "piątkowe popołudnie",
         "ck_stop_b": "Postój: {name} – do {b:.0f}%. Gdyby nie działała: {backup}.",
         "break": "{t} przerwa {m:.0f} min (ok. km {km:.0f}) – po {h} jazdy.",
         "rest_stretch": "   ↳ zostań {m:.0f} min dłużej – to i tak Twoja przerwa.",
@@ -215,6 +225,16 @@ MSG: dict[str, dict[str, str]] = {
         "ck_precond_home": "Pre-heat cabin and battery while plugged in 20–30 min before leaving ({temp} outside).",
         "ck_nav_charger": "Navigate to the charger in the car so the battery preconditions for fast charging.",
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
+        "ck_queue": "{name} falls in a peak ({why}) – expect a queue of ~{a}–{b} min{alt}.",
+        "ck_queue_alt": " or go to {name}",
+        "queue": "   ↳ peak – {why}: {where}{stalls}; expect a queue of ~{a}–{b} min.",
+        "queue_motorway": "a motorway site", "queue_off": "a site off the motorway",
+        "queue_quieter": "   ↳ quieter: {name} ({where}{stalls}, {kw}, {price}/kWh) – queue ~{q} min; about {m} min less in all{cost}.",
+        "queue_ahead": "{d} km further", "queue_behind": "{d} km earlier", "queue_off_route": ", {d} off the route",
+        "q_before_long": "the day before a long weekend", "q_start_long": "start of a long weekend",
+        "q_end_long": "end of a long weekend", "q_long": "long weekend", "q_xmas": "before Christmas",
+        "q_summer_weekend": "summer weekend", "q_summer": "summer holidays", "q_ferie": "winter holidays",
+        "q_friday": "Friday afternoon",
         "ck_stop_b": "Stop: {name} – to {b:.0f}%. If it is down: {backup}.",
         "break": "{t} break {m:.0f} min (around km {km:.0f}) – after {h} of driving.",
         "rest_stretch": "   ↳ stay {m:.0f} min longer – it is your break anyway.",
@@ -462,6 +482,7 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
             if s.minutes + s.rest_min >= LUNCH_MIN_STOP and _lunch(s.arrive):
                 out.append(f.m("lunch"))
             out += _plan_b_lines(s, f)
+            out += _queue_lines(s, f)
             out += _price_note_lines(s, f)
             if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
                 if leg.end_level_pct <= v.arrival_soc_pct + 5 or leg.direction == "return":
@@ -503,6 +524,35 @@ FUEL_NAMES = {
 
 def _country(cc: str | None, f: Fmt) -> str:
     return COUNTRY_NAMES[f.lang].get(cc or "", cc or "?")
+
+
+def _stalls(n: int | None, f: Fmt) -> str:
+    if not n:
+        return ""
+    if f.lang == "pl":
+        word = "stanowisko" if n == 1 else "stanowiska" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) \
+            else "stanowisk"
+        return f", {n} {word}"
+    return f", {n} point{'s' if n != 1 else ''}"
+
+
+def _queue_lines(s: Stop, f: Fmt) -> list[str]:
+    q = s.queue
+    if q is None:
+        return []
+    out = [f.m("queue", why=f.m(f"q_{q.reason}"), where=f.m("queue_motorway" if q.motorway else "queue_off"),
+               stalls=_stalls(q.stalls, f), a=q.low, b=q.high)]
+    b = q.quieter
+    if b is not None:
+        d = b.route_km - s.route_km
+        where = f.m("queue_ahead" if d >= 0 else "queue_behind", d=f"{abs(d):.0f}")
+        if b.detour_km >= 0.5:
+            where += f.m("queue_off_route", d=f"{f.n(b.detour_km)}\u00a0km")
+        cost = f", {_signed(f, b.cost_delta, f.money)}" if abs(b.cost_delta) >= 1 else ""
+        out.append(f.m("queue_quieter", name=b.name, where=where, stalls=_stalls(b.stalls, f),
+                       kw=f"{b.power_kw:.0f}\u00a0kW", price=f.money(b.unit_price), q=f"{b.queue_min:.0f}",
+                       m=f"{b.saves_min:.0f}", cost=cost))
+    return out
 
 
 def _price_note_lines(s: Stop, f: Fmt) -> list[str]:
@@ -842,6 +892,10 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
             for s in leg.stops:
                 ck["ck_route"].append(f.m("ck_stop_b", name=s.name, b=s.level_out_pct, backup=s.backup.name)
                                       if s.backup else f.m("ck_stop", name=s.name, b=s.level_out_pct))
+                if s.queue is not None:
+                    alt = f.m("ck_queue_alt", name=s.queue.quieter.name) if s.queue.quieter else ""
+                    ck["ck_route"].append(f.m("ck_queue", name=s.name, why=f.m(f"q_{s.queue.reason}"),
+                                              a=s.queue.low, b=s.queue.high, alt=alt))
         for i, st in enumerate(p.stays):
             if st is None:
                 continue
@@ -1027,6 +1081,17 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                 "power_kw": s.power_kw, "power_assumed": s.power_assumed, "price_confidence": s.price_confidence,
                 "last_before_destination": s.last_before_destination,
                 "backup_checked": s.backup_checked,
+                "queue": None if s.queue is None else {
+                    "level": s.queue.level, "reason": s.queue.reason, "minutes": round(s.queue.minutes),
+                    "range_min": [s.queue.low, s.queue.high], "stalls": s.queue.stalls, "motorway": s.queue.motorway,
+                    "quieter": None if s.queue.quieter is None else {
+                        "name": s.queue.quieter.name, "operator": s.queue.quieter.operator,
+                        "route_km": round(s.queue.quieter.route_km, 1), "lat": s.queue.quieter.lat,
+                        "lon": s.queue.quieter.lon, "power_kw": s.queue.quieter.power_kw,
+                        "stalls": s.queue.quieter.stalls, "queue_min": round(s.queue.quieter.queue_min),
+                        "saves_min": round(s.queue.quieter.saves_min),
+                        "cost_delta": round(s.queue.quieter.cost_delta, 2),
+                        "unit_price": round(s.queue.quieter.unit_price, 3)}},
                 "price_note": None if s.price_note is None else {
                     "kind": s.price_note.kind, "country": s.price_note.country,
                     "unit_price": round(s.price_note.unit_price, 3)},

@@ -28,6 +28,13 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   `break_min` in `[trip]`; 0 = none). A charging or fuel stop counts as the break – a short one is stretched
   to 15 min – so an EV is not charged for time a petrol driver would spend on coffee anyway. Stops and
   breaks around lunchtime are pointed out.
+- **Queues at peak times** – there is no open live occupancy data, so a built-in calendar of Polish peaks
+  (long weekends with bridge days, the days before Christmas, summer holidays and their weekends, winter
+  holidays, Friday afternoons) is combined with the site's size (charging points from OSM / EIPA) and whether
+  it sits at the motorway. A charging stop at such a time gets the expected wait (e.g. ~20–55 min at a
+  2-point motorway site the day before a long weekend) and, where one exists within 30 km, a quieter site
+  where queue, detour and charging together take at least 10 min less – if its extra cost is worth it. The
+  plan itself does not change.
 - **A night on the way** – when a day's leg takes more than 9 h (stops and breaks included) or ends after
   22:00 (`night_after_h`, `night_if_arrive_after` in `[trip]`; 0 / "" = never), Joulney looks for a hotel with
   a charger (OpenStreetMap: a hotel or motel with a charging station within 250 m) halfway along the leg,

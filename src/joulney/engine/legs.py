@@ -9,7 +9,7 @@ from typing import Literal
 
 from ..geo import haversine_km
 from ..models import Charger, EnergyTariff, EVProfile, ICEProfile
-from ..providers.routing import Route
+from ..providers.routing import Route, Segment
 from .breaks import Break
 from .charging import simulate_charge
 from .context import Ctx
@@ -22,6 +22,17 @@ from .physics import (
     ev_segment_kwh,
     ice_segment_l,
     segment_hours,
+)
+from .queues import (
+    MOTORWAY_DETOUR_KM,
+    PEAK_TIME_VALUE,
+    QUIET_MAX_KM,
+    QUIETER_BY_MIN,
+    SHOW_MIN,
+    QueueRisk,
+    Quieter,
+    peak,
+    queue_minutes,
 )
 from .refuel import PriceNote
 
@@ -86,6 +97,7 @@ class Stop:
     backup: Backup | None = None  # charging stops: the nearest working alternative, if any is reachable
     backup_checked: bool = False
     price_note: PriceNote | None = None  # bought more or less here because of prices further on
+    queue: QueueRisk | None = None  # charging stops at peak times: the expected wait and a quieter site
 
     @property
     def minutes(self) -> float:
@@ -167,6 +179,13 @@ def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime,
         hr.append(hr[-1] + h)
         t += timedelta(hours=h)
     return _Profile(km, en, hr), temps, warmup
+
+
+def segment_at(route: Route, km: float) -> Segment | None:
+    for s in route.segments:
+        if s.km0 <= km <= s.km1:
+            return s
+    return route.segments[-1] if route.segments else None
 
 
 def country_at(route: Route, km: float) -> str | None:
@@ -459,6 +478,59 @@ def _simulate_ev_leg(
 
     ahead = [dearer_ahead(i) for i in range(len(dc))]
 
+    times = _ChargeTimes(ev)
+
+    def motorway(c: Charger) -> bool:
+        seg = segment_at(route, c.route_km or 0.0)
+        return bool(seg and seg.highway) and c.detour_km <= MOTORWAY_DETOUR_KM
+
+    def queue_at(c: Charger, soc_in: float, to_kwh: float, when: datetime) -> QueueRisk | None:
+        """The expected wait at a peak time, and a nearby site where queue, detour and charging take less."""
+        pk = peak(when)
+        if pk is None:
+            return None
+        level, reason = pk
+        mw = motorway(c)
+        wait = queue_minutes(level, c.stalls, mw)
+        if wait < SHOW_MIN:
+            return None
+        risk = QueueRisk(level, reason, wait, c.stalls, mw)
+
+        def total(x: Charger, wait_x: float, a: float, b: float) -> float:
+            return wait_x + 2 * x.detour_km / DETOUR_SPEED_KMH * 60 + times.minutes(x.power_kw, 1.0, ev.pct(a),
+                                                                                       ev.pct(b))
+
+        here = total(c, wait, soc_in, to_kwh)
+        here_cost = ctx.money((to_kwh - soc_in) / DC_EFFICIENCY * c.tariff.price_at(when) + c.session_fee,
+                              c.currency)
+        best: tuple[float, Quieter] | None = None
+        for b in spare:
+            if abs(b.route_km - c.route_km) > QUIET_MAX_KM or b.lat is None or c.lat is None:
+                continue
+            if haversine_km(c.lat, c.lon or 0.0, b.lat, b.lon or 0.0) < PLAN_B_SAME_SITE_KM:
+                continue
+            along = prof.E(b.route_km) - prof.E(c.route_km)
+            arrive = soc_in - along - per_km * b.detour_km
+            out = to_kwh - along  # leaves b as if it had charged at c
+            if arrive < ev.kwh(PLAN_B_MIN_PCT) or out > max(ev.kwh(ev.dc_max_pct), to_kwh) + 1e-6 or out <= arrive:
+                continue
+            wait_b = queue_minutes(level, b.stalls, motorway(b))
+            t = total(b, wait_b, arrive, out)
+            if t > here - QUIETER_BY_MIN:
+                continue
+            cost = ctx.money((out - arrive) / DC_EFFICIENCY * b.tariff.price_at(when) + b.session_fee, b.currency)
+            peak_vot = PEAK_TIME_VALUE * time_value_per_min(ctx)
+            if cost - here_cost > (here - t) * peak_vot:
+                continue  # quicker, but dearer than the time is worth even at a peak
+            q = Quieter(b.name, b.route_km, b.detour_km, b.power_kw, b.stalls,
+                        ctx.money(b.tariff.price_at(when), b.currency), wait_b, here - t, cost - here_cost,
+                        ev.pct(arrive), b.operator, b.lat, b.lon)
+            key = t + (cost - here_cost) / peak_vot
+            if best is None or key < best[0]:
+                best = (key, q)
+        risk.quieter = best[1] if best else None
+        return risk
+
     def stop_at(c: Charger, soc_in: float, to_kwh: float, last: bool, note: PriceNote | None = None) -> None:
         nonlocal extra_h
         arrive = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
@@ -495,6 +567,7 @@ def _simulate_ev_leg(
                 backup=plan_b(c, soc_in, arrive),
                 backup_checked=True,
                 price_note=note,
+                queue=queue_at(c, soc_in, to_kwh, arrive),
             )
         )
         extra_h += (leave - arrive).total_seconds() / 3600

@@ -318,6 +318,7 @@ class Planner:
                     price_confidence=conf,  # type: ignore[arg-type]
                     power_assumed=c.power_assumed,
                     owner_brands=owners[0] if owners else (), owner_tariff=owners[1] if owners else None,
+                    stalls=c.capacity,
                 )
             )
         if out:
