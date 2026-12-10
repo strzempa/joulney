@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from .engine.physics import interp
 from .models import (
+    LOAD_DEFAULTS,
     PHEV_CHARGING,
     Charger,
     DynamicTariff,
@@ -17,6 +18,7 @@ from .models import (
     EVProfile,
     ICEProfile,
     IdleFeeRule,
+    Load,
     Location,
     PHEVProfile,
     Stay,
@@ -260,4 +262,18 @@ def trip_from_dict(d: dict[str, Any]) -> Trip:
         currency=currency,
         lang=d.get("lang", "pl"),
         timezone=tzname,
+        load=_load(t.get("load")),
     )
+
+
+def _load(v: Any) -> Load | None:
+    """``load = "roof_box"`` or ``[trip.load] kind = "caravan", mass_kg = 1400`` (optional cda_m2)."""
+    if v in (None, "", "none", False):
+        return None
+    if isinstance(v, str):
+        v = {"kind": v}
+    if not isinstance(v, dict) or v.get("kind") not in LOAD_DEFAULTS:
+        raise ConfigError(f"[trip] load: kind is one of {', '.join(LOAD_DEFAULTS)}")
+    mass = v.get("mass_kg")
+    cda = v.get("cda_m2")
+    return Load(v["kind"], None if mass in (None, "") else float(mass), None if cda in (None, "") else float(cda))

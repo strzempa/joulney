@@ -11,7 +11,12 @@ const T = {
   pl: {
     addEv: "Elektryk",
     addIce: "Spalinowe",
-    addPhev: "Hybryda plug-in",
+    addPhev: "Hybryda plug-in", load: "Wieziesz coś na zewnątrz auta?", loadNone: "Nic", load_roof_box: "Box dachowy", load_roof_bikes: "Rowery na dachu",
+    load_rear_bikes: "Rowery na haku", load_trailer: "Przyczepa", load_caravan: "Przyczepa kempingowa",
+    loadHint: "Box, rowery i przyczepa podnoszą zużycie – elektrykowi najbardziej, bo krótszy zasięg to więcej postojów. Z przyczepą liczę też niższe limity prędkości w każdym kraju i czas na odpięcie jej przy ładowarce.",
+    loadMass: "Masa przyczepy z bagażem (kg)",
+    loadMassHint: "Bagażowa to zwykle ok. 500 kg, kempingowa 1100–1500 kg. Ile Twoje auto może ciągnąć, znajdziesz w dowodzie rejestracyjnym (pole O.1).",
+    loadSum: "do tego {what}", loadTitle: "Ładunek",
     groupEv: "Elektryczne",
     groupPhev: "Hybrydy plug-in",
     groupIce: "Spalinowe",
@@ -151,7 +156,12 @@ const T = {
   en: {
     addEv: "Electric",
     addIce: "Combustion",
-    addPhev: "Plug-in hybrid",
+    addPhev: "Plug-in hybrid", load: "Carrying anything outside the car?", loadNone: "Nothing", load_roof_box: "Roof box", load_roof_bikes: "Bikes on the roof",
+    load_rear_bikes: "Bikes on a tow bar", load_trailer: "Trailer", load_caravan: "Caravan",
+    loadHint: "A box, bikes or a trailer raise consumption – most for an EV, where less range means more stops. With a trailer the plan also uses each country's lower speed limits and time to unhitch at chargers.",
+    loadMass: "Trailer weight with luggage (kg)",
+    loadMassHint: "A luggage trailer is usually about 500 kg, a caravan 1100–1500 kg. What your car may tow is in the registration certificate (field O.1).",
+    loadSum: "plus {what}", loadTitle: "Load",
     groupEv: "Electric",
     groupPhev: "Plug-in hybrids",
     groupIce: "Combustion",
@@ -459,6 +469,16 @@ function addVehicle(v = {}) {
 }
 
 /** Sentry mode is a Tesla feature: the question shows only when a Tesla is in the comparison. */
+// Trailers: the weight matters and differs a lot; for a box or bikes the typical one is used.
+const LOAD_KG = { trailer: 500, caravan: 1300 };
+
+function syncLoad(changed = false) {
+  const f = $("#form");
+  const kind = f.load.value;
+  $("#loadMassWrap").hidden = !LOAD_KG[kind];
+  if (LOAD_KG[kind] && (changed || !f.load_mass.value)) f.load_mass.value = LOAD_KG[kind];
+}
+
 function syncSentry() {
   const tesla = $$("#vehicles .preset").some((s) => presets[s.value]?.brand === "tesla");
   $("#sentryWrap").hidden = !tesla;
@@ -561,6 +581,7 @@ function writeForm(d) {
   }
   updateCrow();
   renderQuick();
+  syncLoad();
 }
 
 function defaultVehicles() {
@@ -573,7 +594,7 @@ function defaultForm() {
   r.setDate(r.getDate() + 1);
   r.setHours(16, 0, 0, 0);
   return { origin: "", destination: "", depart: localIso(d), return_depart: localIso(r), route_fastest: true,
-    route_no_tolls: true, max_speed: 130, min_kw: 100, currency: lang === "pl" ? "PLN" : "EUR", parking: "outdoor",
+    route_no_tolls: true, max_speed: 130, min_kw: 100, currency: lang === "pl" ? "PLN" : "EUR", parking: "outdoor", load: "",
     sentry: false, has_charger: false, vehicles: defaultVehicles() };
 }
 
@@ -937,6 +958,7 @@ function renderSummary() {
     d.has_charger ? t("stayCharger").replace("{n}", d.ch_name || `${d.ch_power} kW`) : t("stayFind"),
     d.sentry && !$("#sentryWrap").hidden ? t("staySentry") : ""].filter(Boolean).join(", ");
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  if (d.load) cars.push(t("loadSum").replace("{what}", t(`load_${d.load}`).toLowerCase() + (LOAD_KG[d.load] ? ` (${d.load_mass || LOAD_KG[d.load]} kg)` : "")));
   const rows = [[0, route], [1, whenText(f.depart.value, f.return_depart.value)], [2, cars.join("\n")], [3, cap(stay)]];
   $("#summary").innerHTML = rows.map(([i, v]) => `<div><dt>${esc(t(STEP_KEYS[i]))}</dt><dd>${esc(v || "–")}</dd>
     <dd class="edit"><button type="button" class="link" data-go="${i}" aria-label="${esc(`${t("change")}: ${t(STEP_KEYS[i])}`)}">${esc(t("change"))}</button></dd></div>`).join("");
@@ -952,7 +974,8 @@ function toConfig(d) {
       max_speed_kmh: Number(d.max_speed) || 130,
       break_every_h: d.breaks === false ? 0 : 2,
       ...(d.nights === false ? { night_after_h: 0, night_if_arrive_after: "" } : {}),
-      min_charger_kw: d.min_kw === "" || d.min_kw == null || Number.isNaN(Number(d.min_kw)) ? 100 : Number(d.min_kw) },
+      min_charger_kw: d.min_kw === "" || d.min_kw == null || Number.isNaN(Number(d.min_kw)) ? 100 : Number(d.min_kw),
+      ...(d.load ? { load: { kind: d.load, ...(LOAD_KG[d.load] && Number(d.load_mass) > 0 ? { mass_kg: Number(d.load_mass) } : {}) } } : {}) },
     stay: { parking: d.parking, sentry: d.sentry },
     vehicles: d.vehicles.map((v) => {
       const p = presets[v.preset];
@@ -1174,6 +1197,10 @@ function renderResult(r) {
   $("#windSection").hidden = !wind.length;
   $("#windLines").innerHTML = wind.map((x) => `<li>${esc(x)}</li>`).join("");
   $("#windNote").textContent = r.wind_note || "";
+  const load = r.load_lines || [];
+  $("#loadSection").hidden = !load.length;
+  $("#loadLines").innerHTML = load.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#loadNote").textContent = r.load_note || "";
   const stayH = r.stay_hotel_lines || [];
   $("#stayHotelSection").hidden = !stayH.length;
   $("#stayHotelLines").innerHTML = stayH.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${linkify(esc(x.trim()))}</li>`).join("");
@@ -1454,6 +1481,7 @@ async function boot() {
   if ("geolocation" in navigator) $("#locateBtn").addEventListener("click", locate);
   else $("#locateBtn").hidden = true;
   $("#hasCharger").addEventListener("change", (e) => { $("#chargerFields").hidden = !e.target.checked; });
+  for (const r of $("#form").elements.load) r.addEventListener("change", () => syncLoad(true));
   $$(".add-car").forEach((b) => b.addEventListener("click", () => {
     const card = addVehicle({ preset: { ev: "generic-ev-60", ice: "generic-petrol", phev: "generic-phev" }[b.dataset.kind] });
     $(".preset", card).focus();

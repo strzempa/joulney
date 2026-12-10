@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "updated": "2026-12-11",
+  "note": "Speed limits for a car towing a light trailer or caravan (combination up to 3.5 t), km/h: motorway (and expressway) and other roads outside towns. Source: TCS 'Sicher unterwegs' map, May 2026 (https://www.tcs.ch/mam/Digital-Media/PDF/Info-Sheet/download-karte-fahrzeugvorschriften-in-europa.pdf); CH from the Swiss traffic rules (VRV art. 5). Where a range is given the lower value is used. Countries not listed use the default. Please send a PR when rules change.",
+  "default": {"motorway": 80, "rural": 80},
+  "countries": {
+    "AT": {"motorway": 100, "rural": 100},
+    "BE": {"motorway": 120, "rural": 70},
+    "CH": {"motorway": 80, "rural": 80},
+    "CZ": {"motorway": 80, "rural": 80},
+    "DE": {"motorway": 80, "rural": 80, "note": "100 on motorways with a Tempo-100 permit"},
+    "DK": {"motorway": 80, "rural": 70},
+    "ES": {"motorway": 90, "rural": 80},
+    "FR": {"motorway": 110, "rural": 80, "note": "130 in dry weather; the lower value is used"},
+    "GB": {"motorway": 96, "rural": 80},
+    "HR": {"motorway": 90, "rural": 80},
+    "HU": {"motorway": 80, "rural": 70},
+    "IE": {"motorway": 80, "rural": 80},
+    "IT": {"motorway": 80, "rural": 70},
+    "NL": {"motorway": 90, "rural": 80},
+    "PL": {"motorway": 80, "rural": 70},
+    "PT": {"motorway": 100, "rural": 80},
+    "RS": {"motorway": 80, "rural": 80},
+    "SE": {"motorway": 80, "rural": 80},
+    "SI": {"motorway": 130, "rural": 90},
+    "SK": {"motorway": 130, "rural": 90}
+  }
+}

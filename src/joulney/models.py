@@ -281,6 +281,9 @@ class EVProfile:
     # Charge en route only at these networks (e.g. ["tesla"] = Superchargers only); empty = any network.
     # If they cannot get the car there, the plan falls back to every charger and says so.
     charging_networks: list[str] = field(default_factory=list)
+    # What the trip carries outside the car (roof box, bikes, trailer): set from Trip.load, not configured per car.
+    extra_cda_m2: float = 0.0
+    extra_kg: float = 0.0
     kind: Literal["ev"] = "ev"
 
     def kwh(self, pct: float) -> float:
@@ -301,6 +304,8 @@ class ICEProfile:
     reserve_pct: float = 12.0
     home_fuel_price: float | None = None  # per litre in trip currency; None = fetched national average
     refuel_minutes: float = 10.0
+    extra_cda_m2: float = 0.0  # from Trip.load
+    extra_kg: float = 0.0
     kind: Literal["ice"] = "ice"
 
 
@@ -336,6 +341,7 @@ class PHEVProfile(ICEProfile):
             mass_kg=self.mass_kg, heat_pump=self.heat_pump, standby_w=0.0, sentry_w=0.0,
             start_soc_pct=self.start_soc_pct, min_soc_pct=0.0, arrival_soc_pct=0.0, dc_max_pct=100.0,
             preconditioning=False, home_tariff=self.home_tariff, home_charge_efficiency=self.home_charge_efficiency,
+            extra_cda_m2=self.extra_cda_m2, extra_kg=self.extra_kg,
         )
 
 
@@ -358,6 +364,37 @@ class Stay:
 
 
 RouteVariant = Literal["fastest", "no_tolls"]
+
+LoadKind = Literal["roof_box", "roof_bikes", "rear_bikes", "trailer", "caravan"]
+# Typical extra air drag (CdA, m²) and mass (kg) of each load. Drag: a roof box ~ +20% of a car's, two bikes on
+# the roof more, bikes on a tow-bar carrier ride in the car's wake; a box trailer and a caravan add their own
+# frontal area (a caravan about doubles the drag). Mass: carrier and bikes, an empty box (luggage would be in the
+# car anyway), a loaded trailer, a typical touring caravan.
+LOAD_DEFAULTS: dict[str, tuple[float, float]] = {
+    "roof_box": (0.12, 20.0), "roof_bikes": (0.25, 45.0), "rear_bikes": (0.06, 45.0),
+    "trailer": (0.45, 500.0), "caravan": (1.1, 1300.0),
+}
+
+
+@dataclass
+class Load:
+    """Something the trip carries outside the car; every compared car carries the same."""
+
+    kind: LoadKind
+    mass_kg: float | None = None  # None = typical for the kind
+    cda_m2: float | None = None
+
+    @property
+    def towing(self) -> bool:
+        return self.kind in ("trailer", "caravan")
+
+    @property
+    def kg(self) -> float:
+        return LOAD_DEFAULTS[self.kind][1] if self.mass_kg is None else self.mass_kg
+
+    @property
+    def cda(self) -> float:
+        return LOAD_DEFAULTS[self.kind][0] if self.cda_m2 is None else self.cda_m2
 
 
 @dataclass
@@ -400,6 +437,12 @@ class Trip:
     currency: str = "PLN"
     lang: str = "pl"
     timezone: str = "Europe/Warsaw"
+    load: Load | None = None
+
+    def __post_init__(self) -> None:
+        # every car carries the load (set, not added: dataclasses.replace(trip) runs this again)
+        cda, kg = (self.load.cda, self.load.kg) if self.load else (0.0, 0.0)
+        self.vehicles = [replace(v, extra_cda_m2=cda, extra_kg=kg) for v in self.vehicles]
 
     @property
     def round_trip(self) -> bool:

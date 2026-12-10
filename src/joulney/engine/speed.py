@@ -78,7 +78,9 @@ def speed_advice(
     energy_value_per_kwh: float,
 ) -> SpeedAdvice | None:
     """Compare the planned leg with the same leg driven at lower cruise limits (same start and arrival target)."""
-    top = ctx.trip.max_speed_kmh
+    if not isinstance(ctx.cap, float | int):
+        return None  # with a trailer the legal limits already keep the speed low
+    top = ctx.cap
     caps = [c for c in SPEED_CANDIDATES if c < top - 1]
     if not caps or not leg.feasible:
         return None

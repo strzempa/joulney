@@ -40,6 +40,12 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   vehicle's own speed table gives how much of its consumption is drag (no new vehicle data). A summary per leg,
   e.g. "~14 km/h headwind – ID.4 +7% (+6.3 kWh)". Beyond the 16-day forecast the wind is left out (last
   year's wind on the same date is chance) and the report says so.
+- **Roof box, bikes, trailer, caravan** – what the trip carries outside the car has its own air drag and mass
+  (a caravan about doubles consumption; two bikes on the roof add a third at motorway speed), so EV range,
+  stops and fuel change with it. With a trailer each country's towing speed limits apply (TCS map, May 2026),
+  every charging stop gets 10 min to unhitch, Switzerland's second vignette is counted and the report says
+  where tolls charge a higher class or the trailer needs its own vignette. With a load on the roof the plan
+  keeps to 130 km/h.
 - **Hotels with a charger where you stay** – for every place the trip spends a night (the destination,
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
@@ -149,6 +155,7 @@ Everything is fetched at runtime; nothing is hard-coded in the engine.
 | Route, time, toll flags, elevation, countries on the route | **Valhalla** (FOSSGIS public server) | no |
 | Weather along the route & overnight | **Open-Meteo** forecast (≤16 days), archive as proxy beyond | no |
 | Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes); the web app reads a daily snapshot of it, because the EC site blocks browser requests | no |
+| Speed limits with a trailer | **TCS** "Sicher unterwegs" map (May 2026), bundled in `src/joulney/data/towing_limits.json` | no |
 | Fuel prices at each station (AT, FR) | **E-Control** Spritpreisrechner, **prix-carburants** (data.economie.gouv.fr) | no |
 | Exchange rates | **NBP** table A | no |
 | Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |

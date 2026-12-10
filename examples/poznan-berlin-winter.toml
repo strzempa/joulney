@@ -11,6 +11,8 @@ depart = "2026-12-12T08:00"
 return_depart = "2026-12-13T10:00"
 routes = ["fastest", "no_tolls"]   # A2 płatna vs omijanie bramek
 max_speed_kmh = 130
+# load = "roof_box"               # roof_box | roof_bikes | rear_bikes | trailer | caravan
+# load = { kind = "caravan", mass_kg = 1300 }   # przyczepa: masa z bagażem
 min_charger_kw = 100               # wolniejsze ładowarki w trasie tylko, gdy wyraźnie się opłacają (0 = bez preferencji)
 # time_value_per_hour = 30         # ile warta jest godzina (w walucie podróży) przy ważeniu czasu postojów z ceną
 

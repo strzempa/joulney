@@ -64,14 +64,14 @@ def _points(ctx: Ctx, ice: ICEProfile, routes: list[Route], departs: list[dateti
         t = depart
         for j, s in enumerate(route.segments):
             wx = ctx.weather.at(s.lat, s.lon, t)
-            used = litres[i][j] if litres is not None else ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
+            used = litres[i][j] if litres is not None else ice_segment_l(ice, s, wx, ctx.cap)
             opts = best(choices(ctx, route, s.km0, s.km1, ice.fuel, t), ice.tank_l * TYPICAL_FILL, vot_per_min)
             if opts:
                 c = opts[0]
                 out.append(_Point(i, j, used, c.price, s.country, c.extra_min, c.station.label))
             else:
                 out.append(_Point(i, j, used, ctx.fuel_price(s.country, ice.fuel)[0], s.country))
-            t += timedelta(hours=segment_hours(s, ctx.trip.max_speed_kmh))
+            t += timedelta(hours=segment_hours(s, ctx.cap))
     return out
 
 

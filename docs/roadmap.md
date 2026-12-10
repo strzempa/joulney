@@ -37,6 +37,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Time-of-day prices at public chargers (e.g. a night tariff): used in the plan, a note at the stop.
 - Plug-in hybrids: EV / Hold modes, charging where it pays, ways to charge compared, presets.
 - Fuel prices at real stations in Austria and France: price plus detour, opening hours, alternatives.
+- Roof box, bikes, trailer or caravan: drag and mass, towing speed limits, unhitching at chargers, tolls.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -50,8 +51,10 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
 
 1. ~~Subscriptions~~ – done (advice only, Poland). Left for later: which app/card works at each stop,
    roaming prices, subscriptions abroad (with item 6); card pre-authorisation holds were dropped.
-2. **Trailer / roof box / bikes** – a switch instead of the consumption correction: ~2× consumption with a
-   caravan, trailer speed limits per country, chargers you can reach with a trailer.
+2. ~~Trailer / roof box / bikes~~ – done: drag and mass of the load, towing speed limits per country, 10 min to
+   unhitch at every charger, trailer vignettes and toll classes. Left for later: chargers you can reach without
+   unhitching (pull-through bays – no open data yet), each car's towing limit in the presets, prices of the
+   higher toll classes.
 3. ~~DC price break-even vs ICE~~ – done: under the verdict, the average en-route price at which each EV costs
    as much as the cheapest combustion car on the same route (same stops).
 4. ~~Breaks you would take anyway~~ – done: 15 min every 2 h of driving for every car (a charging or fuel stop

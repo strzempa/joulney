@@ -530,6 +530,8 @@ class Planner:
             chunks = [[(s.lat, s.lon, s.length_km, s.names, s.country) for s in r.segments if s.toll] for r in legs]
             hw = {s.country for r in legs for s in r.segments if s.highway and s.country}
             tolls = await self.community.tolls(chunks, hw)
+            if trip.load is not None and trip.load.towing:
+                _towing_tolls(trip, tolls)
             toll_cost = sum(ctx.money(i.amount, i.currency) for i in tolls.items)
             chargers: list[list[Charger]] = [[] for _ in legs]
             assumed = False
@@ -1223,3 +1225,23 @@ def _segment_at(route: Route, km: float) -> Segment | None:
         if s.km0 <= km < s.km1:
             return s
     return route.segments[-1] if route.segments and km >= route.segments[-1].km0 else None
+
+
+# A trailer needs its own vignette here (the car's does not cover it); elsewhere vignettes cover the combination.
+TRAILER_VIGNETTE_SAME_PRICE = ("CH",)
+TRAILER_VIGNETTE_OWN = ("HU",)
+
+
+def _towing_tolls(trip: Trip, tolls: TollEstimate) -> None:
+    """With a trailer: Switzerland sells the trailer a second vignette at the car's price; Hungary has its own
+    trailer category (warned, no price); distance tolls charge a higher class (warned – prices are for cars)."""
+    extra = [replace(i, label=f"{i.label} ({'przyczepa' if trip.lang == 'pl' else 'trailer'})")
+             for i in tolls.items if i.kind == "vignette" and i.country in TRAILER_VIGNETTE_SAME_PRICE]
+    tolls.items.extend(extra)
+    own = sorted({i.country for i in tolls.items if i.kind == "vignette" and i.country in TRAILER_VIGNETTE_OWN})
+    if own:
+        tolls.warnings.append("tow_vignette:" + ",".join(own))
+    sections = sorted({i.country for i in tolls.items if i.kind in ("section", "unknown")}
+                      | {w.split(":")[1] for w in tolls.warnings if w.startswith("toll_unknown:")})
+    if sections:
+        tolls.warnings.append("tow_toll_class:" + ",".join(sections))

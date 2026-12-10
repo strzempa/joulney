@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import bisect
 import math
+from dataclasses import dataclass, field
 from functools import cache
 
 from ..models import EVProfile, ICEProfile
@@ -47,6 +48,30 @@ HEAT_PUMP_CABIN_SHARE = 0.6
 # Wind: the forecast is for 10 m above ground; around a car (trees, buildings, the road's own wake) it is weaker.
 WIND_CAR_HEIGHT = 0.7
 AERO_FIT_FROM_KMH = 60.0  # the speed table above this is fitted as a + b·v² to find the car's air drag b
+# A load outside the car (roof box, bikes, trailer): its own air drag ½·ρ·CdA·v² and rolling resistance.
+RHO_AIR = 1.2
+CRR = 0.011
+
+
+@dataclass(frozen=True)
+class SpeedCap:
+    """The driver's cruise limit plus the legal limits that apply with a trailer, per country:
+    (motorway or expressway, other roads outside towns)."""
+
+    top: float
+    limits: dict[str, tuple[float, float]] = field(default_factory=dict)
+    default: tuple[float, float] = (80.0, 80.0)
+
+    def for_country(self, cc: str | None) -> tuple[float, float]:
+        fast, other = self.limits.get(cc or "", self.default)
+        return min(self.top, fast), min(self.top, other)
+
+
+Cap = float | SpeedCap
+
+
+def _caps(seg: Segment, cap: Cap) -> tuple[float, float]:
+    return cap.for_country(seg.country) if isinstance(cap, SpeedCap) else (cap, cap)
 
 
 def interp(table: dict[float, float], x: float) -> float:
@@ -71,18 +96,19 @@ UNKNOWN_FAST_LIMIT_KMH = 120.0
 MIN_SPEED_KMH = 5.0
 
 
-def road_speeds(seg: Segment, speed_cap: float) -> list[tuple[float, float]]:
+def road_speeds(seg: Segment, speed_cap: Cap) -> list[tuple[float, float]]:
     """(km, km/h) pieces of a segment at the given cruise limit."""
+    fast_cap, other_cap = _caps(seg, speed_cap)
     if not seg.roads:
-        return [(seg.length_km, max(MIN_SPEED_KMH, min(seg.speed_kmh, speed_cap)))]
+        return [(seg.length_km, max(MIN_SPEED_KMH, min(seg.speed_kmh, fast_cap if seg.highway else other_cap)))]
     total = sum(r[0] for r in seg.roads) or 1.0
     scale = seg.length_km / total
     out = []
     for km, routed, limit, fast in seg.roads:
         if fast:
-            v = min(speed_cap, UNKNOWN_FAST_LIMIT_KMH if limit is None else limit) * MOTORWAY_FLOW
+            v = min(fast_cap, UNKNOWN_FAST_LIMIT_KMH if limit is None else limit) * MOTORWAY_FLOW
         else:
-            v = min(routed, speed_cap, math.inf if limit is None else limit)
+            v = min(routed, other_cap, math.inf if limit is None else limit)
         out.append((km * scale, max(MIN_SPEED_KMH, v)))
     return out
 
@@ -120,15 +146,44 @@ def wind_extra(table: dict[float, float], pieces: list[tuple[float, float]], hea
     return sum(b * ((v + w) * abs(v + w) - v * v) * km for km, v in pieces) / 100
 
 
-def ev_wind_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+def ev_wind_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: Cap) -> float:
     return wind_extra(ev.consumption, road_speeds(seg, speed_cap), headwind_kmh(seg, wx))
 
 
-def ice_wind_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+def ice_wind_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: Cap) -> float:
     return wind_extra(ice.consumption, road_speeds(seg, speed_cap), headwind_kmh(seg, wx))
 
 
-def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+def load_wheel_kwh(cda: float, kg: float, pieces: list[tuple[float, float]], head_kmh: float) -> float:
+    """Energy at the wheels (kWh) a load outside the car adds on flat road: its air drag, in the wind the car
+    feels, and the rolling resistance of its mass."""
+    if cda <= 0 and kg <= 0:
+        return 0.0
+    w = head_kmh * WIND_CAR_HEIGHT
+    joules = 0.0
+    for km, v in pieces:
+        air = (v + w) / 3.6
+        joules += (0.5 * RHO_AIR * cda * air * abs(air) + CRR * kg * G) * km * 1000
+    return joules / 3.6e6
+
+
+def ev_load_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: Cap) -> float:
+    """What the load adds to the battery's energy on this segment (climbs included, part of descents back)."""
+    if ev.extra_cda_m2 <= 0 and ev.extra_kg <= 0:
+        return 0.0
+    flat = load_wheel_kwh(ev.extra_cda_m2, ev.extra_kg, road_speeds(seg, speed_cap), headwind_kmh(seg, wx))
+    hills = ev.extra_kg * G * (seg.elev_gain_m / DRIVETRAIN_EFF - seg.elev_loss_m * REGEN_RECOVERY) / 3.6e6
+    return flat / DRIVETRAIN_EFF + hills
+
+
+def ice_load_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: Cap) -> float:
+    if ice.extra_cda_m2 <= 0 and ice.extra_kg <= 0:
+        return 0.0
+    flat = load_wheel_kwh(ice.extra_cda_m2, ice.extra_kg, road_speeds(seg, speed_cap), headwind_kmh(seg, wx))
+    return (flat + ice.extra_kg * G * seg.elev_gain_m / 3.6e6) / (FUEL_KWH_PER_L[ice.fuel] * ICE_EFF)
+
+
+def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: Cap) -> float:
     pieces = road_speeds(seg, speed_cap)
     hours = sum(km / v for km, v in pieces)
     base = _base(ev.consumption, pieces)
@@ -141,23 +196,27 @@ def ev_segment_kwh(ev: EVProfile, seg: Segment, wx: WeatherSample, speed_cap: fl
     climb = ev.mass_kg * G * seg.elev_gain_m / 3.6e6 / DRIVETRAIN_EFF
     descent = ev.mass_kg * G * seg.elev_loss_m / 3.6e6 * REGEN_RECOVERY
     wind = wind_extra(ev.consumption, pieces, headwind_kmh(seg, wx))
-    return max(0.02 * seg.length_km, base * mult + wind + hvac_kw * hours + climb - descent)
+    load = ev_load_kwh(ev, seg, wx, speed_cap)
+    return max(0.02 * seg.length_km, base * mult + wind + hvac_kw * hours + climb - descent + load)
 
 
-def ice_segment_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: float) -> float:
+def ice_segment_l(ice: ICEProfile, seg: Segment, wx: WeatherSample, speed_cap: Cap) -> float:
     pieces = road_speeds(seg, speed_cap)
     base = _base(ice.consumption, pieces)
     mult = 1 + ICE_COLD_FACTOR_PER_C * max(0.0, 15 - wx.temp_c)
     if wx.precip_mm > 0.3:
         mult += ICE_RAIN_FACTOR
     climb_l = ice.mass_kg * G * seg.elev_gain_m / 3.6e6 / (FUEL_KWH_PER_L[ice.fuel] * ICE_EFF)
-    return max(0.01 * base, base * mult + wind_extra(ice.consumption, pieces, headwind_kmh(seg, wx)) + climb_l)
+    load = ice_load_l(ice, seg, wx, speed_cap)
+    return max(0.01 * base, base * mult + wind_extra(ice.consumption, pieces, headwind_kmh(seg, wx)) + climb_l + load)
 
 
-def segment_hours(seg: Segment, speed_cap: float) -> float:
+def segment_hours(seg: Segment, speed_cap: Cap) -> float:
     if not seg.roads:
         natural = seg.duration_s / 3600
-        capped = seg.length_km / speed_cap if speed_cap > 0 else natural
+        fast_cap, other_cap = _caps(seg, speed_cap)
+        cap = fast_cap if seg.highway else other_cap
+        capped = seg.length_km / cap if cap > 0 else natural
         return max(natural, capped)
     return sum(km / v for km, v in road_speeds(seg, speed_cap))
 

@@ -102,6 +102,20 @@
           <button type="button" class="quiet add-car" data-kind="ice"><svg aria-hidden="true"><use href="#i-ice"></use></svg><span data-i18n="addIce"></span></button>
           <button type="button" class="quiet add-car" data-kind="phev"><svg aria-hidden="true"><use href="#i-ev"></use></svg><span data-i18n="addPhev"></span></button>
         </div>
+        <fieldset class="chips load" aria-describedby="loadHint">
+          <legend data-i18n="load"></legend>
+          <label class="chip"><input type="radio" name="load" value="" checked><span data-i18n="loadNone"></span></label>
+          <label class="chip"><input type="radio" name="load" value="roof_box"><span data-i18n="load_roof_box"></span></label>
+          <label class="chip"><input type="radio" name="load" value="roof_bikes"><span data-i18n="load_roof_bikes"></span></label>
+          <label class="chip"><input type="radio" name="load" value="rear_bikes"><span data-i18n="load_rear_bikes"></span></label>
+          <label class="chip"><input type="radio" name="load" value="trailer"><span data-i18n="load_trailer"></span></label>
+          <label class="chip"><input type="radio" name="load" value="caravan"><span data-i18n="load_caravan"></span></label>
+        </fieldset>
+        <p class="hint" id="loadHint" data-i18n="loadHint"></p>
+        <div id="loadMassWrap" class="sub" hidden>
+          <label><span data-i18n="loadMass"></span><input type="number" inputmode="numeric" name="load_mass" min="50" max="3500" step="10" aria-describedby="loadMassHint"></label>
+          <small id="loadMassHint" class="hint" data-i18n="loadMassHint"></small>
+        </div>
         <div class="step-error" role="alert" hidden></div>
       </section>
 
@@ -218,6 +232,11 @@
           <h3 id="h-wind" data-i18n="wind"></h3>
           <ul class="steps" id="windLines"></ul>
           <p class="hint" id="windNote"></p>
+        </section>
+        <section id="loadSection" aria-labelledby="h-load" hidden>
+          <h3 id="h-load" data-i18n="loadTitle"></h3>
+          <ul class="steps" id="loadLines"></ul>
+          <p class="hint" id="loadNote"></p>
         </section>
         <section id="stayHotelSection" aria-labelledby="h-stayhotels" hidden>
           <h3 id="h-stayhotels" data-i18n="stayHotels"></h3>

@@ -20,9 +20,11 @@ from .physics import (
     cold_start_kwh,
     curve_kw,
     dc_temp_factor,
+    ev_load_kwh,
     ev_segment_kwh,
     ev_wind_kwh,
     headwind_kmh,
+    ice_load_l,
     ice_segment_l,
     ice_wind_l,
     segment_hours,
@@ -42,7 +44,6 @@ from .refuel import PriceNote
 from .stations import WINDOW_KM, StationChoice, best, choices
 from .tou import TariffNote, stop_note
 
-STOP_OVERHEAD_MIN = 4.0  # parking, plugging in, paying
 DETOUR_SPEED_KMH = 40.0
 LAST_STOP_MARGIN = 1.03
 # Planning-only weights (they steer the choice of stops, they are not added to the reported time):
@@ -138,6 +139,7 @@ class LegResult:
     breaks: list[Break] = field(default_factory=list)  # driver breaks on the way, besides the stops
     break_min: float = 0.0  # breaks + stops stretched to a full break
     wind_energy: float = 0.0  # kWh or litres the wind adds (negative: saves) – included in energy_used
+    load_energy: float = 0.0  # kWh or litres the roof box, bikes or trailer add – included in energy_used
     headwind_kmh: float = 0.0  # average wind against the direction of travel at 10 m (negative: tailwind)
     phev: Any = None  # plug-in hybrids: battery use on this leg (engine.phev.PhevLeg)
 
@@ -154,9 +156,9 @@ class _Profile:
     """Cumulative energy & driving-time lookups along the route (nominal timeline)."""
 
     def __init__(self, km: list[float], energy: list[float], hours: list[float], wind: float = 0.0,
-                 head_kmh: float = 0.0) -> None:
+                 head_kmh: float = 0.0, load: float = 0.0) -> None:
         self.km, self.energy, self.hours = km, energy, hours
-        self.wind, self.head_kmh = wind, head_kmh
+        self.wind, self.head_kmh, self.load = wind, head_kmh, load
 
     def _interp(self, arr: list[float], x: float) -> float:
         if x <= self.km[0]:
@@ -184,18 +186,19 @@ def _profile_ev(ctx: Ctx, ev: EVProfile, route: Route, depart: datetime,
         s0 = route.segments[0]
         air = ctx.weather.at(s0.lat, s0.lon, depart).temp_c
         warmup = cold_start_kwh(ev, air if parked_c is None else max(air, parked_c))
-    wind = head = 0.0
+    wind = head = load = 0.0
     for s in route.segments:
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
-        h = segment_hours(s, ctx.trip.max_speed_kmh)
+        h = segment_hours(s, ctx.cap)
         km.append(s.km1)
-        en.append(en[-1] + ev_segment_kwh(ev, s, wx, ctx.trip.max_speed_kmh) + (warmup if len(en) == 1 else 0.0))
-        wind += ev_wind_kwh(ev, s, wx, ctx.trip.max_speed_kmh)
+        en.append(en[-1] + ev_segment_kwh(ev, s, wx, ctx.cap) + (warmup if len(en) == 1 else 0.0))
+        wind += ev_wind_kwh(ev, s, wx, ctx.cap)
+        load += ev_load_kwh(ev, s, wx, ctx.cap)
         head += headwind_kmh(s, wx) * s.length_km
         hr.append(hr[-1] + h)
         t += timedelta(hours=h)
-    return _Profile(km, en, hr, wind, head / max(route.distance_km, 1e-6)), temps, warmup
+    return _Profile(km, en, hr, wind, head / max(route.distance_km, 1e-6), load), temps, warmup
 
 
 def segment_at(route: Route, km: float) -> Segment | None:
@@ -301,7 +304,7 @@ def _optimal_stops(
     hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
     rate = [ctx.money(1.0, c.currency) for c in dc]
     fee = [c.session_fee * r for c, r in zip(dc, rate, strict=True)]
-    base_min = [STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60 for c in dc]
+    base_min = [ctx.charge_overhead_min + 2 * c.detour_km / DETOUR_SPEED_KMH * 60 for c in dc]
     pen = [hassle + (SLOW_CHARGER_PENALTY_MIN if c.power_kw < min_kw else 0.0)
            + (OFF_NETWORK_PENALTY_MIN if ev.charging_networks and not c.in_network(ev.charging_networks) else 0.0)
            for c in dc]
@@ -555,7 +558,7 @@ def _simulate_ev_leg(
         precond = ev.preconditioning
         btemp = battery_temp_estimate(wx.temp_c, prof.H(c.route_km), precond, parked_c)
         detour_min = 2 * c.detour_km / DETOUR_SPEED_KMH * 60
-        plug = arrive + timedelta(minutes=detour_min / 2 + STOP_OVERHEAD_MIN)
+        plug = arrive + timedelta(minutes=detour_min / 2 + ctx.charge_overhead_min)
         sess = simulate_charge(ev, c, plug, ev.pct(soc_in), ev.pct(to_kwh), btemp, wx.temp_c)
         leave = sess.done + timedelta(minutes=detour_min / 2)
         stops.append(
@@ -672,6 +675,7 @@ def _simulate_ev_leg(
         parked_temp_c=parked_c,
         warmup_kwh=warmup,
         wind_energy=prof.wind,
+        load_energy=prof.load,
         headwind_kmh=prof.head_kmh,
     )
 
@@ -699,7 +703,7 @@ def simulate_ice_leg(
     stops: list[Stop] = []
     temps: list[float] = []
     min_fuel = fuel
-    wind = head = 0.0
+    wind = head = load = 0.0
     for j, s in enumerate(route.segments):
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
@@ -708,12 +712,13 @@ def simulate_ice_leg(
             stops.append(st)
             stop_h += st.minutes / 60
             t = st.depart
-        litres = ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
+        litres = ice_segment_l(ice, s, wx, ctx.cap)
         share = 1.0
         if litres_by_seg is not None:
             share = litres_by_seg[j] / litres if litres > 1e-9 else 0.0
             litres = litres_by_seg[j]
-        wind += ice_wind_l(ice, s, wx, ctx.trip.max_speed_kmh) * share
+        wind += ice_wind_l(ice, s, wx, ctx.cap) * share
+        load += ice_load_l(ice, s, wx, ctx.cap) * share
         head += headwind_kmh(s, wx) * s.length_km
         planned = fills.get(j) if fills else None
         if planned is not None or fuel - litres < reserve:
@@ -757,7 +762,7 @@ def simulate_ice_leg(
             fuel += amount
             stop_h += (ice.refuel_minutes + extra) / 60
             t = leave
-        h = segment_hours(s, ctx.trip.max_speed_kmh)
+        h = segment_hours(s, ctx.cap)
         fuel -= litres
         used += litres
         drive_h += h
@@ -781,5 +786,6 @@ def simulate_ice_leg(
         min_temp_c=min(temps) if temps else 0.0,
         consumption_per_100=100 * used / max(route.distance_km, 1e-6),
         wind_energy=wind,
+        load_energy=load,
         headwind_kmh=head / max(route.distance_km, 1e-6),
     )

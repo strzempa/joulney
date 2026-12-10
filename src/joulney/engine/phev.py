@@ -13,7 +13,7 @@ from ..models import Charger, PHEVProfile
 from ..providers.routing import Route
 from .charging import simulate_charge
 from .context import Ctx
-from .legs import DETOUR_SPEED_KMH, STOP_OVERHEAD_MIN, Stop
+from .legs import DETOUR_SPEED_KMH, Stop
 from .physics import ev_segment_kwh, ice_segment_l, road_speeds, segment_hours
 from .tou import stop_note
 
@@ -91,7 +91,7 @@ class DCStop:
 def phev_segments(ctx: Ctx, phev: PHEVProfile, route: Route, depart: datetime, leg: int) -> tuple[list[PSeg], datetime]:
     """Every segment with its fuel as a hybrid and its electricity on the battery, and the arrival time."""
     ev = phev.ev_view()
-    cap = ctx.trip.max_speed_kmh
+    cap = ctx.cap
     t = depart
     out = []
     for j, s in enumerate(route.segments):
@@ -279,7 +279,7 @@ def choose_dc(ctx: Ctx, phev: PHEVProfile, segs: list[PSeg], b: float, chargers:
             wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, segs[pos].t)
             sess = simulate_charge(ev, c, segs[pos].t, soc_from, DC_TARGET_PCT, DC_BATTERY_C, wx.temp_c)
             gain = sp.saved(b) + Saver(post).saved(bat * DC_TARGET_PCT / 100) - base
-            minutes = sess.minutes + STOP_OVERHEAD_MIN + 2 * c.detour_km / DETOUR_SPEED_KMH * 60
+            minutes = sess.minutes + ctx.charge_overhead_min + 2 * c.detour_km / DETOUR_SPEED_KMH * 60
             cost = ctx.money(sess.energy_cost + c.session_fee, c.currency)
             benefit = gain * price - cost - (minutes + hassle) * vot
             if benefit > 0 and (best is None or benefit > best.benefit):
@@ -294,7 +294,7 @@ def dc_stop_maker(ctx: Ctx, phev: PHEVProfile, c: Charger, soc_from: float, soc_
 
     def make(arrive: datetime) -> Stop:
         detour = 2 * c.detour_km / DETOUR_SPEED_KMH * 60
-        plug = arrive + timedelta(minutes=detour / 2 + STOP_OVERHEAD_MIN)
+        plug = arrive + timedelta(minutes=detour / 2 + ctx.charge_overhead_min)
         wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, arrive)
         sess = simulate_charge(ev, c, plug, soc_from, soc_to, DC_BATTERY_C, wx.temp_c)
         return Stop(

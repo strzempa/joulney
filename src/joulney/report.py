@@ -187,6 +187,21 @@ MSG: dict[str, dict[str, str]] = {
         "dest_best_cost": "Najlepiej: {name} – {v}: {save} taniej.",
         "dest_best_time": "Najlepiej: {name} – {v}: {time} krócej.",
         "dest_hint": "Plan wyżej zakłada, że u celu nie ładujesz. Żeby uwzględniał ładowarkę, wpisz ją jako ładowarkę u celu (w aplikacji przycisk „Użyj”). Ładowarki z OpenStreetMap/EIPA w promieniu {r} m, ceny z danych społecznościowych – sprawdź dostępność na miejscu.",
+        "load_title": "Ładunek",
+        "load_roof_box": "Box dachowy", "load_roof_bikes": "Rowery na dachu", "load_rear_bikes": "Rowery na haku",
+        "load_trailer": "Przyczepa", "load_caravan": "Przyczepa kempingowa",
+        "load_what": "{what} ({kg} kg): własny opór powietrza i masa – {items}.",
+        "load_item": "{v} {pct} zużycia ({amt})",
+        "load_roof": "Z ładunkiem na dachu liczę najwyżej {v} km/h – tyle zwykle dopuszczają producenci boxów i bagażników.",
+        "load_limits": "Limity z przyczepą na trasie (autostrada / poza miastem): {items}.",
+        "load_limit": "{cc} {m}/{r} km/h",
+        "load_unhitch": "Przy każdym ładowaniu doliczam {m} min na odpięcie i podpięcie przyczepy – do większości ładowarek wjeżdża się przodem, w zatoczkę.",
+        "load_note": "Limity dla zestawu do 3,5 t z mapy TCS (maj 2026).",
+        "load_note_de": " W Niemczech 100 km/h na autostradzie tylko z homologacją Tempo 100.",
+        "w_tow_toll_class": "Z przyczepą na płatnych odcinkach ({cc}) obowiązuje wyższa kategoria niż dla osobówki – opłaty w planie są dla samego auta.",
+        "w_tow_vignette": "Przyczepa potrzebuje osobnej winiety ({cc}) – nie ma jej w kosztach.",
+        "ck_tow": "Sprawdź w dowodzie rejestracyjnym dopuszczalną masę przyczepy z hamulcem (pole O.1) – ta ma {kg} kg z bagażem.",
+        "ck_roof": "Sprawdź dopuszczalne obciążenie dachu w instrukcji auta i dokręć mocowania po pierwszych kilkudziesięciu km.",
         "wind_title": "Wiatr na trasie",
         "wind_route": "Trasa {r}:",
         "wind_leg": "{leg}: średnio ~{w} km/h {dir} – {items}.",
@@ -413,6 +428,21 @@ MSG: dict[str, dict[str, str]] = {
         "dest_best_cost": "Best: {name} – {v}: {save} cheaper.",
         "dest_best_time": "Best: {name} – {v}: {time} quicker.",
         "dest_hint": "The plan above assumes no charging at the destination. To include a charger, enter it as the destination charger (the “Use” button in the web app). Chargers from OpenStreetMap/EIPA within {r} m, prices from community data – check availability there.",
+        "load_title": "Load",
+        "load_roof_box": "Roof box", "load_roof_bikes": "Bikes on the roof", "load_rear_bikes": "Bikes on a tow-bar carrier",
+        "load_trailer": "Trailer", "load_caravan": "Caravan",
+        "load_what": "{what} ({kg} kg): its own air drag and mass – {items}.",
+        "load_item": "{v} {pct} consumption ({amt})",
+        "load_roof": "With a load on the roof the plan drives at most {v} km/h – what box and carrier makers usually allow.",
+        "load_limits": "Limits with a trailer on the route (motorway / outside towns): {items}.",
+        "load_limit": "{cc} {m}/{r} km/h",
+        "load_unhitch": "Every charging stop gets {m} min to unhitch and hitch up the trailer – most chargers are nose-in bays.",
+        "load_note": "Limits for a combination up to 3.5 t from the TCS map (May 2026).",
+        "load_note_de": " In Germany 100 km/h on motorways only with a Tempo 100 permit.",
+        "w_tow_toll_class": "With a trailer, tolled roads ({cc}) charge a higher class than a car – the tolls in the plan are for the car alone.",
+        "w_tow_vignette": "The trailer needs its own vignette ({cc}) – not included in the costs.",
+        "ck_tow": "Check the braked trailer mass in the registration certificate (field O.1) – this one is {kg} kg with luggage.",
+        "ck_roof": "Check the car's roof load limit in the manual and re-tighten the carrier after the first few dozen km.",
         "wind_title": "Wind on the way",
         "wind_route": "Route {r}:",
         "wind_leg": "{leg}: ~{w} km/h {dir} on average – {items}.",
@@ -948,6 +978,52 @@ def wind_lines(res: PlanResult, f: Fmt) -> list[str]:
     return out if any_wind else []
 
 
+def load_lines(res: PlanResult, f: Fmt) -> list[str]:
+    """What the roof box, bikes or trailer do: extra consumption per car, the speed it allows, the trailer at
+    chargers."""
+    from .engine.context import ROOF_LOAD_MAX_KMH, UNHITCH_MIN, towing_limits
+
+    load = res.trip.load
+    if load is None:
+        return []
+    variants = list(dict.fromkeys(p.variant for p in res.plans))
+    items = []
+    for p in res.plans:
+        extra = sum(leg.load_energy for leg in p.legs)
+        base = sum(leg.energy_used for leg in p.legs) - extra
+        if base <= 0:
+            continue
+        unit = "kWh" if isinstance(p.vehicle, EVProfile) else "l"
+        items.append(f.m("load_item", v=f.label(p) if len(variants) > 1 else p.vehicle.name,
+                         pct=f"+{100 * extra / base:.0f}%", amt=f"+{f.n(extra)}\u00a0{unit}"))
+    out = [f.m("load_what", what=f.m(f"load_{load.kind}"), kg=f"{load.kg:.0f}", items="; ".join(items))]
+    if not load.towing:
+        if res.trip.max_speed_kmh > ROOF_LOAD_MAX_KMH:
+            out.append(f.m("load_roof", v=f"{ROOF_LOAD_MAX_KMH:.0f}"))
+        return out
+    d = towing_limits()
+    seen = dict.fromkeys(s.country for info in res.routes.values() for r in info.legs for s in r.segments
+                         if s.country)
+    lim = []
+    for cc in seen:
+        v = d["countries"].get(cc, d["default"])
+        top = res.trip.max_speed_kmh
+        lim.append(f.m("load_limit", cc=_country(cc, f), m=f"{min(top, v['motorway']):.0f}",
+                       r=f"{min(top, v['rural']):.0f}"))
+    if lim:
+        out.append(f.m("load_limits", items=", ".join(lim)))
+    if any(s.kind == "charge" for p in res.plans for leg in p.legs for s in leg.stops):
+        out.append(f.m("load_unhitch", m=f"{UNHITCH_MIN:.0f}"))
+    return out
+
+
+def load_note(res: PlanResult, f: Fmt) -> str | None:
+    if res.trip.load is None or not res.trip.load.towing:
+        return None
+    de = any(s.country == "DE" for info in res.routes.values() for r in info.legs for s in r.segments)
+    return f.m("load_note") + (f.m("load_note_de") if de else "")
+
+
 def stay_hotel_lines(res: PlanResult, f: Fmt) -> list[str]:
     """Hotels with a charger next to them around the places the trip stays overnight."""
     from .providers.hotels import STAY_RADIUS_KM
@@ -1385,6 +1461,11 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
                     continue
                 ck["ck_route"].append(f.m("ck_refuel", where=s.name if s.station else
                                           f"{s.country or '?'} km {s.route_km:.0f}", price=f.money(s.unit_price)))
+    load = res.trip.load
+    if load is not None:
+        ck["ck_before"].append(f.m("ck_tow", kg=f"{load.kg:.0f}") if load.towing else
+                               f.m("ck_roof") if load.kind in ("roof_box", "roof_bikes") else "")
+        ck["ck_before"] = [x for x in ck["ck_before"] if x]
     if info.tolls.items:
         items = ", ".join(f"{i.label}{' ×' + str(i.passes) if i.passes > 1 else ''} ({i.amount:.2f} {i.currency})"
                           for i in info.tolls.items)
@@ -1401,6 +1482,9 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
             out.append(f.m("w_chargers_assumed", v=w.split(":", 1)[1]))
         elif w.startswith("fuel_stations_failed:"):
             out.append(f.m("w_fuel_stations_failed", cc=_country(w.split(":", 1)[1], f)))
+        elif w.startswith(("tow_toll_class:", "tow_vignette:")):
+            key, ccs = w.split(":", 1)
+            out.append(f.m(f"w_{key}", cc=", ".join(_country(c, f) for c in ccs.split(","))))
         elif w.startswith("toll_unknown:"):
             _, cc, km = w.split(":")
             out.append(f.m("w_toll_unknown", cc=cc, km=km))
@@ -1491,6 +1575,10 @@ def render_text(res: PlanResult) -> str:
         note = [] if "weather_proxy" in res.warnings else ["  " + f.m("wind_note")]
         lines += [f.m("wind_title"), *["  • " + x if not x.endswith(":") or len(x) > 60 else "  " + x for x in wind],
                   *note, ""]
+    load = load_lines(res, f)
+    if load:
+        note = [x for x in [load_note(res, f)] if x]
+        lines += [f.m("load_title"), *["  • " + x for x in load], *["  " + x for x in note], ""]
     stay_h = stay_hotel_lines(res, f)
     if stay_h:
         note = stay_hotel_note(res, f)
@@ -1589,6 +1677,7 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
         "parked_temp_c": getattr(leg, "parked_temp_c", None),
         "avg_temp_c": round(leg.avg_temp_c, 1),
         "wind_energy": round(leg.wind_energy, 2),
+        "load_energy": round(leg.load_energy, 2),
         "headwind_kmh": round(leg.headwind_kmh, 1),
         "feasible": leg.feasible,
         "stop_cost": round(leg.stop_cost, 2),
@@ -1816,6 +1905,11 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "night_note": f.m("night_note") if res.nights else None,
         "dest_charging": _dest_dict(res, f),
         "wind_lines": wind_lines(res, f),
+        "load": None if res.trip.load is None else {
+            "kind": res.trip.load.kind, "mass_kg": res.trip.load.kg, "cda_m2": res.trip.load.cda,
+            "towing": res.trip.load.towing},
+        "load_lines": load_lines(res, f),
+        "load_note": load_note(res, f),
         "wind_note": f.m("wind_note") if wind_lines(res, f) and "weather_proxy" not in res.warnings else None,
         "stay_hotels": [{"point": sh.point, "place": place(sh.place),
                          "hotels": [_hotel_dict(h) for h in sh.hotels]} for sh in res.stay_hotels],
