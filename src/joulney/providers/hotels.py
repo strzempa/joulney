@@ -6,7 +6,10 @@ CHARGER_NEAR_M of it (OSM rarely ties the two together with tags).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from datetime import date
+from urllib.parse import urlencode
 
 from ..geo import haversine_km, nearest_on_route
 from .chargers import OsmCharger, Overpass, parse_element
@@ -30,6 +33,47 @@ class Hotel:
     stars: str | None = None
     charger: OsmCharger | None = None
     charger_m: float | None = None  # straight-line distance from the hotel to the charger
+    website: str | None = None
+    kind: str = "hotel"  # or "motel"
+    country: str | None = None
+    # Filled by the planner: the stay's dates and a rough room price per night (trip currency, low–high)
+    checkin: date | None = None
+    checkout: date | None = None
+    price: tuple[float, float] | None = None
+    area: str | None = None  # the town to search in when OSM gives no city (the destination's name)
+
+    @property
+    def nights(self) -> int:
+        return max(1, (self.checkout - self.checkin).days) if self.checkin and self.checkout else 1
+
+    @property
+    def stars_n(self) -> int | None:
+        m = re.match(r"\s*([1-5])", self.stars or "")
+        return int(m.group(1)) if m else None
+
+    @property
+    def osm_url(self) -> str:
+        return f"https://www.openstreetmap.org/{self.osm_id}"
+
+    @property
+    def booking_url(self) -> str:
+        """A Booking.com search for this hotel with the stay's dates (the real price is shown there)."""
+        q: dict[str, str | int] = {"ss": ", ".join(x for x in (self.name, self.city or self.area) if x)}
+        if self.checkin and self.checkout:
+            q |= {"checkin": self.checkin.isoformat(), "checkout": self.checkout.isoformat()}
+        q |= {"group_adults": 2, "no_rooms": 1}
+        return "https://www.booking.com/searchresults.html?" + urlencode(q)
+
+
+def room_price_eur(data: dict, h: Hotel) -> tuple[float, float]:
+    """Rough double-room price per night in EUR from data/hotel_prices.json (stars, motel, country level)."""
+    if h.kind == "motel" and h.stars_n is None:
+        lo, hi = data.get("motel", [45, 80])
+    else:
+        table = data.get("stars", {})
+        lo, hi = table.get(str(h.stars_n) if h.stars_n else "unknown", table.get("unknown", [60, 120]))
+    level = data.get("countries", {}).get(h.country or "", data.get("default_level", 1.0))
+    return lo * level, hi * level
 
 
 def _hotel(el: dict, samples, sample_km) -> Hotel | None:
@@ -40,7 +84,12 @@ def _hotel(el: dict, samples, sample_km) -> Hotel | None:
         return None
     km, off = nearest_on_route(samples, sample_km, float(lat), float(lon))
     city = tags.get("addr:city") or tags.get("addr:place") or tags.get("is_in:city")
-    return Hotel(f"{el['type']}/{el['id']}", tags["name"], float(lat), float(lon), km, off, city, tags.get("stars"))
+    site = tags.get("website") or tags.get("contact:website") or tags.get("url")
+    if site and not site.startswith(("http://", "https://")):
+        site = "https://" + site
+    return Hotel(f"{el['type']}/{el['id']}", tags["name"], float(lat), float(lon), km, off, city, tags.get("stars"),
+                 website=site, kind=tags.get("tourism", "hotel"),
+                 country=(tags.get("addr:country") or "").upper() or None)
 
 
 def pair_hotels(data: dict, samples: list[tuple[float, float]], sample_km: list[float],

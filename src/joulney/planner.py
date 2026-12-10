@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from zoneinfo import ZoneInfo
 
@@ -50,7 +50,7 @@ from .providers.electricity import PSE
 from .providers.fuel import FuelPrices, OilBulletin
 from .providers.fx import NBP
 from .providers.geocoding import Nominatim
-from .providers.hotels import STAY_SHOWN, Hotel, hotels_along, hotels_near
+from .providers.hotels import STAY_SHOWN, Hotel, hotels_along, hotels_near, room_price_eur
 from .providers.routing import VALHALLA, Route, Valhalla
 from .providers.weather import OpenMeteo
 
@@ -471,7 +471,7 @@ class Planner:
 
         stay_hotels: list[StayHotels] = []
         if has_ev:
-            stay_hotels = await self._stay_hotels(trip, first)
+            stay_hotels = await self._stay_hotels(ctx, first, plans)
 
         sources = {
             "geocoding": "OpenStreetMap Nominatim",
@@ -503,9 +503,24 @@ class Planner:
         return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
                           nights, stay_hotels)
 
-    async def _stay_hotels(self, trip: Trip, legs: list[Route]) -> list[StayHotels]:
+    async def _price_hotels(self, ctx: Ctx, hotels: list[Hotel], checkin: date, checkout: date) -> None:
+        """The stay's dates and a rough room price per night (trip currency, rounded to 10) on every hotel."""
+        try:
+            data = await self.community.load("hotel_prices.json")
+        except (OSError, ValueError):
+            data = None
+        for h in hotels:
+            h.checkin, h.checkout = checkin, max(checkout, checkin + timedelta(days=1))
+            if data:
+                lo, hi = room_price_eur(data, h)
+                cur = data.get("currency", "EUR")
+                h.price = (round(ctx.money(lo, cur), -1), round(ctx.money(hi, cur), -1))
+
+    async def _stay_hotels(self, ctx: Ctx, legs: list[Route], plans: list[VehiclePlan] | None = None
+                           ) -> list[StayHotels]:
         """Hotels with a charger around every place the trip stays overnight on the way out: its stops left on a
         later day and the destination (unless the trip comes back the same day)."""
+        trip = ctx.trip
         deps = trip.departures
         places: list[int] = []
         for k in range(1, len(trip.stops) + 2):
@@ -522,7 +537,17 @@ class Planner:
             except FetchError as err:
                 _LOGGER.info("Hotel search failed: %s", err)
                 return None
-            return StayHotels(k, trip.points[k], hs[:STAY_SHOWN])
+            hs = hs[:STAY_SHOWN]
+            arrivals = [p.legs[k - 1].arrive for p in plans or [] if k - 1 < len(p.legs)]
+            arrive = min(arrivals) if arrivals else deps[k - 1]
+            nxt = deps[k] if k < len(deps) else trip.stay.until
+            where = str(trip.points[k].query or trip.points[k].name or loc.name or "").split(",")[0].strip()
+            for h in hs:
+                h.country = h.country or loc.country_code
+                h.area = where or None
+            await self._price_hotels(ctx, hs, (arrive - timedelta(hours=6)).date(),
+                                     nxt.date() if nxt else arrive.date() + timedelta(days=1))
+            return StayHotels(k, trip.points[k], hs)
 
         if not places:
             return []
@@ -562,6 +587,10 @@ class Planner:
             end = max(n.depart + (x.arrive - x.depart) * (1 - frac) for x in legs)
             if n.leg + 1 < len(deps) and end > deps[n.leg + 1]:
                 continue  # would arrive after the next fixed departure (e.g. the way back)
+            for x in ([n.hotel] if n.hotel else []) + n.others:
+                x.country = x.country or country_at(info.legs[n.leg], x.route_km)
+            await self._price_hotels(ctx, [n.hotel, *n.others] if n.hotel else [],
+                                     (at_hotel - timedelta(hours=6)).date(), n.depart.date())
             cs: list[Charger] = []
             h = n.hotel
             if h is not None and h.charger is not None:

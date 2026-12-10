@@ -148,8 +148,11 @@ MSG: dict[str, dict[str, str]] = {
         "sh_hotel": "{name}{city} – {d} od celu; ładowarka {kw}{op} {m:.0f} m od hotelu.",
         "sh_none": "{p}: w promieniu {r:.0f} km OpenStreetMap nie zna hotelu z ładowarką obok.",
         "sh_hint": "Plan zakłada, że na miejscu nie ładujesz. Jeśli wybierzesz taki hotel, dodaj jego ładowarkę jako ładowarkę u celu – plan policzy ładowanie przez noc.",
-        "sh_note": "Ładowarka obok hotelu nie musi należeć do hotelu ani być wolna dla gości – zapytaj przy rezerwacji. Dane z OpenStreetMap.",
-        "night_note": "Cena hotelu nie jest wliczona. Hotele i ładowarki z OpenStreetMap – sprawdź je przed rezerwacją.",
+        "sh_note": "Ładowarka obok hotelu nie musi należeć do hotelu ani być wolna dla gości – zapytaj przy rezerwacji. Ceny pokoi to zgrubny szacunek według gwiazdek i kraju; prawdziwą cenę na Twoje daty pokaże link do Bookingu. Dane z OpenStreetMap.",
+        "night_note": "Cena noclegu (szacunek wyżej) nie jest wliczona w koszt jazdy – prawdziwą na Twoje daty pokaże link do Bookingu. Hotele i ładowarki z OpenStreetMap – sprawdź je przed rezerwacją.",
+        "hotel_price": "~{lo}–{hi} za noc", "hotel_price_n": "~{lo}–{hi} za noc, {n} {nights} ~{tlo}–{thi}",
+        "hotel_est": " (szacunek{stars})", "hotel_stars": " dla {s}★",
+        "hotel_site": "Strona hotelu", "hotel_booking": "Booking {d}", "hotel_map": "Mapa",
         "subs": "Abonament na ten wyjazd? – {v}",
         "subs_yes": "{name} ({fee}/mies.): z nim ta podróż kosztowałaby {with_} zamiast {now} (z opłatą) – {saving} taniej{time}. Ładowałbyś: {stops}. Po wyjeździe możesz zrezygnować.",
         "subs_no": "{name} ({fee}/mies.) się nie opłaca: nawet ładując w tej sieci ({kwh} kWh) zapłacisz z opłatą {with_}, o {loss} więcej.{be}",
@@ -317,8 +320,11 @@ MSG: dict[str, dict[str, str]] = {
         "sh_hotel": "{name}{city} – {d} from the destination; charger {kw}{op} {m:.0f} m from the hotel.",
         "sh_none": "{p}: OpenStreetMap knows no hotel with a charger next to it within {r:.0f} km.",
         "sh_hint": "The plan assumes no charging there. If you pick such a hotel, add its charger as the destination charger – the plan will count charging overnight.",
-        "sh_note": "A charger next to a hotel need not belong to it or be free for guests – ask when booking. Data from OpenStreetMap.",
-        "night_note": "The hotel price is not included. Hotels and chargers from OpenStreetMap – check them before booking.",
+        "sh_note": "A charger next to a hotel need not belong to it or be free for guests – ask when booking. Room prices are a rough estimate by stars and country; the Booking link shows the real price for your dates. Data from OpenStreetMap.",
+        "night_note": "The night (estimate above) is not included in the driving cost – the Booking link shows the real price for your dates. Hotels and chargers from OpenStreetMap – check them before booking.",
+        "hotel_price": "~{lo}–{hi} a night", "hotel_price_n": "~{lo}–{hi} a night, {n} {nights} ~{tlo}–{thi}",
+        "hotel_est": " (estimate{stars})", "hotel_stars": " for {s}★",
+        "hotel_site": "Hotel website", "hotel_booking": "Booking {d}", "hotel_map": "Map",
         "subs": "A subscription for this trip? – {v}",
         "subs_yes": "{name} ({fee}/month): with it this trip would cost {with_} instead of {now} (fee included) – {saving} less{time}. You would charge at: {stops}. You can cancel after the trip.",
         "subs_no": "{name} ({fee}/month) does not pay off: even charging at this network ({kwh} kWh) you pay {with_} with the fee, {loss} more.{be}",
@@ -590,6 +596,43 @@ def _price_note_lines(s: Stop, f: Fmt) -> list[str]:
     return [f.m(f"pn_{n.kind}", cc=_country(n.country, f), price=f.money(n.unit_price))]
 
 
+def _money0(f: Fmt, x: float) -> str:
+    s = f.money(round(x))
+    return s.replace(",00", "") if f.lang == "pl" else s.replace(".00", "")
+
+
+def _num0(f: Fmt, x: float) -> str:
+    return f"{round(x):,}".replace(",", "\u00a0" if f.lang == "pl" else ",")
+
+
+def _nights_word(n: int, f: Fmt) -> str:
+    if f.lang != "pl":
+        return "night" if n == 1 else "nights"
+    return "noc" if n == 1 else "noce" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "nocy"
+
+
+def hotel_extras(h: Any, f: Fmt) -> str:
+    """'~250–380 zł za noc (szacunek dla 3★) · Strona hotelu: … · Booking 12–13.12: … · Mapa: …'"""
+    parts = []
+    if h.price:
+        lo, hi = h.price
+        n = h.nights
+        stars = f.m("hotel_stars", s=h.stars_n) if h.stars_n else ""
+        txt = (f.m("hotel_price_n", lo=_num0(f, lo), hi=_money0(f, hi), n=n, nights=_nights_word(n, f),
+                   tlo=_num0(f, lo * n), thi=_money0(f, hi * n)) if n > 1
+               else f.m("hotel_price", lo=_num0(f, lo), hi=_money0(f, hi)))
+        parts.append(txt + f.m("hotel_est", stars=stars))
+    if h.website:
+        parts.append(f"{f.m('hotel_site')}: {h.website}")
+    d = ""
+    if h.checkin and h.checkout:
+        a, b = h.checkin, h.checkout
+        d = (f"{a.day}–{b.day}.{b.month:02d}" if a.month == b.month else f"{a.day}.{a.month:02d}–{b.day}.{b.month:02d}")
+    parts.append(f"{f.m('hotel_booking', d=d).strip()}: {h.booking_url}")
+    parts.append(f"{f.m('hotel_map')}: {h.osm_url}")
+    return " · ".join(parts)
+
+
 def _night_leg_name(res: PlanResult, leg: int, f: Fmt) -> str:
     pts = res.trip.points
     if res.trip.stops:
@@ -619,6 +662,7 @@ def night_lines(res: PlanResult, f: Fmt) -> list[str]:
                 charger = f.m("night_no_charger")
             out.append(f.m("night_hotel", name=h.name, city=f" ({h.city})" if h.city else "", km=n.route_km,
                            d=f"{f.n(h.detour_km)}\u00a0km", charger=charger, dep=f.t(n.depart)))
+            out.append("   ↳ " + hotel_extras(h, f))
             if n.others:
                 out.append(f.m("night_others", names=", ".join(f"{o.name} (km {o.route_km:.0f})" for o in n.others)))
         cut = sorted(n.leg for n in opt.stops)
@@ -694,7 +738,8 @@ def stay_hotel_lines(res: PlanResult, f: Fmt) -> list[str]:
                   else f"{c.power_kw:.0f}\u00a0kW {'DC' if c.dc else 'AC'}")
             op = f" ({c.operator})" if c.operator else ""
             out.append("   ↳ " + f.m("sh_hotel", name=h.name, city=f" ({h.city})" if h.city else "",
-                                         d=f"{f.n(h.detour_km)}\u00a0km", kw=kw, op=op, m=h.charger_m or 0.0))
+                                         d=f"{f.n(h.detour_km)}\u00a0km", kw=kw, op=op, m=h.charger_m or 0.0)
+                       + " " + hotel_extras(h, f))
     return out
 
 
@@ -1245,7 +1290,11 @@ def _hotel_dict(h: Any) -> dict[str, Any] | None:
         return None
     c = h.charger
     return {"name": h.name, "city": h.city, "lat": h.lat, "lon": h.lon, "route_km": round(h.route_km, 1),
-            "detour_km": round(h.detour_km, 1), "osm_id": h.osm_id,
+            "detour_km": round(h.detour_km, 1), "osm_id": h.osm_id, "stars": h.stars_n, "website": h.website,
+            "booking_url": h.booking_url, "osm_url": h.osm_url,
+            "checkin": h.checkin.isoformat() if h.checkin else None,
+            "checkout": h.checkout.isoformat() if h.checkout else None, "nights": h.nights,
+            "price_per_night": list(h.price) if h.price else None, "price_is_estimate": True,
             "charger": None if c is None else {"name": c.name, "operator": c.operator, "power_kw": c.power_kw,
                                                "power_assumed": c.power_assumed, "dc": c.dc,
                                                "distance_m": round(h.charger_m or 0.0)}}

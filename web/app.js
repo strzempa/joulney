@@ -461,6 +461,12 @@ function toConfig(d) {
   return cfg;
 }
 
+// "Booking 12–13.12: https://…" in the report's lines → a link labelled "Booking 12–13.12" (input already escaped)
+function linkify(html) {
+  return html.replace(/(^|· |\. )([^·:↳]+?): (https?:\/\/[^\s<]+)/g,
+    (_, pre, label, url) => `${pre}<a href="${url}" target="_blank" rel="noopener">${label.trim()}</a>`);
+}
+
 // ---------------------------------------------------------------- run
 async function plan(ev) {
   ev.preventDefault();
@@ -584,7 +590,7 @@ function renderResult(r) {
   $("#breaksNote").textContent = r.breaks_note || "";
   const nights = r.night_lines || [];
   $("#nightSection").hidden = !nights.length;
-  $("#nightLines").innerHTML = nights.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");
+  $("#nightLines").innerHTML = nights.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${linkify(esc(x.trim()))}</li>`).join("");
   $("#nightNote").textContent = r.night_note || "";
   const wind = r.wind_lines || [];
   $("#windSection").hidden = !wind.length;
@@ -592,7 +598,7 @@ function renderResult(r) {
   $("#windNote").textContent = r.wind_note || "";
   const stayH = r.stay_hotel_lines || [];
   $("#stayHotelSection").hidden = !stayH.length;
-  $("#stayHotelLines").innerHTML = stayH.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");
+  $("#stayHotelLines").innerHTML = stayH.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${linkify(esc(x.trim()))}</li>`).join("");
   $("#stayHotelNote").textContent = r.stay_hotel_note || "";
   const prices = r.country_price_lines || [];
   $("#pricesSection").hidden = !prices.length;

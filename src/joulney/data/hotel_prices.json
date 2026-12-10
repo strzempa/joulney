@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "note": "Rough price of a double room for one night, by the hotel's stars, in EUR – a starting point to compare, not a quote: the real price depends on the date, the city and the hotel. 'stars' is the range for an average country; 'countries' scales it by the country's hotel price level (1.0 = average). Big cities are dearer than the range, roadside motels cheaper. Send PRs with a source when you know better.",
+  "currency": "EUR",
+  "stars": {
+    "unknown": [60, 120],
+    "1": [40, 70],
+    "2": [50, 85],
+    "3": [70, 115],
+    "4": [95, 160],
+    "5": [170, 320]
+  },
+  "motel": [45, 80],
+  "default_level": 1.0,
+  "countries": {
+    "PL": 0.75, "CZ": 0.8, "SK": 0.75, "HU": 0.75, "LT": 0.75, "LV": 0.75, "EE": 0.85,
+    "DE": 1.05, "AT": 1.15, "CH": 1.6, "NL": 1.3, "BE": 1.15, "LU": 1.3, "DK": 1.35,
+    "SE": 1.2, "NO": 1.4, "FI": 1.15, "FR": 1.15, "IT": 1.15, "ES": 1.0, "PT": 0.95,
+    "SI": 0.95, "HR": 0.95, "RO": 0.65, "BG": 0.6, "RS": 0.65, "BA": 0.6, "ME": 0.7,
+    "GR": 0.95, "IE": 1.35, "GB": 1.3, "UA": 0.5
+  }
+}

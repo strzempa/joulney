@@ -570,21 +570,38 @@ def test_hotels_with_a_charger_at_the_destination():
     assert "ładowarkę u celu" in stay_hotel_note(res, f)
 
     # which places count as a night: the destination of a trip that comes back on a later day, not the same day
+    from joulney.engine.context import Ctx
+    from joulney.providers.community import CommunityData
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather
+
     p = Planner.__new__(Planner)
     p.progress = lambda *_: None
     p.overpass = FakeOverpass()
+    p.community = CommunityData(None)
+    rates = Rates({"PLN": 1.0, "EUR": 4.25})
 
     class Leg:
         def __init__(self, lat, lon):
             from joulney.models import Location
             self.destination = Location(lat=lat, lon=lon, name="Gdańsk")
 
-    got = asyncio.run(p._stay_hotels(trip, [Leg(54.352, 18.646)]))
+    got = asyncio.run(p._stay_hotels(Ctx(trip, flat_weather(5.0, trip.depart), rates), [Leg(54.352, 18.646)]))
     assert [s.point for s in got] == [1] and got[0].hotels[0].name == "Hotel Nad Motławą"
+    h = got[0].hotels[0]
+    # the stay's dates (arrival day → return day), a rough price in the trip currency, links
+    assert (h.checkin.isoformat(), h.checkout.isoformat(), h.nights) == ("2026-12-12", "2026-12-14", 2)
+    assert h.price is not None and 100 < h.price[0] < h.price[1] < 1000  # zł per night
+    assert "checkin=2026-12-12" in h.booking_url and "checkout=2026-12-14" in h.booking_url
+    assert "Gda%C5%84sk" in h.booking_url and h.osm_url == "https://www.openstreetmap.org/node/1"
+    text = stay_hotel_lines(PlanResult(trip, {}, [], {}, [], trip.depart, stay_hotels=got), f)[1]
+    assert "za noc, 2 noce" in text and "(szacunek)" in text and "Booking 12–14.12: https://www.booking.com/" in text
     same_day = trip_from_dict({"trip": {"origin": "Wrocław", "destination": "Gdańsk", "depart": "2026-12-12T06:00",
                                         "return_depart": "2026-12-12T18:00"},
                                "vehicles": [{"preset": "tesla-model-y-lr"}]})
-    assert asyncio.run(p._stay_hotels(same_day, [Leg(54.352, 18.646)])) == []
+    assert asyncio.run(p._stay_hotels(Ctx(same_day, flat_weather(5.0, same_day.depart), rates),
+                                      [Leg(54.352, 18.646)])) == []
 
 
 def test_wind_from_the_forecast():

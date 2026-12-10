@@ -37,6 +37,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
   charger and the plan counts charging overnight.
+- **Hotel links and room prices** – every hotel (on the way and where you stay) links to its website (when
+  OpenStreetMap has it), a Booking.com search with the stay's dates filled in, and the map. There is no open
+  source of live room prices, so the price is a rough range per night by stars and country from
+  `data/hotel_prices.json` (send PRs), clearly marked as an estimate and never added to the driving cost.
 - **Queues at peak times** – there is no open live occupancy data, so a built-in calendar of Polish peaks
   (long weekends with bridge days, the days before Christmas, summer holidays and their weekends, winter
   holidays, Friday afternoons) is combined with the site's size (charging points from OSM / EIPA) and whether
