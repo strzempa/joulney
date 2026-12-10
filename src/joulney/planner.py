@@ -25,7 +25,15 @@ from .engine.legs import (
 )
 from .engine.night import MAX_OTHERS as NIGHT_MAX_OTHERS
 from .engine.night import WINDOW_KM as NIGHT_WINDOW_KM
-from .engine.night import NightOption, NightPlan, hotel_departure, nights_needed, rank_hotels, with_nights
+from .engine.night import (
+    NightOption,
+    NightPlan,
+    NightStop,
+    hotel_departure,
+    nights_needed,
+    rank_hotels,
+    with_nights,
+)
 from .engine.phev import (
     DC_TARGET_PCT,
     PhevLeg,
@@ -747,37 +755,55 @@ class Planner:
                 return []
 
         found = await asyncio.gather(*(hotels(n.leg, n.route_km) for n in stops))
-        chosen = []
+        # a hotel charger matters only to a car that charges overnight; otherwise the cheaper room wins
+        need_charger = any(isinstance(p.vehicle, EVProfile | PHEVProfile) for p in plans)
+        by_leg: dict[int, list[tuple[NightStop, list[Hotel]]]] = {}
         for n, hs in zip(stops, found, strict=True):
-            ranked = rank_hotels(hs, n.route_km)
-            if ranked:
-                n.hotel = ranked[0]
-                n.route_km = max(1.0, min(info.legs[n.leg].distance_km - 1.0, ranked[0].route_km))
-                n.others = [h for h in ranked[1:] if h.charger][:NIGHT_MAX_OTHERS]
-            frac = n.route_km / max(info.legs[n.leg].distance_km, 1.0)
-            legs = [p.legs[n.leg] for p in plans]
-            at_hotel = max(x.depart + (x.arrive - x.depart) * frac for x in legs)
-            n.depart = hotel_departure(at_hotel)
-            end = max(n.depart + (x.arrive - x.depart) * (1 - frac) for x in legs)
-            if n.leg + 1 < len(deps) and end > deps[n.leg + 1]:
+            by_leg.setdefault(n.leg, []).append((n, hs))
+        chosen = []
+        for i, items in by_leg.items():
+            legs = [p.legs[i] for p in plans]
+            dist = max(info.legs[i].distance_km, 1.0)
+            prev_frac, prev_dep, prev_km = 0.0, None, 0.0
+            picked = []
+            for n, hs in sorted(items, key=lambda x: x[0].route_km):
+                def at(frac: float, pf: float = prev_frac, pd: datetime | None = prev_dep,
+                       legs: list[LegResult] = legs) -> datetime:
+                    return max((pd or x.depart) + (x.arrive - x.depart) * (frac - pf) for x in legs)
+
+                guess = at(n.route_km / dist)
+                hs = [h for h in hs if h.route_km > prev_km + 1.0]
+                await self._price_hotels(ctx, hs, (guess - timedelta(hours=6)).date(), hotel_departure(guess).date())
+                ranked = rank_hotels(hs, n.route_km, need_charger)
+                if ranked:
+                    n.hotel = ranked[0]
+                    n.route_km = max(prev_km + 1.0, min(info.legs[i].distance_km - 1.0, ranked[0].route_km))
+                    n.others = [h for h in ranked[1:] if h.charger or not need_charger][:NIGHT_MAX_OTHERS]
+                frac = n.route_km / dist
+                at_hotel = at(frac)
+                n.depart = hotel_departure(at_hotel)
+                prev_frac, prev_dep, prev_km = frac, n.depart, n.route_km
+                for x in ([n.hotel] if n.hotel else []) + n.others:
+                    x.country = x.country or country_at(info.legs[i], x.route_km)
+                await self._price_hotels(ctx, [n.hotel, *n.others] if n.hotel else [],
+                                         (at_hotel - timedelta(hours=6)).date(), n.depart.date())
+                cs: list[Charger] = []
+                h = n.hotel
+                if h is not None and h.charger is not None:
+                    c = h.charger
+                    kind = "DC" if c.dc else "AC"
+                    cc = country_at(info.legs[i], n.route_km)
+                    tariff, idle, conf = await self.community.charger_tariff(c.operator, cc, kind, c.power_kw)
+                    if c.price_hint:
+                        tariff.price, tariff.currency, tariff.windows = c.price_hint[0], c.price_hint[1], []
+                    cs.append(Charger(c.name, kind, c.power_kw, tariff, operator=c.operator, lat=c.lat, lon=c.lon,
+                                      idle_fees=idle, source=f"osm:{c.osm_id}", price_confidence=conf,  # type: ignore[arg-type]
+                                      power_assumed=c.power_assumed))
+                picked.append((n, cs))
+            end = max((prev_dep or x.depart) + (x.arrive - x.depart) * (1 - prev_frac) for x in legs)
+            if i + 1 < len(deps) and end > deps[i + 1]:
                 continue  # would arrive after the next fixed departure (e.g. the way back)
-            for x in ([n.hotel] if n.hotel else []) + n.others:
-                x.country = x.country or country_at(info.legs[n.leg], x.route_km)
-            await self._price_hotels(ctx, [n.hotel, *n.others] if n.hotel else [],
-                                     (at_hotel - timedelta(hours=6)).date(), n.depart.date())
-            cs: list[Charger] = []
-            h = n.hotel
-            if h is not None and h.charger is not None:
-                c = h.charger
-                kind = "DC" if c.dc else "AC"
-                cc = country_at(info.legs[n.leg], n.route_km)
-                tariff, idle, conf = await self.community.charger_tariff(c.operator, cc, kind, c.power_kw)
-                if c.price_hint:
-                    tariff.price, tariff.currency, tariff.windows = c.price_hint[0], c.price_hint[1], []
-                cs.append(Charger(c.name, kind, c.power_kw, tariff, operator=c.operator, lat=c.lat, lon=c.lon,
-                                  idle_fees=idle, source=f"osm:{c.osm_id}", price_confidence=conf,  # type: ignore[arg-type]
-                                  power_assumed=c.power_assumed))
-            chosen.append((n, cs))
+            chosen += picked
         if not chosen:
             return None
         vtrip, vinfo = with_nights(trip, info, chosen)

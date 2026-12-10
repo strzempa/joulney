@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlencode
 from xml.sax.saxutils import escape
 
+from .engine.night import cut_leg
 from .geo import cumulative_km, point_at_km, resample
 from .models import EVProfile, Location
 
@@ -91,16 +92,14 @@ def plan_legs(res: PlanResult, plan: VehiclePlan, night: NightOption | None = No
     plan's route), ``plan`` must be that option's night plan: the cut legs end and start at the hotel."""
     routes = res.routes[plan.variant].legs
     pieces: list[tuple[Route, Location | None, Location | None]] = []  # route, hotel at start, hotel at end
-    cuts = {n.leg: n for n in night.stops} if night else {}
+    cuts: dict[int, list] = {}  # type: ignore[type-arg]
+    for n in night.stops if night else []:
+        cuts.setdefault(n.leg, []).append(n)
     for i, r in enumerate(routes):
-        n = cuts.get(i)
-        if n is None:
+        if i not in cuts:
             pieces.append((r, None, None))
             continue
-        a, b = r.split(n.route_km)
-        h = n.hotel
-        loc = Location(lat=h.lat, lon=h.lon, name=h.name) if h else a.destination
-        pieces += [(a, None, loc), (b, loc, None)]
+        pieces += [(a, h0, h1) for a, h0, h1, _ in cut_leg(r, cuts[i])]
     out: list[LegExport] = []
     for j, leg in enumerate(plan.legs):
         if j >= len(pieces):

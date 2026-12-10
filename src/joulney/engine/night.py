@@ -6,6 +6,7 @@ so no new routing is needed. The hotel's charger becomes the charger of that sta
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Literal
@@ -15,6 +16,7 @@ from ..models import Charger, Location, Trip, TripStop
 if TYPE_CHECKING:
     from ..planner import RouteInfo, VehiclePlan
     from ..providers.hotels import Hotel
+    from ..providers.routing import Route
 
 NIGHT_DEPART = time(8, 0)  # leave the hotel in the morning…
 MIN_REST_H = 8.0  # …but not before this many hours after arriving
@@ -23,6 +25,8 @@ MIN_LEG_KM = 300.0  # shorter legs never get a night
 WINDOW_KM = 50.0  # hotels this far before or after the ideal point are considered
 MIN_HOTEL_KW = 3.0
 MAX_OTHERS = 3
+MAX_NIGHTS_PER_LEG = 4  # a leg needing more is out of scope for a "night on the way"
+PRICE_BAND_KM = 25.0  # hotels this close to each other count as equally well placed: the cheaper one wins
 
 
 @dataclass
@@ -81,7 +85,11 @@ def nights_needed(trip: Trip, info: RouteInfo, plans: list[VehiclePlan]) -> list
         if not (long or late):
             continue
         reason: Literal["long", "late", "both"] = "both" if long and late else "long" if long else "late"
-        out.append(NightStop(i, reason, leg_min, arrive, route.distance_km / 2, arrive))
+        # as many nights as it takes for no day to drive longer than night_after_h
+        k = max(1, math.ceil(leg_min / (trip.night_after_h * 60)) - 1) if long else 1
+        k = min(k, MAX_NIGHTS_PER_LEG)
+        for j in range(1, k + 1):
+            out.append(NightStop(i, reason, leg_min, arrive, route.distance_km * j / (k + 1), arrive))
     return out
 
 
@@ -96,34 +104,56 @@ def hotel_departure(arrive: datetime) -> datetime:
     return t
 
 
-def rank_hotels(hotels: list[Hotel], km: float) -> list[Hotel]:
-    """Hotels with a charger first, then the closest to the ideal point, then the smallest detour."""
-    return sorted(hotels, key=lambda h: (
-        not (h.charger and h.charger.power_kw >= MIN_HOTEL_KW), round(abs(h.route_km - km) / 10), h.detour_km))
+def rank_hotels(hotels: list[Hotel], km: float, need_charger: bool = True) -> list[Hotel]:
+    """Hotels with a charger first (when a car charges overnight), then by how close they are to the ideal point
+    (in bands of PRICE_BAND_KM), then the cheaper room (rough estimate), then the smaller detour."""
+    def key(h: Hotel) -> tuple[bool, int, float, float]:
+        no_charger = need_charger and not (h.charger and h.charger.power_kw >= MIN_HOTEL_KW)
+        price = (h.price[0] + h.price[1]) / 2 if h.price else math.inf
+        return no_charger, round(abs(h.route_km - km) / PRICE_BAND_KM), price, h.detour_km
+
+    return sorted(hotels, key=key)
+
+
+def cut_leg(route: Route, cuts: list[NightStop]) -> list[tuple[Route, Location | None, Location | None, float]]:
+    """The leg cut at every night on it, in order: (piece, hotel it starts at, hotel it ends at, km offset of the
+    piece in the leg)."""
+    out: list[tuple[Route, Location | None, Location | None, float]] = []
+    rest, done, prev = route, 0.0, None
+    for n in sorted(cuts, key=lambda n: n.route_km):
+        a, b = rest.split(max(0.5, n.route_km - done))
+        h = n.hotel
+        loc = Location(lat=h.lat, lon=h.lon, name=h.name) if h else a.destination
+        a.destination, b.origin = loc, loc
+        out.append((a, prev, loc, done))
+        done += a.distance_km
+        rest, prev = b, loc
+    out.append((rest, prev, None, done))
+    return out
 
 
 def with_nights(trip: Trip, info: RouteInfo, nights: list[tuple[NightStop, list[Charger]]]) -> tuple[Trip, RouteInfo]:
     """The itinerary with every night inserted: one more stop and the leg cut in two at the hotel."""
     from ..planner import RouteInfo as _RouteInfo
 
-    by_leg = {n.leg: (n, cs) for n, cs in nights}
+    by_leg: dict[int, list[tuple[NightStop, list[Charger]]]] = {}
+    for n, cs in sorted(nights, key=lambda x: (x[0].leg, x[0].route_km)):
+        by_leg.setdefault(n.leg, []).append((n, cs))
     n_out = len(trip.stops) + 1
     stops: list[TripStop] = []
     back: list[TripStop] = []
     legs, chargers = [], []
     for i, route in enumerate(info.legs):
         if i in by_leg:
-            n, cs = by_leg[i]
-            a, b = route.split(n.route_km)
-            cut = a.distance_km
-            h = n.hotel
-            loc = Location(lat=h.lat, lon=h.lon, name=h.name) if h else a.destination
-            a.destination, b.origin = loc, loc
-            (stops if i < n_out else back).append(TripStop(loc, n.depart, cs))
-            legs += [a, b]
-            chargers += [[c for c in info.chargers[i] if (c.route_km or 0) <= cut],
-                         [replace(c, route_km=(c.route_km or 0) - cut) for c in info.chargers[i]
-                          if (c.route_km or 0) > cut]]
+            mine = by_leg[i]
+            parts = cut_leg(route, [n for n, _ in mine])
+            for (n, cs), (_, _, loc, _) in zip(mine, parts, strict=False):
+                (stops if i < n_out else back).append(TripStop(loc or route.destination, n.depart, cs))
+            ends = [off for _, _, _, off in parts[1:]] + [math.inf]
+            for (piece, _, _, off), end in zip(parts, ends, strict=True):
+                legs.append(piece)
+                chargers.append([replace(c, route_km=(c.route_km or 0) - off) for c in info.chargers[i]
+                                 if off < (c.route_km or 0) <= end or (off == 0 and (c.route_km or 0) <= end)])
         else:
             legs.append(route)
             chargers.append(info.chargers[i])

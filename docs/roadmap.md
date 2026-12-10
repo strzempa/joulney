@@ -38,7 +38,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Plug-in hybrids: EV / Hold modes, charging where it pays, ways to charge compared, presets.
 - Fuel prices at real stations in Austria, France, Italy and Germany (own key): price plus detour, opening hours, alternatives.
 - Roof box, bikes, trailer or caravan: drag and mass, towing speed limits, unhitching at chargers, tolls.
-- A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
+- A night on the way for long or late days: as many nights as needed, hotels by charging and price, the trip planned again with them.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
 - Subscription advice (Poland): the trip re-planned as if you had GreenWay / IONITY / Tesla membership, compared
@@ -68,9 +68,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    table and the reason at each stop. DC defaults for 27 countries (Eleport report, October 2026). Left for
    later: roaming prices per card/app, subscriptions abroad, peak/off-peak tariffs abroad.
 7. ~~Long trips with a night on the way~~ – done: over 9 h a day or arriving after 22:00 → a hotel with a
-   charger halfway (OSM), the trip planned again with that night, compared per vehicle. Left for later: more
-   than one night per leg, choosing the night by price and charging rather than halfway, hotel prices, the
-   night on the map, return stops in the configuration.
+   charger halfway (OSM), the trip planned again with that night, compared per vehicle; since 2026-12 as many
+   nights per leg as it takes (up to 4) and hotels chosen by charging, place and estimated room price.
+   Left for later: real hotel prices (no open source), return stops in the configuration.
 8. ~~Peak-time queues~~ – done: a Polish peak calendar (long weekends, Christmas, summer, winter holidays,
    Friday afternoons) with the site's size and motorway location gives the expected wait at a charging stop,
    and a quieter site nearby when it saves time worth its cost. Left for later: holiday calendars of other

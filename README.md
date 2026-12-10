@@ -76,11 +76,14 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   where queue, detour and charging together take at least 10 min less – if its extra cost is worth it. The
   plan itself does not change.
 - **A night on the way** – when a day's leg takes more than 9 h (stops and breaks included) or ends after
-  22:00 (`night_after_h`, `night_if_arrive_after` in `[trip]`; 0 / "" = never), Joulney looks for a hotel with
-  a charger (OpenStreetMap: a hotel or motel with a charging station within 250 m) halfway along the leg,
-  and plans the whole trip again with that night: the hotel's charger for the night, leaving at 08:00 (at
-  least 8 h after arriving). For every vehicle it shows the cost against driving through, the driving time
-  of both days, stops on the way and the level when leaving the hotel. The hotel price is not included.
+  22:00 (`night_after_h`, `night_if_arrive_after` in `[trip]`; 0 / "" = never), Joulney cuts the leg into as
+  many days as it takes for none to be longer (up to 4 nights), looks for a hotel at every cut and plans the
+  whole trip again with those nights: the hotel's charger for the night, leaving at 08:00 (at least 8 h after
+  arriving). When a car charges overnight, hotels with a charger (OpenStreetMap: a hotel or motel with a
+  charging station within 250 m) come first; among hotels about as well placed (within 25 km) the cheaper
+  room wins – for combustion cars only the price and the place count. For every vehicle it shows the cost
+  against driving through, the driving time of every day, stops on the way and the level when leaving each
+  hotel. The hotel price is a rough estimate and is not included.
 - **Prices in other countries** – fuel is bought where it is cheaper: a combustion car fills up before a
   dearer country, or buys only enough to reach a cheaper one or home (national averages from the EU Oil
   Bulletin; each extra stop has to pay for its time). An EV may charge up to its DC limit before a country

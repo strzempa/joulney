@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -175,6 +176,9 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} do hotelu + {b} następnego dnia{soc}.",
         "night_soc": "; z hotelu wyjeżdżasz z {soc:.0f}%{cost}",
         "night_soc_cost": " (ładowanie w hotelu {cost})",
+        "night_days_n": "   ↳ {leg}: {days}{soc}.",
+        "night_day": "dzień {d}: {t}",
+        "night_socs": "; z hoteli wyjeżdżasz z {socs}",
         "dest_title": "Ładowanie u celu",
         "dest_base": "Bez ładowania u celu (plan wyżej): {v} – {cost}, {time}; z celu wyjeżdżasz z {soc:.0f}%.",
         "dest_opt": "{name} – {kw}{op}, {walk} od celu, {price}/kWh",
@@ -417,6 +421,9 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} to the hotel + {b} the next day{soc}.",
         "night_soc": "; you leave the hotel with {soc:.0f}%{cost}",
         "night_soc_cost": " (charging at the hotel {cost})",
+        "night_days_n": "   ↳ {leg}: {days}{soc}.",
+        "night_day": "day {d}: {t}",
+        "night_socs": "; you leave the hotels with {socs}",
         "dest_title": "Charging at the destination",
         "dest_base": "Without charging there (the plan above): {v} – {cost}, {time}; you leave with {soc:.0f}%.",
         "dest_opt": "{name} – {kw}{op}, {walk} from the destination, {price}/kWh",
@@ -826,10 +833,13 @@ def night_lines(res: PlanResult, f: Fmt) -> list[str]:
     for opt in res.nights:
         if len(res.routes) > 1:
             out.append(f.m("night_route", r=f.route(opt.variant)))
+        seen: set[int] = set()
         for n in opt.stops:
             leg = _night_leg_name(res, n.leg, f)
             args = {"leg": leg, "t": f.dur(n.leg_min), "h": f.hours(res.trip.night_after_h * 60), "at": f.t(n.arrive)}
-            out.append(f.m(f"night_why_{n.reason}", **args))
+            if n.leg not in seen:  # several nights on one leg: why once
+                out.append(f.m(f"night_why_{n.reason}", **args))
+                seen.add(n.leg)
             h = n.hotel
             if h is None:
                 out.append(f.m("night_no_hotel", km=n.route_km, dep=f.t(n.depart)))
@@ -845,19 +855,33 @@ def night_lines(res: PlanResult, f: Fmt) -> list[str]:
             out.append("   ↳ " + hotel_extras(h, f))
             if n.others:
                 out.append(f.m("night_others", names=", ".join(f"{o.name} (km {o.route_km:.0f})" for o in n.others)))
-        cut = sorted(n.leg for n in opt.stops)
+        count = Counter(n.leg for n in opt.stops)
         for np_ in opt.plans:
             out.append(f.m("night_plan", v=np_.base.vehicle.name, cost=f.money(np_.night.total_cost),
                            delta=_signed(f, np_.cost_delta, f.money), n1=np_.stops_base, n2=np_.stops_night))
-            for k, i in enumerate(cut):
-                a, b = np_.night.legs[i + k], np_.night.legs[i + k + 1]
-                st = np_.night.stays[i + k] if i + k < len(np_.night.stays) else None
-                soc = ""
-                if isinstance(np_.night.vehicle, EVProfile) and st is not None:
-                    cost = f.m("night_soc_cost", cost=f.money(st.best.cost)) if st.best.cost >= 0.5 else ""
-                    soc = f.m("night_soc", soc=st.best.soc_departure_pct, cost=cost)
-                out.append(f.m("night_days", leg=_night_leg_name(res, i, f), a=f.dur(a.total_min),
-                               b=f.dur(b.total_min), soc=soc))
+            idx = 0  # index of the leg's first piece in the night plan
+            for i in range(len(res.routes[opt.variant].legs)):
+                m = count.get(i, 0)
+                if not m:
+                    idx += 1
+                    continue
+                parts = np_.night.legs[idx:idx + m + 1]
+                stays = [np_.night.stays[j] if j < len(np_.night.stays) else None for j in range(idx, idx + m)]
+                ev = isinstance(np_.night.vehicle, EVProfile)
+                if m == 1:
+                    st = stays[0]
+                    soc = ""
+                    if ev and st is not None:
+                        cost = f.m("night_soc_cost", cost=f.money(st.best.cost)) if st.best.cost >= 0.5 else ""
+                        soc = f.m("night_soc", soc=st.best.soc_departure_pct, cost=cost)
+                    out.append(f.m("night_days", leg=_night_leg_name(res, i, f), a=f.dur(parts[0].total_min),
+                                   b=f.dur(parts[1].total_min), soc=soc))
+                else:
+                    socs = [f"{st.best.soc_departure_pct:.0f}%" for st in stays if st is not None]
+                    soc = f.m("night_socs", socs=", ".join(socs)) if ev and socs else ""
+                    days = ", ".join(f.m("night_day", d=d, t=f.dur(x.total_min)) for d, x in enumerate(parts, 1))
+                    out.append(f.m("night_days_n", leg=_night_leg_name(res, i, f), days=days, soc=soc))
+                idx += m + 1
     return out
 
 
