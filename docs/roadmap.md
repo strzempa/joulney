@@ -36,7 +36,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Chargers near the destination tried automatically and compared with the plan without them.
 - Time-of-day prices at public chargers (e.g. a night tariff): used in the plan, a note at the stop.
 - Plug-in hybrids: EV / Hold modes, charging where it pays, ways to charge compared, presets.
-- Fuel prices at real stations in Austria and France: price plus detour, opening hours, alternatives.
+- Fuel prices at real stations in Austria, France, Italy and Germany (own key): price plus detour, opening hours, alternatives.
 - Roof box, bikes, trailer or caravan: drag and mass, towing speed limits, unhitching at chargers, tolls.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
@@ -91,10 +91,11 @@ Later:
   Mobility night tariff, Tesla), priced at the moment of charging, with a note at the stop (cheaper hours used,
   or starting within the hour and whether waiting pays). Left for later: public holidays in windows, more
   operators as they publish fixed hours (send PRs with sources), dynamic ad-hoc prices.
-- ~~Station-level fuel prices~~ – done for Austria (E-Control) and France (prix-carburants): the refuelling plan
-  picks real stations by price plus detour, checks opening hours and shows alternatives nearby. Left for later:
-  Germany (Tankerkönig, needs each user's own free key), Spain and Italy (official data without browser access –
-  a daily snapshot), Slovenia and Croatia, the stations on the map with their prices.
+- ~~Station-level fuel prices~~ – done for Austria (E-Control), France (prix-carburants), Italy (MIMIT, a daily
+  copy in 1° tiles) and Germany (Tankerkönig with the user's own key): the refuelling plan picks real stations by
+  price plus detour, checks opening hours where published and shows alternatives nearby. Left for later: Spain
+  (the ministry's service answers 503 to requests from abroad), Slovenia and Croatia (no open data), the
+  stations on the map with their prices.
 - Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, ENTSO-E day-ahead prices for
   other countries.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.

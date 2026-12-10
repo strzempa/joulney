@@ -19,4 +19,7 @@ PYEOF
 # Polish charger register (power + ad-hoc prices); skipped without EIPA_URL_TEMPLATE. A failed download must
 # not block the deploy – the planner then falls back to OpenStreetMap.
 "$PY" -m joulney.cli eipa-snapshot web/data/eipa.json || echo "EIPA snapshot failed – deploying without it" >&2
+# Italian station prices (the ministry's files cannot be read from a browser); without them Italy uses the
+# national average.
+"$PY" -m joulney.cli station-snapshot web/data/stations || echo "Station snapshot failed – deploying without it" >&2
 echo "web/ ready: $WHEEL"

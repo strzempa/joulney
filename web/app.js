@@ -17,6 +17,8 @@ const T = {
     loadMass: "Masa przyczepy z bagażem (kg)",
     loadMassHint: "Bagażowa to zwykle ok. 500 kg, kempingowa 1100–1500 kg. Ile Twoje auto może ciągnąć, znajdziesz w dowodzie rejestracyjnym (pole O.1).",
     loadSum: "do tego {what}", loadTitle: "Ładunek",
+    tkKey: "Klucz Tankerkönig (ceny stacji w Niemczech)",
+    tkKeyHint: "Darmowy klucz z <a href=\"https://creativecommons.tankerkoenig.de\" target=\"_blank\" rel=\"noopener\">creativecommons.tankerkoenig.de</a>. Zostaje tylko w tej przeglądarce – nie trafia do linku do podróży. Bez niego w Niemczech liczę średnią krajową.",
     groupEv: "Elektryczne",
     groupPhev: "Hybrydy plug-in",
     groupIce: "Spalinowe",
@@ -137,7 +139,7 @@ const T = {
     engineLoading: "Ładuję silnik…", engineReady: "Gotowe", engineError: "Silnik się nie załadował",
     stages: { engine: "Ładuję silnik obliczeń (za pierwszym razem ok. 10 MB)…", geocoding: "Szukam adresów…",
       routing: "Wyznaczam trasy…", countries: "Sprawdzam kraje na trasie…",
-      weather: "Pobieram pogodę, kursy walut i ceny paliw…", fuel_stations: "Pobieram ceny na stacjach przy trasie (Austria, Francja)…",
+      weather: "Pobieram pogodę, kursy walut i ceny paliw…", fuel_stations: "Pobieram ceny na stacjach przy trasie (Austria, Francja, Włochy, Niemcy)…",
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
       simulation: "Symuluję jazdę, ładowanie i noc…", night: "Szukam noclegu z ładowarką po drodze…", stay_hotels: "Szukam hoteli z ładowarką na miejscu…", dest_chargers: "Liczę ładowanie przy celu…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje i przerwy",
@@ -162,6 +164,8 @@ const T = {
     loadMass: "Trailer weight with luggage (kg)",
     loadMassHint: "A luggage trailer is usually about 500 kg, a caravan 1100–1500 kg. What your car may tow is in the registration certificate (field O.1).",
     loadSum: "plus {what}", loadTitle: "Load",
+    tkKey: "Tankerkönig key (station prices in Germany)",
+    tkKeyHint: "A free key from <a href=\"https://creativecommons.tankerkoenig.de\" target=\"_blank\" rel=\"noopener\">creativecommons.tankerkoenig.de</a>. It stays in this browser only – never in the trip link. Without it Germany uses the national average.",
     groupEv: "Electric",
     groupPhev: "Plug-in hybrids",
     groupIce: "Combustion",
@@ -282,7 +286,7 @@ const T = {
     engineLoading: "Loading engine…", engineReady: "Ready", engineError: "Engine failed to load",
     stages: { engine: "Loading the planning engine (about 10 MB the first time)…", geocoding: "Finding addresses…",
       routing: "Routing…", countries: "Checking countries on the route…",
-      weather: "Fetching weather, exchange rates and fuel prices…", fuel_stations: "Fetching prices at stations along the route (Austria, France)…",
+      weather: "Fetching weather, exchange rates and fuel prices…", fuel_stations: "Fetching prices at stations along the route (Austria, France, Italy, Germany)…",
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
       simulation: "Simulating driving, charging and the night…", night: "Looking for a hotel with a charger on the way…", stay_hotels: "Looking for hotels with a charger where you stay…", dest_chargers: "Trying chargers near the destination…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops and breaks",
@@ -369,6 +373,7 @@ function applyLang() {
   $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $$("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   $$("[data-i18n-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
+  $$("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });  // own strings only
   $$(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
   setEngine($("#engine").dataset.state);
   if (lastResult) renderResult(lastResult);
@@ -469,6 +474,9 @@ function addVehicle(v = {}) {
 }
 
 /** Sentry mode is a Tesla feature: the question shows only when a Tesla is in the comparison. */
+// The user's own Tankerkönig key: kept apart from the form, so it never reaches a shared link or the saved trip.
+const TK_KEY = "joulney.tankerkoenig";
+
 // Trailers: the weight matters and differs a lot; for a box or bikes the typical one is used.
 const LOAD_KG = { trailer: 500, caravan: 1300 };
 
@@ -1069,7 +1077,8 @@ async function plan(ev) {
     if ($("#engine").dataset.state !== "ready") onStage("engine");
     const { web } = await enginePromise;
     const json = await web.plan_json(JSON.stringify(cfg), onStage, new URL("data/fuel.json", location.href).href,
-      new URL("data/eipa.json", location.href).href);
+      new URL("data/eipa.json", location.href).href, new URL("data/stations/", location.href).href,
+      localStorage.getItem(TK_KEY) || null);
     lastResult = JSON.parse(json);
     lastForm = d;
     prog.hidden = true;
@@ -1482,6 +1491,11 @@ async function boot() {
   else $("#locateBtn").hidden = true;
   $("#hasCharger").addEventListener("change", (e) => { $("#chargerFields").hidden = !e.target.checked; });
   for (const r of $("#form").elements.load) r.addEventListener("change", () => syncLoad(true));
+  $("#tkKey").value = localStorage.getItem(TK_KEY) || "";
+  $("#tkKey").addEventListener("change", (e) => {
+    const v = e.target.value.trim();
+    if (v) localStorage.setItem(TK_KEY, v); else localStorage.removeItem(TK_KEY);
+  });
   $$(".add-car").forEach((b) => b.addEventListener("click", () => {
     const card = addVehicle({ preset: { ev: "generic-ev-60", ice: "generic-petrol", phev: "generic-phev" }[b.dataset.kind] });
     $(".preset", card).focus();

@@ -46,8 +46,9 @@ MSG: dict[str, dict[str, str]] = {
         "st_e10": "   ↳ cena za E10 – większość aut benzynowych po 2011 r. je przyjmuje (sprawdź klapkę wlewu).",
         "st_alts": "   ↳ inne w pobliżu: {items}.",
         "st_alt": "{name} (km {km:.0f}, {where}) {price}/l, {diff} za to tankowanie",
-        "st_today": "Ceny konkretnych stacji ({src}) są z dziś – w dniu wyjazdu mogą być trochę inne.",
+        "st_today": "Ceny konkretnych stacji to ostatnie zgłoszone ({src}) – w dniu wyjazdu mogą być trochę inne.",
         "w_fuel_stations_failed": "Serwis z cenami stacji ({cc}) nie odpowiedział – tam liczę średnią krajową.",
+        "w_fuel_stations_no_key": "{cc}: ceny konkretnych stacji wymagają Twojego darmowego klucza Tankerkönig (creativecommons.tankerkoenig.de) – bez niego liczę średnią krajową.",
         "pn_fill_before_here": "   ↳ do pełna: dalej przy trasie litr kosztuje {price}.",
         "pn_only_to_station": "   ↳ tylko tyle, by dojechać do tańszej stacji: {where} ({price}/l).",
         "stop_refuel": "{t} tankowanie ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
@@ -290,8 +291,9 @@ MSG: dict[str, dict[str, str]] = {
         "st_e10": "   ↳ the price is for E10 – most petrol cars from 2011 on take it (check the filler flap).",
         "st_alts": "   ↳ others nearby: {items}.",
         "st_alt": "{name} (km {km:.0f}, {where}) {price}/l, {diff} for this fill",
-        "st_today": "Station prices ({src}) are today's – on the day of the trip they may differ a little.",
+        "st_today": "Prices at each station are the latest reported ({src}) – on the day of the trip they may differ a little.",
         "w_fuel_stations_failed": "The station price service ({cc}) did not answer – the national average is used there.",
+        "w_fuel_stations_no_key": "{cc}: prices at each station need your own free Tankerkönig key (creativecommons.tankerkoenig.de) – without it the national average is used.",
         "pn_fill_before_here": "   ↳ fill up: further along the route a litre costs {price}.",
         "pn_only_to_station": "   ↳ only enough to reach a cheaper station: {where} ({price}/l).",
         "stop_refuel": "{t} refuel ({cc}, km {km:.0f}): {l:.0f} l × {price} = {cost}{conf}.",
@@ -1482,6 +1484,8 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
             out.append(f.m("w_chargers_assumed", v=w.split(":", 1)[1]))
         elif w.startswith("fuel_stations_failed:"):
             out.append(f.m("w_fuel_stations_failed", cc=_country(w.split(":", 1)[1], f)))
+        elif w.startswith("fuel_stations_no_key:"):
+            out.append(f.m("w_fuel_stations_no_key", cc=_country(w.split(":", 1)[1], f)))
         elif w.startswith(("tow_toll_class:", "tow_vignette:")):
             key, ccs = w.split(":", 1)
             out.append(f.m(f"w_{key}", cc=", ".join(_country(c, f) for c in ccs.split(","))))

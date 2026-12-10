@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -288,6 +289,8 @@ class Planner:
     fetched (browsers: the EC site does not allow cross-origin requests).
     eipa_snapshot_url: JSON produced by ``joulney eipa-snapshot`` – registered power and prices of Polish
     chargers (EIPA). Missing or unreachable = OpenStreetMap only.
+    station_snapshot_url: folder of ``joulney station-snapshot`` (station prices in Italy); None = national average.
+    tankerkoenig_key: the user's own Tankerkönig API key (station prices in Germany); None = national average.
     """
 
     def __init__(
@@ -298,6 +301,8 @@ class Planner:
         progress: Callable[[str], None] | None = None,
         fuel_snapshot_url: str | None = None,
         eipa_snapshot_url: str | None = None,
+        station_snapshot_url: str | None = None,
+        tankerkoenig_key: str | None = None,
     ) -> None:
         self.http = http
         self.eipa_snapshot_url = eipa_snapshot_url
@@ -309,7 +314,7 @@ class Planner:
         self.weather = OpenMeteo(http)
         self.fx = NBP(http)
         self.fuel = OilBulletin(http)
-        self.stations = FuelStationPrices(http)
+        self.stations = FuelStationPrices(http, station_snapshot_url, tankerkoenig_key or None)
         self.pse = PSE(http)
         self.overpass = Overpass(http)
         self.community = CommunityData(http, community_base_url)
@@ -395,6 +400,8 @@ class Planner:
         res = await self.stations.along(stretches, fuels, datetime.now(trip.depart.tzinfo))
         for cc in res.failed:
             warnings.append(f"fuel_stations_failed:{cc}")
+        for cc in res.no_key:
+            warnings.append(f"fuel_stations_no_key:{cc}")
         for r in routes:
             samples, sample_km = self._samples(r)
             r.fuel_stations = stations_along(res.stations, samples, sample_km, MAX_OFF_HIGHWAY_KM)
@@ -590,7 +597,9 @@ class Planner:
         if fuel is not None:
             sources["fuel"] = f"EC Weekly Oil Bulletin {fuel.as_of}"
         if station_src:
-            sources["fuel_stations"] = ", ".join(station_src) + f" {datetime.now(tz):%Y-%m-%d}"
+            today = f"{datetime.now(tz):%Y-%m-%d}"
+            sources["fuel_stations"] = ", ".join(x if re.search(r"\d{4}-\d\d-\d\d", x) else f"{x} {today}"
+                                                 for x in station_src)
         if plug_in:
             sources["chargers"] = "OpenStreetMap Overpass" + (
                 f" + EIPA (UDT) {(self.eipa.generated or '')[:10]}".rstrip() if self.eipa else "")

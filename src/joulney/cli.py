@@ -18,6 +18,7 @@ from .presets import PRESETS
 from .providers import eipa
 from .providers.community import DEFAULT_BASE_URL
 from .providers.fuel import OilBulletin
+from .providers.stations import DEFAULT_SNAPSHOT_URL as STATION_SNAPSHOT_URL
 from .report import render_text, to_dict
 
 DEFAULT_CACHE = Path("~/.cache/joulney")
@@ -30,7 +31,9 @@ async def _plan(args: argparse.Namespace) -> int:
     cache = None if args.no_cache else (args.cache_dir or DEFAULT_CACHE)
     async with Http(cache_dir=cache) as http:
         planner = Planner(http, community_base_url="" if args.bundled_data else DEFAULT_BASE_URL,
-                          eipa_snapshot_url=args.eipa_snapshot or None)
+                          eipa_snapshot_url=args.eipa_snapshot or None,
+                          station_snapshot_url=args.station_snapshot or None,
+                          tankerkoenig_key=os.environ.get("TANKERKOENIG_API_KEY") or None)
         res = await planner.plan(trip)
     if args.json:
         print(json.dumps(to_dict(res), ensure_ascii=False, indent=2))
@@ -69,6 +72,32 @@ async def _fuel_snapshot(out: Path) -> int:
     return 0
 
 
+async def _station_snapshot(out: Path) -> int:
+    """Italy's daily station prices (MIMIT) as 1° tiles + an index, for the web app and the CLI."""
+    from datetime import datetime
+
+    from .providers.stations import MIMIT, parse_mimit, snapshot_rows
+
+    async with Http() as http:
+        prices = (await http.get_bytes(MIMIT + "prezzo_alle_8.csv", ttl=0)).decode("utf-8", "replace")
+        registry = (await http.get_bytes(MIMIT + "anagrafica_impianti_attivi.csv", ttl=0)).decode("utf-8", "replace")
+    date = prices.splitlines()[0].removeprefix("Estrazione del ").strip() if prices else ""
+    stations = parse_mimit(prices, registry, datetime.now())
+    if len(stations) < 1000:
+        print(f"only {len(stations)} Italian stations – keeping the old snapshot", file=sys.stderr)
+        return 1
+    tiles = snapshot_rows(stations)
+    folder = out / "it"
+    folder.mkdir(parents=True, exist_ok=True)
+    for key, rows in tiles.items():
+        (folder / f"{key}.json").write_text(json.dumps({"schema": 1, "stations": rows}, ensure_ascii=False,
+                                                       separators=(",", ":")))
+    (folder / "index.json").write_text(json.dumps({"schema": 1, "date": date, "source": "MIMIT (IODL 2.0)",
+                                                   "tiles": sorted(tiles)}))
+    print(f"Italian station prices of {date}: {len(stations)} stations in {len(tiles)} tiles -> {folder}")
+    return 0
+
+
 def _eipa_snapshot(out: Path, from_dir: Path | None) -> int:
     if from_dir is not None:
         raw = {name: json.loads((from_dir / f"{name}.json").read_text("utf-8")) for name in eipa.FILES}
@@ -104,7 +133,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--bundled-data", action="store_true", help="do not fetch community data from GitHub")
     p.add_argument("--eipa-snapshot", default=eipa.DEFAULT_SNAPSHOT_URL, metavar="URL",
                    help="EIPA snapshot (Polish charger register); empty string = OpenStreetMap only")
+    p.add_argument("--station-snapshot", default=STATION_SNAPSHOT_URL, metavar="URL",
+                   help="folder of station price copies (Italy); empty string = national average there. "
+                        "Germany: set TANKERKOENIG_API_KEY to your own free key")
     sub.add_parser("presets", help="list vehicle presets")
+    ss = sub.add_parser("station-snapshot", help="save Italy's station prices (MIMIT) as JSON tiles (web app)")
+    ss.add_argument("out", type=Path, help="folder, e.g. web/data/stations")
     fs = sub.add_parser("fuel-snapshot", help="save EU Oil Bulletin prices as JSON (used by the web app)")
     fs.add_argument("out", type=Path)
     es = sub.add_parser("eipa-snapshot", help="save Polish DC chargers from the EIPA register as JSON "
@@ -122,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_fuel_snapshot(args.out))
     if args.cmd == "eipa-snapshot":
         return _eipa_snapshot(args.out, args.from_dir)
+    if args.cmd == "station-snapshot":
+        return asyncio.run(_station_snapshot(args.out))
     try:
         return asyncio.run(_plan(args))
     except (ConfigError, FileNotFoundError) as err:
