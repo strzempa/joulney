@@ -74,6 +74,17 @@ MSG: dict[str, dict[str, str]] = {
         "break": "{t} przerwa {m:.0f} min (ok. km {km:.0f}) – po {h} jazdy.",
         "rest_stretch": "   ↳ zostań {m:.0f} min dłużej – to i tak Twoja przerwa.",
         "lunch": "   ↳ wypada w porze obiadu – dobry moment na posiłek.",
+        "pn_fill_before": "   ↳ do pełna: dalej ({cc}) litr kosztuje {price}.",
+        "pn_only_to": "   ↳ tylko tyle, by dojechać tam, gdzie taniej ({cc}, {price}/l).",
+        "pn_only_home": "   ↳ tylko tyle, by dojechać do domu – tam zatankujesz taniej ({price}/l).",
+        "pn_charge_before": "   ↳ naładuj tu więcej: dalej ({cc}) ładowanie kosztuje zwykle ~{price}/kWh.",
+        "pn_charge_less": "   ↳ tylko tyle, by dojechać do następnej ładowarki – tam ({cc}) taniej, ~{price}/kWh.",
+        "prices": "Ceny w krajach na trasie",
+        "prices_route": "Trasa „{r}”:",
+        "prices_row": "{cc}: {items}",
+        "prices_dc": "ładowanie DC ~{price}/kWh",
+        "prices_saving": "{v}: tankowanie z myślą o tych cenach – {x} taniej niż tankowanie do pełna, gdy kończy się paliwo.",
+        "prices_note": "Paliwo: średnie krajowe (Weekly Oil Bulletin). Ładowanie: typowa cena ładowarek na tej trasie (dane społecznościowe, szacunek).",
         "breaks_note": "Czas obejmuje przerwy, które i tak byś zrobił: {m} min co {h} jazdy (postój na ładowanie lub tankowanie liczy się jako przerwa).",
         "plan_b": "   ↳ plan B, gdyby nie działała: {name} ({where}, {kw}, {price}/kWh) – dojedziesz z ~{lvl:.0f}%.",
         "plan_b_ahead": "{d} km dalej", "plan_b_behind": "{d} km wstecz", "plan_b_near": "w pobliżu, {d} km",
@@ -122,7 +133,6 @@ MSG: dict[str, dict[str, str]] = {
         "ck_no_charge": "Nie ładuj u celu – rano ~{soc:.0f}%, wystarczy do pierwszej ładowarki w drodze powrotnej.",
         "ck_precond_back": "Rano włącz klimatyzację/ogrzewanie z wyprzedzeniem; nawiguj do pierwszej ładowarki ({name}).",
         "ck_refuel": "Tankuj: {where} ({price}/l).",
-        "ck_cheapest_country": "Najtańsze paliwo na trasie: {cc} ({price}/l) – tankuj do pełna przed opuszczeniem tego kraju.",
         "ck_tolls": "Opłaty drogowe: {items}.",
         "warnings": "Uwagi",
         "w_weather_proxy": "Data poza zasięgiem 16-dniowej prognozy – pogoda z tego samego okresu rok wcześniej.",
@@ -193,6 +203,17 @@ MSG: dict[str, dict[str, str]] = {
         "break": "{t} break {m:.0f} min (around km {km:.0f}) – after {h} of driving.",
         "rest_stretch": "   ↳ stay {m:.0f} min longer – it is your break anyway.",
         "lunch": "   ↳ around lunchtime – a good moment for a meal.",
+        "pn_fill_before": "   ↳ fill up: further on ({cc}) a litre costs {price}.",
+        "pn_only_to": "   ↳ only enough to reach where it is cheaper ({cc}, {price}/l).",
+        "pn_only_home": "   ↳ only enough to get home – fuel is cheaper there ({price}/l).",
+        "pn_charge_before": "   ↳ charge more here: further on ({cc}) charging typically costs ~{price}/kWh.",
+        "pn_charge_less": "   ↳ only enough for the next charger – it is cheaper there ({cc}, ~{price}/kWh).",
+        "prices": "Prices in the countries on the way",
+        "prices_route": "Route \"{r}\":",
+        "prices_row": "{cc}: {items}",
+        "prices_dc": "DC charging ~{price}/kWh",
+        "prices_saving": "{v}: refuelling with these prices in mind – {x} cheaper than filling up whenever the tank runs low.",
+        "prices_note": "Fuel: national averages (Weekly Oil Bulletin). Charging: typical price of the chargers on this route (community data, estimate).",
         "breaks_note": "Times include the breaks you would take anyway: {m} min every {h} of driving (a charging or fuel stop counts as one).",
         "plan_b": "   ↳ plan B if it is down: {name} ({where}, {kw}, {price}/kWh) – you get there with ~{lvl:.0f}%.",
         "plan_b_ahead": "{d} km further", "plan_b_behind": "{d} km back", "plan_b_near": "nearby, {d} km",
@@ -241,7 +262,6 @@ MSG: dict[str, dict[str, str]] = {
         "ck_no_charge": "No charging at the destination – ~{soc:.0f}% in the morning is enough to reach the first charger.",
         "ck_precond_back": "Pre-heat in the morning; navigate to the first charger ({name}).",
         "ck_refuel": "Refuel: {where} ({price}/l).",
-        "ck_cheapest_country": "Cheapest fuel on the route: {cc} ({price}/l) – fill up before leaving it.",
         "ck_tolls": "Road charges: {items}.",
         "warnings": "Notes",
         "w_weather_proxy": "Date beyond the 16-day forecast – using weather from the same dates last year.",
@@ -410,6 +430,7 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
             if s.minutes + s.rest_min >= LUNCH_MIN_STOP and _lunch(s.arrive):
                 out.append(f.m("lunch"))
             out += _plan_b_lines(s, f)
+            out += _price_note_lines(s, f)
             if s.last_before_destination and isinstance(v, EVProfile) and s.level_out_pct < 99:
                 if leg.end_level_pct <= v.arrival_soc_pct + 5 or leg.direction == "return":
                     out.append(f.m("last_stop", b=s.level_out_pct, arr=leg.end_level_pct))
@@ -422,6 +443,64 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
                 out.append(f.m("rest_stretch", m=s.rest_min))
             if _lunch(s.arrive):
                 out.append(f.m("lunch"))
+            out += _price_note_lines(s, f)
+    return out
+
+
+COUNTRY_NAMES = {
+    "pl": {"AT": "Austria", "BE": "Belgia", "BG": "Bułgaria", "CH": "Szwajcaria", "CZ": "Czechy", "DE": "Niemcy",
+           "DK": "Dania", "EE": "Estonia", "ES": "Hiszpania", "FI": "Finlandia", "FR": "Francja",
+           "GB": "Wielka Brytania", "GR": "Grecja", "HR": "Chorwacja", "HU": "Węgry", "IE": "Irlandia",
+           "IT": "Włochy", "LT": "Litwa", "LU": "Luksemburg", "LV": "Łotwa", "NL": "Holandia", "NO": "Norwegia",
+           "PL": "Polska", "PT": "Portugalia", "RO": "Rumunia", "SE": "Szwecja", "SI": "Słowenia",
+           "SK": "Słowacja", "UA": "Ukraina", "LI": "Liechtenstein", "BA": "Bośnia i Hercegowina",
+           "RS": "Serbia", "ME": "Czarnogóra", "MK": "Macedonia Płn.", "AL": "Albania", "TR": "Turcja"},
+    "en": {"AT": "Austria", "BE": "Belgium", "BG": "Bulgaria", "CH": "Switzerland", "CZ": "Czechia",
+           "DE": "Germany", "DK": "Denmark", "EE": "Estonia", "ES": "Spain", "FI": "Finland", "FR": "France",
+           "GB": "United Kingdom", "GR": "Greece", "HR": "Croatia", "HU": "Hungary", "IE": "Ireland",
+           "IT": "Italy", "LT": "Lithuania", "LU": "Luxembourg", "LV": "Latvia", "NL": "Netherlands",
+           "NO": "Norway", "PL": "Poland", "PT": "Portugal", "RO": "Romania", "SE": "Sweden", "SI": "Slovenia",
+           "SK": "Slovakia", "UA": "Ukraine", "LI": "Liechtenstein", "BA": "Bosnia and Herzegovina",
+           "RS": "Serbia", "ME": "Montenegro", "MK": "North Macedonia", "AL": "Albania", "TR": "Turkey"},
+}
+FUEL_NAMES = {
+    "pl": {"pb95": "benzyna 95", "pb98": "benzyna 98", "diesel": "olej napędowy", "lpg": "LPG"},
+    "en": {"pb95": "petrol 95", "pb98": "petrol 98", "diesel": "diesel", "lpg": "LPG"},
+}
+
+
+def _country(cc: str | None, f: Fmt) -> str:
+    return COUNTRY_NAMES[f.lang].get(cc or "", cc or "?")
+
+
+def _price_note_lines(s: Stop, f: Fmt) -> list[str]:
+    n = s.price_note
+    if n is None:
+        return []
+    return [f.m(f"pn_{n.kind}", cc=_country(n.country, f), price=f.money(n.unit_price))]
+
+
+def country_price_lines(res: PlanResult, f: Fmt) -> list[str]:
+    """Fuel and charging prices per country, for trips that cross a border, and what planning for them saved."""
+    out: list[str] = []
+    fuels = list(dict.fromkeys(v.fuel for v in res.trip.vehicles if isinstance(v, ICEProfile)))
+    has_ev = any(isinstance(v, EVProfile) for v in res.trip.vehicles)
+    shown = [(k, i) for k, i in res.routes.items() if len(i.countries) > 1]
+    for k, info in shown:
+        if len(shown) > 1:
+            out.append(f.m("prices_route", r=f.route(k)))
+        for cc in info.countries:
+            items = [f"{FUEL_NAMES[f.lang][x]} {f.money(res.fuel_prices[cc][x])}/l"
+                     for x in fuels if x in res.fuel_prices.get(cc, {})]
+            if has_ev and cc in info.dc_prices:
+                items.append(f.m("prices_dc", price=f.money(info.dc_prices[cc])))
+            if items:
+                out.append(f.m("prices_row", cc=_country(cc, f), items=" · ".join(items)))
+    if len(out) <= (1 if len(shown) > 1 else 0):
+        return []
+    for p in res.plans:
+        if p.price_saving >= 0.5:
+            out.append(f.m("prices_saving", v=f.label(p), x=f.money(p.price_saving)))
     return out
 
 
@@ -711,13 +790,6 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
             for s in leg.stops:
                 ck["ck_route"].append(f.m("ck_refuel", where=f"{s.country or '?'} km {s.route_km:.0f}",
                                           price=f.money(s.unit_price)))
-        countries = info.countries
-        if len(countries) > 1:
-            prices = {cc: res.fuel_prices[cc][v.fuel] for cc in countries
-                      if v.fuel in res.fuel_prices.get(cc, {})}
-            if len(prices) > 1:
-                cc = min(prices, key=lambda k: prices[k])
-                ck["ck_before"].append(f.m("ck_cheapest_country", cc=cc, price=f.money(prices[cc])))
     if info.tolls.items:
         items = ", ".join(f"{i.label}{' ×' + str(i.passes) if i.passes > 1 else ''} ({i.amount:.2f} {i.currency})"
                           for i in info.tolls.items)
@@ -800,6 +872,9 @@ def render_text(res: PlanResult) -> str:
     if any(p.break_min for p in res.plans):
         lines.append(f.m("breaks_note", m=f"{trip.break_min:.0f}", h=f.hours(trip.break_every_h * 60)))
     lines.append("")
+    prices = country_price_lines(res, f)
+    if prices:
+        lines += [f.m("prices"), *["  • " + x for x in prices], "  " + f.m("prices_note"), ""]
     for p in sorted(res.plans, key=lambda p: p.total_cost):
         lines.append(f.m("strategy", v=f.label(p)))
         lines += ["  • " + s if not s.startswith("   ↳") else "  " + s for s in strategy(p, res, f)]
@@ -821,11 +896,13 @@ def render_text(res: PlanResult) -> str:
         if subs:
             lines.append(f.m("subs", v=f.label(p)))
             lines += ["  • " + s for s in subs] + ["  " + f.m("subs_note"), ""]
-        lines.append(f.m("checklist", v=f.label(p)))
-        for section, items in checklist(p, res, f).items():
-            lines.append(f"  {f.m(section)}:")
-            lines += [f"    ☐ {i}" for i in items]
-        lines.append("")
+        ck = checklist(p, res, f)
+        if ck:
+            lines.append(f.m("checklist", v=f.label(p)))
+            for section, items in ck.items():
+                lines.append(f"  {f.m(section)}:")
+                lines += [f"    ☐ {i}" for i in items]
+            lines.append("")
     warns = _warnings(res, f)
     if warns:
         lines.append(f.m("warnings") + ":")
@@ -867,6 +944,9 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                 "power_kw": s.power_kw, "power_assumed": s.power_assumed, "price_confidence": s.price_confidence,
                 "last_before_destination": s.last_before_destination,
                 "backup_checked": s.backup_checked,
+                "price_note": None if s.price_note is None else {
+                    "kind": s.price_note.kind, "country": s.price_note.country,
+                    "unit_price": round(s.price_note.unit_price, 3)},
                 "backup": None if s.backup is None else {
                     "name": s.backup.name, "operator": s.backup.operator, "route_km": round(s.backup.route_km, 1),
                     "lat": s.backup.lat, "lon": s.backup.lon, "power_kw": s.backup.power_kw,
@@ -969,6 +1049,7 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             } for o in p.subscriptions],
             "subscription_lines": subscription_lines(p, f),
             "subscription_note": f.m("subs_note") if p.subscriptions else None,
+            "price_saving": round(p.price_saving, 2),
             "strategy": strategy(p, res, f),
             "checklist": {f.m(k): x for k, x in checklist(p, res, f).items()},
         })
@@ -982,6 +1063,8 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "break_even_lines": break_even_lines(res, f),
         "breaks_note": (f.m("breaks_note", m=f"{res.trip.break_min:.0f}", h=f.hours(res.trip.break_every_h * 60))
                         if any(p.break_min for p in res.plans) else None),
+        "country_price_lines": country_price_lines(res, f),
+        "country_price_note": f.m("prices_note") if country_price_lines(res, f) else None,
         "currency": res.trip.currency,
         "cheapest": f.label(cheap),
         "fastest": f.label(fast),
@@ -993,6 +1076,7 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
                 "duration_min": round(i.outbound.duration_s / 60),
                 "total_distance_km": round(i.distance_km, 1),
                 "countries": i.countries,
+                "dc_prices": {cc: round(x, 3) for cc, x in i.dc_prices.items()},
                 "tolls": [{"label": t.label, "amount": t.amount, "currency": t.currency, "kind": t.kind,
                            "source": t.source} for t in i.tolls.items],
                 "toll_cost": round(i.toll_cost, 2),

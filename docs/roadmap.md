@@ -29,6 +29,8 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Charging price break-even vs the combustion car, under the verdict.
 - Breaks you would take anyway (15 min every 2 h, charging and fuel stops count), lunchtime stops.
 - "Will I make it?" – the plan in worse conditions, with what to charge more where.
+- Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
+  per-country price table.
 - Subscription advice (Poland): the trip re-planned as if you had GreenWay / IONITY / Tesla membership, compared
   with the recommended plan with one month's fee; data in `src/joulney/data/subscriptions.json`.
 - Home Assistant: config entry + vehicle/trip subentries, hourly re-planning, sensors, `joulney.plan_trip`.
@@ -49,7 +51,10 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
 5. ~~"Will I make it?"~~ – done: the plan driven again 5°C colder, +10% consumption, chargers 25% slower and a
    10 min queue per stop; lowest level, where, and how much more to charge where. A charger being down is
    covered by plan B (the count of stops without one is repeated here).
-6. **Prices in other countries** – charge more before the border or after it (e.g. cheaper in SK/HU).
+6. ~~Prices in other countries~~ – done: combustion cars fill up where fuel is cheaper (or buy only enough to
+   reach a cheaper country or home), EVs charge to the DC limit before a dearer country; per-country price
+   table and the reason at each stop. DC defaults for 27 countries (Eleport report, October 2026). Left for
+   later: roaming prices per card/app, subscriptions abroad, peak/off-peak tariffs abroad.
 7. **Long trips with a night on the way** – suggest where to sleep (300–500 km days) at a hotel with a charger.
 8. **Peak-time queues** – warn about popular motorway sites at holiday peaks, offer a quieter alternative.
 9. **Wind** along the route from the forecast.

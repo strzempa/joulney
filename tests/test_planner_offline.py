@@ -339,3 +339,58 @@ def test_breaks_you_would_take_anyway():
     assert s.stops[0].rest_min == 5 and s.break_min == 5 and s.breaks == []
     # switched off
     assert apply_breaks(leg(300), 0, 15.0).break_min == 0
+
+
+def test_prices_in_other_countries():
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.engine.legs import simulate_ev_leg, simulate_ice_leg
+    from joulney.engine.refuel import plan_refuels
+    from joulney.models import Charger, EnergyTariff
+    from joulney.providers.fuel import FuelPrices
+    from joulney.providers.fx import Rates
+
+    from .offline import flat_weather, straight_route
+
+    def border(km: float, at: float):
+        r = straight_route(km)
+        for s in r.segments:
+            s.country = "PL" if s.km1 <= at else "DE"
+        r.countries = ["PL", "DE"]
+        return r
+
+    trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                           "vehicles": [{"preset": "generic-diesel"}, {"preset": "tesla-model-y-lr"}]})
+    ice, ev = trip.vehicles[1], trip.vehicles[0]
+    if ice.kind != "ice":
+        ice, ev = ev, ice
+    depart = dt(2026, 12, 12, 8, tzinfo=ZoneInfo("Europe/Warsaw"))
+    fuel = FuelPrices(None, {"PL": {"diesel": 1.5}, "DE": {"diesel": 2.0}})
+    ctx = Ctx(trip, flat_weather(5.0, depart), Rates({"PLN": 1.0, "EUR": 4.0}), fuel)
+
+    # diesel, 900 km, Germany from km 400: fill up in Poland instead of running low in Germany
+    route = border(900, 400)
+    plain = simulate_ice_leg(ctx, ice, route, depart, 100.0)
+    assert [s.country for s in plain.stops] == ["DE"]
+    plan = plan_refuels(ctx, ice, [route], [depart], 100.0, 6.0, 0.5, 6.0)
+    assert plan is not None and plan.saving > 10 and plan.extra_stops == 0
+    leg = simulate_ice_leg(ctx, ice, route, depart, 100.0, "outbound", plan.fills[0])
+    assert [s.country for s in leg.stops] == ["PL"]
+    assert leg.stops[0].price_note.kind == "fill_before" and leg.stops[0].price_note.country == "DE"
+    # same prices everywhere: the simple rule stays
+    flat = Ctx(trip, ctx.weather, ctx.rates, FuelPrices(None, {"PL": {"diesel": 1.5}, "DE": {"diesel": 1.5}}))
+    assert plan_refuels(flat, ice, [route], [depart], 100.0, 6.0, 0.5, 6.0) is None
+
+    # EV: cheap charger just before the border, dear ones after it – charge up to the DC limit there
+    def charger(name, km, price):
+        return Charger(name, "DC", 150, EnergyTariff(price), lat=52.0, lon=17.0 + km / 70, route_km=km)
+
+    route = border(650, 260)
+    cs = [charger("PL", 250, 1.2), charger("DE1", 380, 3.2), charger("DE2", 500, 3.2)]
+    leg = simulate_ev_leg(ctx, ev, route, depart, 90.0, cs, 15.0)
+    first = leg.stops[0]
+    assert first.name == "PL" and first.level_out_pct >= ev.dc_max_pct - 1
+    assert first.price_note is not None and first.price_note.kind == "charge_before"
+    assert first.price_note.country == "DE"

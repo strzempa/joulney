@@ -15,6 +15,7 @@ const T = {
     destinationPh: "np. hotel, adres albo miasto…", depart: "Start podróży", returnDepart: "Start powrotu (opcjonalnie)",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
+    prices: "Ceny w krajach na trasie",
     breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
     addStop: "+ Dodaj przystanek po drodze", stop: "Przystanek", stopPlace: "Przystanek po drodze",
@@ -81,6 +82,7 @@ const T = {
     destinationPh: "e.g. a hotel, an address or a city…", depart: "Trip start", returnDepart: "Return start (optional)",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
+    prices: "Prices in the countries on the way",
     breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
     addStop: "+ Add a stop on the way", stop: "Stop", stopPlace: "Stop on the way",
@@ -575,6 +577,10 @@ function renderResult(r) {
       <td class="num">${dur(p.time_min.total)}</td><td class="num">${dur(p.time_min.stops)}</td></tr>`).join("")}</tbody>`;
   $$("#table tbody tr").forEach((tr) => tr.addEventListener("click", () => selectPlan(Number(tr.dataset.plan))));
   $("#breaksNote").textContent = r.breaks_note || "";
+  const prices = r.country_price_lines || [];
+  $("#pricesSection").hidden = !prices.length;
+  $("#countryPrices").innerHTML = prices.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#pricesNote").textContent = r.country_price_note || "";
 
   $("#plans").innerHTML = rows.map(({ p, i }) => `
     <details class="plan" data-plan="${i}" ${p === cheapest ? "open" : ""}>
@@ -590,7 +596,7 @@ function renderResult(r) {
           <ul class="steps stress-${esc(p.stress?.status || "ok")}">${p.stress_lines.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${p.subscription_lines?.length ? `<h3>${t("subs")}</h3><ul class="steps">${p.subscription_lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
           <p class="hint">${esc(p.subscription_note || "")}</p>` : ""}
-        <h3>${t("checklist")}</h3>
+        ${Object.keys(p.checklist).length ? `<h3>${t("checklist")}</h3>` : ""}
         ${Object.entries(p.checklist).map(([sec, items]) => `<h4>${esc(sec.charAt(0) + sec.slice(1).toLowerCase())}</h4><ul class="checks">${items.map((it) =>
           `<li><label><input type="checkbox"> <span>${esc(it)}</span></label></li>`).join("")}</ul>`).join("")}
       </div>

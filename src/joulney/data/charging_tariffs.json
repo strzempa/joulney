@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "note": "Community-maintained public charging price hints. There is no free, open, pan-European API for ad-hoc charging prices, so these are ESTIMATES unless 'confidence' says otherwise. Override them per trip (stay.chargers / [[tariffs]]) and send PRs with sources.",
   "defaults": {
     "PL": {
@@ -49,6 +49,282 @@
       },
       "HPC": {
         "price": 0.75
+      }
+    },
+    "FI": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.28
+      },
+      "DC": {
+        "price": 0.35
+      },
+      "HPC": {
+        "price": 0.43
+      }
+    },
+    "EE": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.3
+      },
+      "DC": {
+        "price": 0.37
+      },
+      "HPC": {
+        "price": 0.45
+      }
+    },
+    "BG": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.31
+      },
+      "DC": {
+        "price": 0.39
+      },
+      "HPC": {
+        "price": 0.47
+      }
+    },
+    "LT": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.32
+      },
+      "DC": {
+        "price": 0.4
+      },
+      "HPC": {
+        "price": 0.48
+      }
+    },
+    "LV": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.33
+      },
+      "DC": {
+        "price": 0.41
+      },
+      "HPC": {
+        "price": 0.49
+      }
+    },
+    "RO": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.39
+      },
+      "DC": {
+        "price": 0.49
+      },
+      "HPC": {
+        "price": 0.57
+      }
+    },
+    "SE": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.39
+      },
+      "DC": {
+        "price": 0.49
+      },
+      "HPC": {
+        "price": 0.57
+      }
+    },
+    "DK": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.41
+      },
+      "DC": {
+        "price": 0.51
+      },
+      "HPC": {
+        "price": 0.59
+      }
+    },
+    "FR": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.42
+      },
+      "DC": {
+        "price": 0.53
+      },
+      "HPC": {
+        "price": 0.61
+      }
+    },
+    "ES": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.42
+      },
+      "DC": {
+        "price": 0.53
+      },
+      "HPC": {
+        "price": 0.61
+      }
+    },
+    "SK": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.43
+      },
+      "DC": {
+        "price": 0.54
+      },
+      "HPC": {
+        "price": 0.62
+      }
+    },
+    "SI": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.44
+      },
+      "DC": {
+        "price": 0.55
+      },
+      "HPC": {
+        "price": 0.63
+      }
+    },
+    "HR": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.44
+      },
+      "DC": {
+        "price": 0.55
+      },
+      "HPC": {
+        "price": 0.63
+      }
+    },
+    "GR": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.45
+      },
+      "DC": {
+        "price": 0.56
+      },
+      "HPC": {
+        "price": 0.64
+      }
+    },
+    "NO": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.45
+      },
+      "DC": {
+        "price": 0.56
+      },
+      "HPC": {
+        "price": 0.64
+      }
+    },
+    "LU": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.5
+      },
+      "DC": {
+        "price": 0.62
+      },
+      "HPC": {
+        "price": 0.7
+      }
+    },
+    "HU": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.54
+      },
+      "DC": {
+        "price": 0.67
+      },
+      "HPC": {
+        "price": 0.75
+      }
+    },
+    "PT": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.54
+      },
+      "DC": {
+        "price": 0.68
+      },
+      "HPC": {
+        "price": 0.76
+      }
+    },
+    "BE": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.55
+      },
+      "DC": {
+        "price": 0.69
+      },
+      "HPC": {
+        "price": 0.77
+      }
+    },
+    "NL": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.56
+      },
+      "DC": {
+        "price": 0.7
+      },
+      "HPC": {
+        "price": 0.78
+      }
+    },
+    "CH": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.56
+      },
+      "DC": {
+        "price": 0.7
+      },
+      "HPC": {
+        "price": 0.78
+      }
+    },
+    "IE": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.57
+      },
+      "DC": {
+        "price": 0.71
+      },
+      "HPC": {
+        "price": 0.79
+      }
+    },
+    "IT": {
+      "currency": "EUR",
+      "AC": {
+        "price": 0.59
+      },
+      "DC": {
+        "price": 0.74
+      },
+      "HPC": {
+        "price": 0.82
       }
     },
     "*": {
@@ -228,5 +504,6 @@
     "https://elektromobilni.pl/ceny-ladowania-samochodow-elektrycznych-przeglad/ (non-Tesla median peak 2.60 PLN/kWh)",
     "https://www.autocentrum.pl/publikacje/eksploatacja-auta/ceny-ladowania-publicznego-ranking-operatorow-listopad-2026/ (PL DC median ~2.62 PLN/kWh, Lidl median 2.40)",
     "https://evstar.pl/porownaj-ladowanie (GreenWay 2.99 without subscription, Orlen 2.69, Ionity ~3.10)"
-  ]
+  ],
+  "defaults_source": "Country medians of ad-hoc / free-app DC prices (50 kW+, VAT incl.) from the Eleport European fast-charging price report, October 2026 (https://eleport.com/price-report/); HPC = DC + 0.08, AC = 80% of DC (estimates). PL, DE, CZ and AT kept from earlier community data."
 }

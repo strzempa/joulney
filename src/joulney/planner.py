@@ -12,7 +12,16 @@ from zoneinfo import ZoneInfo
 
 from .engine.breaks import apply_breaks
 from .engine.context import Ctx
-from .engine.legs import LegResult, country_at, simulate_ev_leg, simulate_ice_leg, time_value_per_min
+from .engine.legs import (
+    STOP_HASSLE_MIN,
+    LegResult,
+    country_at,
+    country_prices,
+    simulate_ev_leg,
+    simulate_ice_leg,
+    time_value_per_min,
+)
+from .engine.refuel import plan_refuels
 from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stay import StayResult, plan_stay
 from .engine.stress import StressResult, stress_test
@@ -49,6 +58,7 @@ class RouteInfo:
     chargers: list[list[Charger]]
     chargers_assumed: bool = False
     round_trip: bool = False
+    dc_prices: dict[str, float] = field(default_factory=dict)  # typical DC price per country, trip currency
 
     @property
     def outbound(self) -> Route:
@@ -92,6 +102,7 @@ class VehiclePlan:
     alternatives: list[ChargingAlternative] = field(default_factory=list)  # other ways to charge (EVs)
     subscriptions: list[SubscriptionOffer] = field(default_factory=list)  # would a monthly plan pay off
     stress: StressResult | None = None  # the plan in worse conditions (EVs)
+    price_saving: float = 0.0  # fuel bought where it is cheaper vs filling up whenever the reserve is reached
 
     @property
     def outbound(self) -> LegResult:
@@ -403,7 +414,8 @@ class Planner:
                 for i, r in enumerate(legs):
                     chargers[i], a = await self._route_chargers(ctx, r, stations)
                     assumed = assumed or a
-            infos[variant] = RouteInfo(variant, legs, tolls, toll_cost, chargers, assumed, trip.round_trip)
+            infos[variant] = RouteInfo(variant, legs, tolls, toll_cost, chargers, assumed, trip.round_trip,
+                                       _dc_prices(ctx, legs, chargers))
             if assumed:
                 warnings.append(f"chargers_assumed:{variant}")
             warnings.extend(tolls.warnings)
@@ -618,15 +630,19 @@ class Planner:
         deps = trip.departures
         legs: list[LegResult] = []
         level = ice.start_fuel_pct
-        for i, r in enumerate(info.legs):
-            direction = "return" if trip.round_trip and i == len(info.legs) - 1 and i > 0 else "outbound"
-            legs.append(simulate_ice_leg(ctx, ice, r, deps[i], level, direction))
-            level = legs[-1].end_level_pct
-        legs = [apply_breaks(x, trip.break_every_h, trip.break_min) for x in legs]
         if ice.home_fuel_price is not None:
             home_price = ice.home_fuel_price
         else:
             home_price, _ = ctx.fuel_price(trip.origin.country_code, ice.fuel)
+        hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
+        refuels = plan_refuels(ctx, ice, info.legs, deps, ice.start_fuel_pct, home_price,
+                               time_value_per_min(ctx), hassle)
+        for i, r in enumerate(info.legs):
+            direction = "return" if trip.round_trip and i == len(info.legs) - 1 and i > 0 else "outbound"
+            legs.append(simulate_ice_leg(ctx, ice, r, deps[i], level, direction,
+                                         refuels.fills[i] if refuels else None))
+            level = legs[-1].end_level_pct
+        legs = [apply_breaks(x, trip.break_every_h, trip.break_min) for x in legs]
         cost_home = (ice.start_fuel_pct - level) / 100 * ice.tank_l * home_price
         return VehiclePlan(
             vehicle=ice,
@@ -638,6 +654,7 @@ class Planner:
             cost_destination=0.0,
             cost_tolls=info.toll_cost,
             round_trip=trip.round_trip,
+            price_saving=refuels.saving if refuels else 0.0,
         )
 
 
@@ -649,6 +666,18 @@ class _Chain:
     legs: list[LegResult]
     stays: list[StayResult | None]
     target: float  # arrival target chosen for the first of these legs
+
+
+def _dc_prices(ctx: Ctx, legs: list[Route], chargers: list[list[Charger]]) -> dict[str, float]:
+    """The typical DC price per country over all legs (generic price, no owner or member tariffs)."""
+    countries: list[str | None] = []
+    prices: list[float] = []
+    for r, cs in zip(legs, chargers, strict=False):
+        for c in cs:
+            if c.kind == "DC" and c.route_km is not None:
+                countries.append(country_at(r, c.route_km))
+                prices.append(ctx.money(c.tariff.price, c.currency))
+    return country_prices(countries, prices)
 
 
 async def _none() -> None:

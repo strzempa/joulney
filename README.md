@@ -28,6 +28,12 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   `break_min` in `[trip]`; 0 = none). A charging or fuel stop counts as the break – a short one is stretched
   to 15 min – so an EV is not charged for time a petrol driver would spend on coffee anyway. Stops and
   breaks around lunchtime are pointed out.
+- **Prices in other countries** – fuel is bought where it is cheaper: a combustion car fills up before a
+  dearer country, or buys only enough to reach a cheaper one or home (national averages from the EU Oil
+  Bulletin; each extra stop has to pay for its time). An EV may charge up to its DC limit before a country
+  where charging typically costs more, and only enough for the next charger when that one is cheaper. A
+  short table lists fuel and typical DC prices per country on the route, and the strategy says why a stop
+  buys as much as it does. DC defaults for 27 countries live in `src/joulney/data/charging_tariffs.json`.
 - **Up to what charging price is the EV cheaper?** – under the verdict: the average price at chargers on the
   way at which the EV costs as much as the cheapest combustion car on the same route (same stops, everything
   else unchanged), next to today's average.

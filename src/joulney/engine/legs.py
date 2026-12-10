@@ -23,6 +23,7 @@ from .physics import (
     ice_segment_l,
     segment_hours,
 )
+from .refuel import PriceNote
 
 STOP_OVERHEAD_MIN = 4.0  # parking, plugging in, paying
 DETOUR_SPEED_KMH = 40.0
@@ -38,6 +39,7 @@ PLAN_B_MAX_KM = 60.0
 PLAN_B_MIN_PCT = 3.0
 PLAN_B_SAME_SITE_KM = 0.5
 DEFAULT_TIME_VALUE_PLN_H = 30.0
+PLAN_MARGIN_L = 1.0  # on top of a planned partial fill: the plan was timed without the stops
 
 
 @dataclass
@@ -83,6 +85,7 @@ class Stop:
     member_unit_price: float | None = None  # with the network's membership (e.g. Tesla for other brands)
     backup: Backup | None = None  # charging stops: the nearest working alternative, if any is reachable
     backup_checked: bool = False
+    price_note: PriceNote | None = None  # bought more or less here because of prices further on
 
     @property
     def minutes(self) -> float:
@@ -173,6 +176,18 @@ def country_at(route: Route, km: float) -> str | None:
     return route.segments[-1].country if route.segments else None
 
 
+DEARER_BY = 0.03  # a country counts as dearer when it typically costs this much more
+
+
+def country_prices(countries: list[str | None], prices: list[float]) -> dict[str, float]:
+    """The typical (median) price per country."""
+    by: dict[str, list[float]] = {}
+    for cc, x in zip(countries, prices, strict=False):
+        if cc:
+            by.setdefault(cc, []).append(x)
+    return {cc: sorted(xs)[len(xs) // 2] for cc, xs in by.items()}
+
+
 def time_value_per_min(ctx: Ctx) -> float:
     """What a minute is worth in trip currency (trading stop time against charging price)."""
     if ctx.time_value_per_min is not None:
@@ -218,12 +233,14 @@ def _optimal_stops(
     dc: list[Charger],
     target_end: float,
     parked_c: float | None = None,
+    charge_more: list[bool] | None = None,
 ) -> list[tuple[Charger, float, bool]] | None:
     """Choose charging stops for the whole leg at once (cheapest in time *and* money), not greedily.
 
     Each stop charges just enough to reach the next one with the reserve (or the destination with the
     target), so energy is bought where it is fast and cheap. Returns [(charger, charge_to_kwh, last)] or
-    None when no combination of stops reaches the destination.
+    None when no combination of stops reaches the destination. Where ``charge_more[i]`` is set (a dearer
+    country follows) a stop may also charge up to the DC limit, to buy less energy there.
     """
     end_km = prof.km[-1]
     reserve = ev.kwh(ev.min_soc_pct)
@@ -232,6 +249,7 @@ def _optimal_stops(
     vot = time_value_per_min(ctx)
     times = _ChargeTimes(ev)
     min_kw = ctx.trip.min_charger_kw
+    dc_cap = ev.kwh(ev.dc_max_pct)
 
     # label: (objective, extra hours so far, arrival kWh, previous label key, charge_to at previous)
     labels: dict[tuple[int, int], tuple[float, float, float, tuple[int, int] | None, float]] = {}
@@ -281,11 +299,15 @@ def _optimal_stops(
                 if need <= arr:
                     continue  # no need to stop at c to reach d: that path is covered without this stop
                 out = min(cap, max(need, arr + min_step))
-                o, m = edge(i, arr, extra_h, out)
-                nkey = (j, round(ev.pct(out - hop)))
-                cand = (obj + o, extra_h + m / 60, out - hop, key, out)
-                if nkey not in labels or cand[0] < labels[nkey][0]:
-                    labels[nkey] = cand
+                outs = [out]
+                if charge_more and charge_more[i] and dc_cap > out + min_step:
+                    outs.append(dc_cap)
+                for out in outs:
+                    o, m = edge(i, arr, extra_h, out)
+                    nkey = (j, round(ev.pct(out - hop)))
+                    cand = (obj + o, extra_h + m / 60, out - hop, key, out)
+                    if nkey not in labels or cand[0] < labels[nkey][0]:
+                        labels[nkey] = cand
     if best_end is None:
         return None
     plan: list[tuple[Charger, float, bool]] = []
@@ -389,8 +411,24 @@ def _simulate_ev_leg(
         return best[1] if best else None
 
     min_kw_b = ctx.trip.min_charger_kw
+    countries = [country_at(route, c.route_km) for c in dc]
+    prices = [ctx.money(c.tariff.price, c.currency) for c in dc]
+    typical = country_prices(countries, prices)
+    reach = dc_cap - reserve
 
-    def stop_at(c: Charger, soc_in: float, to_kwh: float, last: bool) -> None:
+    def dearer_ahead(i: int) -> tuple[str, float] | None:
+        """The first country within one charge ahead where charging typically costs more than at dc[i]."""
+        for j in range(i + 1, len(dc)):
+            if prof.E(dc[j].route_km) - prof.E(dc[i].route_km) > reach:
+                break
+            cc = countries[j]
+            if cc and cc != countries[i] and typical.get(cc, 0.0) > prices[i] * (1 + DEARER_BY):
+                return cc, typical[cc]
+        return None
+
+    ahead = [dearer_ahead(i) for i in range(len(dc))]
+
+    def stop_at(c: Charger, soc_in: float, to_kwh: float, last: bool, note: PriceNote | None = None) -> None:
         nonlocal extra_h
         arrive = depart + timedelta(hours=prof.H(c.route_km) + extra_h)
         wx = ctx.weather.at(c.lat or 0.0, c.lon or 0.0, arrive)
@@ -425,17 +463,28 @@ def _simulate_ev_leg(
                 country=country_at(route, c.route_km),
                 backup=plan_b(c, soc_in, arrive),
                 backup_checked=True,
+                price_note=note,
             )
         )
         extra_h += (leave - arrive).total_seconds() / 3600
 
     need_total = prof.E(end_km) - prof.E(pos)
-    plan = None if soc - need_total >= target_end - 1e-6 else _optimal_stops(ctx, ev, prof, depart, soc, dc,
-                                                                                target_end, parked_c)
-    for c, to_kwh, last in plan or []:
+    plan = None if soc - need_total >= target_end - 1e-6 else _optimal_stops(
+        ctx, ev, prof, depart, soc, dc, target_end, parked_c, [a is not None for a in ahead])
+    index = {id(c): i for i, c in enumerate(dc)}
+    for k, (c, to_kwh, last) in enumerate(plan or []):
         soc_in = soc - (prof.E(c.route_km) - prof.E(pos))
         min_soc = min(min_soc, soc_in)
-        stop_at(c, soc_in, to_kwh, last)
+        note = None
+        if not last and plan is not None:
+            i, j = index[id(c)], index[id(plan[k + 1][0])]
+            need = prof.E(dc[j].route_km) - prof.E(c.route_km) + reserve
+            if ahead[i] and (to_kwh > need + ev.kwh(MIN_CHARGE_PCT) or to_kwh >= ev.kwh(ev.dc_max_pct) - ev.kwh(1)):
+                note = PriceNote("charge_before", *ahead[i])
+            elif (to_kwh <= need + ev.kwh(2) and countries[j] != countries[i]
+                  and prices[j] < prices[i] * (1 - DEARER_BY)):
+                note = PriceNote("charge_less", countries[j], prices[j])
+        stop_at(c, soc_in, to_kwh, last, note)
         soc, pos = to_kwh, c.route_km
 
     for _ in range(0 if plan is not None else 60):
@@ -509,7 +558,10 @@ def simulate_ice_leg(
     depart: datetime,
     start_fuel_pct: float,
     direction: Literal["outbound", "return"] = "outbound",
+    fills: dict[int, tuple[float, PriceNote | None]] | None = None,
 ) -> LegResult:
+    """One combustion-car leg. ``fills`` (segment index -> fill to litres) comes from ``plan_refuels``; without
+    it the car fills up whenever it would drop below the reserve."""
     tank = ice.tank_l
     fuel = tank * start_fuel_pct / 100
     reserve = tank * ice.reserve_pct / 100
@@ -518,13 +570,15 @@ def simulate_ice_leg(
     stops: list[Stop] = []
     temps: list[float] = []
     min_fuel = fuel
-    for s in route.segments:
+    for j, s in enumerate(route.segments):
         wx = ctx.weather.at(s.lat, s.lon, t)
         temps.append(wx.temp_c)
         litres = ice_segment_l(ice, s, wx, ctx.trip.max_speed_kmh)
-        if fuel - litres < reserve:
+        planned = fills.get(j) if fills else None
+        if planned is not None or fuel - litres < reserve:
             price, exact = ctx.fuel_price(s.country, ice.fuel)
-            amount = tank - fuel
+            to = tank if planned is None else min(tank, max(planned[0] + PLAN_MARGIN_L, litres + reserve))
+            amount = max(0.0, to - fuel)
             arrive = t
             leave = t + timedelta(minutes=ice.refuel_minutes)
             stops.append(
@@ -535,7 +589,7 @@ def simulate_ice_leg(
                     arrive=arrive,
                     depart=leave,
                     level_in_pct=100 * fuel / tank,
-                    level_out_pct=100.0,
+                    level_out_pct=100 * (fuel + amount) / tank,
                     amount=amount,
                     cost=amount * price,
                     unit_price=price,
@@ -543,10 +597,11 @@ def simulate_ice_leg(
                     lon=s.lon,
                     country=s.country,
                     price_confidence="national average" if exact else "estimate",
+                    price_note=planned[1] if planned else None,
                 )
             )
             min_fuel = min(min_fuel, fuel)
-            fuel = tank
+            fuel += amount
             stop_h += ice.refuel_minutes / 60
             t = leave
         h = segment_hours(s, ctx.trip.max_speed_kmh)
