@@ -31,7 +31,17 @@ from .engine.stress import StressResult, stress_test
 from .engine.subscriptions import SubscriptionOffer, subscription_advice
 from .geo import resample
 from .http import BaseHttp, FetchError
-from .models import NETWORK_ALIASES, Charger, DynamicTariff, EVProfile, ICEProfile, Trip, Vehicle, in_network
+from .models import (
+    NETWORK_ALIASES,
+    Charger,
+    DynamicTariff,
+    EVProfile,
+    ICEProfile,
+    Location,
+    Trip,
+    Vehicle,
+    in_network,
+)
 from .providers.chargers import Overpass
 from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate, bundled
 from .providers.eipa import EipaStations
@@ -40,7 +50,7 @@ from .providers.electricity import PSE
 from .providers.fuel import FuelPrices, OilBulletin
 from .providers.fx import NBP
 from .providers.geocoding import Nominatim
-from .providers.hotels import hotels_along
+from .providers.hotels import STAY_SHOWN, Hotel, hotels_along, hotels_near
 from .providers.routing import VALHALLA, Route, Valhalla
 from .providers.weather import OpenMeteo
 
@@ -177,6 +187,15 @@ ALT_SAME_MIN = 5.0
 
 
 @dataclass
+class StayHotels:
+    """Hotels with a charger around a place where the trip spends a night (the destination, a stop)."""
+
+    point: int  # index in Trip.points
+    place: Location
+    hotels: list[Hotel]
+
+
+@dataclass
 class PlanResult:
     trip: Trip
     routes: dict[str, RouteInfo]
@@ -186,6 +205,8 @@ class PlanResult:
     generated: datetime
     fuel_prices: dict[str, dict[str, float]] = field(default_factory=dict)  # country -> fuel -> trip ccy/l
     nights: list[NightOption] = field(default_factory=list)  # the trip with a night on the way, if worth it
+    stay_hotels: list[StayHotels] = field(default_factory=list)  # hotels with a charger where the trip stays
+
 
     @property
     def cheapest(self) -> VehiclePlan:
@@ -448,6 +469,10 @@ class Planner:
                 if opt is not None:
                     nights.append(opt)
 
+        stay_hotels: list[StayHotels] = []
+        if has_ev:
+            stay_hotels = await self._stay_hotels(trip, first)
+
         sources = {
             "geocoding": "OpenStreetMap Nominatim",
             "routing": "Valhalla (FOSSGIS)",
@@ -473,10 +498,36 @@ class Planner:
                             price, exact = ctx.fuel_price(cc, v.fuel)
                             if exact:
                                 fuel_prices.setdefault(cc, {})[v.fuel] = price
-        if nights:
+        if nights or stay_hotels:
             sources["hotels"] = "OpenStreetMap Overpass"
         return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
-                          nights)
+                          nights, stay_hotels)
+
+    async def _stay_hotels(self, trip: Trip, legs: list[Route]) -> list[StayHotels]:
+        """Hotels with a charger around every place the trip stays overnight on the way out: its stops left on a
+        later day and the destination (unless the trip comes back the same day)."""
+        deps = trip.departures
+        places: list[int] = []
+        for k in range(1, len(trip.stops) + 2):
+            nxt = deps[k] if k < len(deps) else trip.stay.until
+            if nxt is None or nxt.date() > deps[k - 1].date():
+                places.append(k)
+
+        async def near(k: int) -> StayHotels | None:
+            loc = legs[k - 1].destination
+            if loc.lat is None or loc.lon is None:
+                return None
+            try:
+                hs = await hotels_near(self.overpass, loc.lat, loc.lon)
+            except FetchError as err:
+                _LOGGER.info("Hotel search failed: %s", err)
+                return None
+            return StayHotels(k, trip.points[k], hs[:STAY_SHOWN])
+
+        if not places:
+            return []
+        self.progress("stay_hotels")
+        return [s for s in await asyncio.gather(*(near(k) for k in places)) if s is not None]
 
     async def _night_option(self, ctx: Ctx, info: RouteInfo, plans: list[VehiclePlan]) -> NightOption | None:
         """The same trip with a night halfway through every leg that is too long or ends too late: a hotel with

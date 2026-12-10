@@ -28,6 +28,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   `break_min` in `[trip]`; 0 = none). A charging or fuel stop counts as the break – a short one is stretched
   to 15 min – so an EV is not charged for time a petrol driver would spend on coffee anyway. Stops and
   breaks around lunchtime are pointed out.
+- **Hotels with a charger where you stay** – for every place the trip spends a night (the destination,
+  unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
+  charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
+  charger and the plan counts charging overnight.
 - **Queues at peak times** – there is no open live occupancy data, so a built-in calendar of Polish peaks
   (long weekends with bridge days, the days before Christmas, summer holidays and their weekends, winter
   holidays, Friday afternoons) is combined with the site's size (charging points from OSM / EIPA) and whether

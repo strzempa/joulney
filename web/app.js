@@ -15,7 +15,7 @@ const T = {
     destinationPh: "np. hotel, adres albo miasto…", depart: "Start podróży", returnDepart: "Start powrotu (opcjonalnie)",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
-    prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?",
+    prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu",
     nights: "Proponuj nocleg po drodze", nightsHint: "Gdy jeden dzień jazdy trwa ponad 9 h albo kończy się po 22:00. Joulney poszuka hotelu z ładowarką w połowie odcinka i przeliczy podróż z noclegiem obok zwykłego planu.",
     breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
@@ -62,7 +62,7 @@ const T = {
       routing: "Wyznaczam trasy…", countries: "Sprawdzam kraje na trasie…",
       weather: "Pobieram pogodę, kursy walut i ceny paliw…",
       chargers: "Szukam ładowarek przy trasie – OpenStreetMap bywa wolne, to może potrwać do 2 minut…",
-      simulation: "Symuluję jazdę, ładowanie i noc…", night: "Szukam noclegu z ładowarką po drodze…" },
+      simulation: "Symuluję jazdę, ładowanie i noc…", night: "Szukam noclegu z ładowarką po drodze…", stay_hotels: "Szukam hoteli z ładowarką na miejscu…" },
     colVehicle: "Pojazd i trasa", colCost: "Koszt", colTolls: "W tym drogi", colTime: "Czas", colStops: "Postoje i przerwy",
     planB: "Plan B", stress: "Czy na pewno dojadę?", subs: "Abonament na ten wyjazd?", alts: "Inne sposoby ładowania", altsHidden: "Schowane, bo zaznaczone jest „Ładuj w trasie tylko na Superchargerach”. Odznacz, żeby porównać inne sieci i warianty.",
     altsHint: "Kliknij wiersz, żeby zobaczyć jego postoje na mapie.",
@@ -83,7 +83,7 @@ const T = {
     destinationPh: "e.g. a hotel, an address or a city…", depart: "Trip start", returnDepart: "Return start (optional)",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
-    prices: "Prices in the countries on the way", night: "A night on the way?",
+    prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay",
     nights: "Suggest a night on the way", nightsHint: "When a day's driving takes over 9 h or ends after 22:00. Joulney looks for a hotel with a charger halfway and plans the trip with the night next to the usual plan.",
     breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
@@ -130,7 +130,7 @@ const T = {
       routing: "Routing…", countries: "Checking countries on the route…",
       weather: "Fetching weather, exchange rates and fuel prices…",
       chargers: "Finding chargers along the route – OpenStreetMap can be slow, this may take up to 2 minutes…",
-      simulation: "Simulating driving, charging and the night…", night: "Looking for a hotel with a charger on the way…" },
+      simulation: "Simulating driving, charging and the night…", night: "Looking for a hotel with a charger on the way…", stay_hotels: "Looking for hotels with a charger where you stay…" },
     colVehicle: "Vehicle and route", colCost: "Cost", colTolls: "Incl. tolls", colTime: "Time", colStops: "Stops and breaks",
     planB: "Plan B", stress: "Will I make it?", subs: "A subscription for this trip?", alts: "Other ways to charge", altsHidden: "Hidden because “Charge en route at Superchargers only” is ticked. Untick it to compare other networks and options.",
     altsHint: "Click a row to see its stops on the map.",
@@ -586,6 +586,10 @@ function renderResult(r) {
   $("#nightSection").hidden = !nights.length;
   $("#nightLines").innerHTML = nights.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");
   $("#nightNote").textContent = r.night_note || "";
+  const stayH = r.stay_hotel_lines || [];
+  $("#stayHotelSection").hidden = !stayH.length;
+  $("#stayHotelLines").innerHTML = stayH.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");
+  $("#stayHotelNote").textContent = r.stay_hotel_note || "";
   const prices = r.country_price_lines || [];
   $("#pricesSection").hidden = !prices.length;
   $("#countryPrices").innerHTML = prices.map((x) => `<li>${esc(x)}</li>`).join("");

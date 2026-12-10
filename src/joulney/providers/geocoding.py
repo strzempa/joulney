@@ -22,12 +22,12 @@ class Nominatim:
             raise ValueError("Location needs either lat/lon or a query")
         res = await self.http.get_json(
             f"{self.base}/search",
-            {"q": loc.query, "format": "jsonv2", "limit": 1, "addressdetails": 1},
+            {"q": loc.query, "format": "jsonv2", "limit": 5, "addressdetails": 1},
             ttl=30 * 86400,
         )
         if not res:
             raise FetchError(f"Nominatim: no result for {loc.query!r}")
-        hit = res[0]
+        hit = _best(res)
         return Location(
             query=loc.query,
             lat=float(hit["lat"]),
@@ -49,3 +49,19 @@ class Nominatim:
             return None
         cc = (res.get("address", {}) or {}).get("country_code")
         return cc.upper() if cc else None
+
+
+PLACES = ("city", "town", "village", "suburb", "hamlet", "municipality")
+
+
+def _best(hits: list[dict]) -> dict:
+    """The first hit, unless it is a bare administrative boundary (a county or commune of the same name, whose
+    point can lie in a port or a field) and the city, town or village itself is among the hits."""
+    first = hits[0]
+    if first.get("addresstype") != "administrative":
+        return first
+    name = first.get("name")
+    for h in hits[1:]:
+        if h.get("name") == name and h.get("addresstype") in PLACES:
+            return h
+    return first

@@ -30,6 +30,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Breaks you would take anyway (15 min every 2 h, charging and fuel stops count), lunchtime stops.
 - "Will I make it?" – the plan in worse conditions, with what to charge more where.
 - Queues at peak times: expected wait at charging stops and a quieter site nearby.
+- Hotels with a charger next to them at the destination (and stops with a night).
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.

@@ -527,3 +527,61 @@ def test_queues_at_peak_times():
     leg = simulate_ev_leg(Ctx(trip, flat_weather(20.0, calm), Rates({"PLN": 1.0})), ev, straight_route(450), calm,
                           85.0, [small, big], 15.0)
     assert all(s.queue is None for s in leg.stops)
+
+
+def test_hotels_with_a_charger_at_the_destination():
+    import asyncio
+
+    from joulney.planner import Planner, PlanResult, StayHotels
+    from joulney.providers import hotels as hmod
+    from joulney.providers.hotels import pair_hotels
+    from joulney.report import Fmt, stay_hotel_lines, stay_hotel_note
+
+    data = {"elements": [
+        {"type": "node", "id": 1, "lat": 54.350, "lon": 18.650,
+         "tags": {"tourism": "hotel", "name": "Hotel Nad Motławą", "addr:city": "Gdańsk"}},
+        {"type": "node", "id": 2, "lat": 54.3505, "lon": 18.6505,
+         "tags": {"amenity": "charging_station", "name": "GreenWay", "operator": "GreenWay",
+                  "socket:type2:output": "22 kW"}},
+        {"type": "node", "id": 3, "lat": 54.37, "lon": 18.63, "tags": {"tourism": "hotel", "name": "Bez ładowarki"}},
+        {"type": "node", "id": 4, "lat": 54.60, "lon": 18.60, "tags": {"tourism": "hotel", "name": "Za daleko"}},
+    ]}
+    found = pair_hotels(data, [(54.352, 18.646)], [0.0], 5.0)
+    assert {h.name for h in found} == {"Hotel Nad Motławą", "Bez ładowarki"}  # 'Za daleko' is ~28 km away
+
+    class FakeOverpass:
+        @staticmethod
+        def corridor_boxes(samples, radius_m):
+            return ["54.3,18.6,54.4,18.7"]
+
+        async def query(self, q, ttl=0):
+            return data
+
+    near = asyncio.run(hmod.hotels_near(FakeOverpass(), 54.352, 18.646))
+    assert [h.name for h in near] == ["Hotel Nad Motławą"] and near[0].charger.power_kw == 22
+
+    trip = trip_from_dict({"trip": {"origin": "Wrocław", "destination": "Gdańsk", "depart": "2026-12-12T08:00",
+                                    "return_depart": "2026-12-14T10:00"},
+                           "vehicles": [{"preset": "tesla-model-y-lr"}]})
+    res = PlanResult(trip, {}, [], {}, [], trip.depart, stay_hotels=[StayHotels(1, trip.destination, near)])
+    f = Fmt("pl", trip.currency)
+    lines = stay_hotel_lines(res, f)
+    assert lines[0].startswith("Gdańsk") and "Hotel Nad Motławą (Gdańsk)" in lines[1] and "22 kW AC" in lines[1]
+    assert "ładowarkę u celu" in stay_hotel_note(res, f)
+
+    # which places count as a night: the destination of a trip that comes back on a later day, not the same day
+    p = Planner.__new__(Planner)
+    p.progress = lambda *_: None
+    p.overpass = FakeOverpass()
+
+    class Leg:
+        def __init__(self, lat, lon):
+            from joulney.models import Location
+            self.destination = Location(lat=lat, lon=lon, name="Gdańsk")
+
+    got = asyncio.run(p._stay_hotels(trip, [Leg(54.352, 18.646)]))
+    assert [s.point for s in got] == [1] and got[0].hotels[0].name == "Hotel Nad Motławą"
+    same_day = trip_from_dict({"trip": {"origin": "Wrocław", "destination": "Gdańsk", "depart": "2026-12-12T06:00",
+                                        "return_depart": "2026-12-12T18:00"},
+                               "vehicles": [{"preset": "tesla-model-y-lr"}]})
+    assert asyncio.run(p._stay_hotels(same_day, [Leg(54.352, 18.646)])) == []

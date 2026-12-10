@@ -135,6 +135,12 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} do hotelu + {b} następnego dnia{soc}.",
         "night_soc": "; z hotelu wyjeżdżasz z {soc:.0f}%{cost}",
         "night_soc_cost": " (ładowanie w hotelu {cost})",
+        "sh_title": "Noclegi z ładowarką na miejscu",
+        "sh_place": "{p} (w promieniu {r:.0f} km):",
+        "sh_hotel": "{name}{city} – {d} od celu; ładowarka {kw}{op} {m:.0f} m od hotelu.",
+        "sh_none": "{p}: w promieniu {r:.0f} km OpenStreetMap nie zna hotelu z ładowarką obok.",
+        "sh_hint": "Plan zakłada, że na miejscu nie ładujesz. Jeśli wybierzesz taki hotel, dodaj jego ładowarkę jako ładowarkę u celu – plan policzy ładowanie przez noc.",
+        "sh_note": "Ładowarka obok hotelu nie musi należeć do hotelu ani być wolna dla gości – zapytaj przy rezerwacji. Dane z OpenStreetMap.",
         "night_note": "Cena hotelu nie jest wliczona. Hotele i ładowarki z OpenStreetMap – sprawdź je przed rezerwacją.",
         "subs": "Abonament na ten wyjazd? – {v}",
         "subs_yes": "{name} ({fee}/mies.): z nim ta podróż kosztowałaby {with_} zamiast {now} (z opłatą) – {saving} taniej{time}. Ładowałbyś: {stops}. Po wyjeździe możesz zrezygnować.",
@@ -290,6 +296,12 @@ MSG: dict[str, dict[str, str]] = {
         "night_days": "   ↳ {leg}: {a} to the hotel + {b} the next day{soc}.",
         "night_soc": "; you leave the hotel with {soc:.0f}%{cost}",
         "night_soc_cost": " (charging at the hotel {cost})",
+        "sh_title": "Hotels with a charger where you stay",
+        "sh_place": "{p} (within {r:.0f} km):",
+        "sh_hotel": "{name}{city} – {d} from the destination; charger {kw}{op} {m:.0f} m from the hotel.",
+        "sh_none": "{p}: OpenStreetMap knows no hotel with a charger next to it within {r:.0f} km.",
+        "sh_hint": "The plan assumes no charging there. If you pick such a hotel, add its charger as the destination charger – the plan will count charging overnight.",
+        "sh_note": "A charger next to a hotel need not belong to it or be free for guests – ask when booking. Data from OpenStreetMap.",
         "night_note": "The hotel price is not included. Hotels and chargers from OpenStreetMap – check them before booking.",
         "subs": "A subscription for this trip? – {v}",
         "subs_yes": "{name} ({fee}/month): with it this trip would cost {with_} instead of {now} (fee included) – {saving} less{time}. You would charge at: {stops}. You can cancel after the trip.",
@@ -607,6 +619,37 @@ def night_lines(res: PlanResult, f: Fmt) -> list[str]:
                 out.append(f.m("night_days", leg=_night_leg_name(res, i, f), a=f.dur(a.total_min),
                                b=f.dur(b.total_min), soc=soc))
     return out
+
+
+def stay_hotel_lines(res: PlanResult, f: Fmt) -> list[str]:
+    """Hotels with a charger next to them around the places the trip stays overnight."""
+    from .providers.hotels import STAY_RADIUS_KM
+
+    out: list[str] = []
+    for sh in res.stay_hotels:
+        p = place(sh.place)
+        if not sh.hotels:
+            out.append(f.m("sh_none", p=p, r=STAY_RADIUS_KM))
+            continue
+        out.append(f.m("sh_place", p=p, r=STAY_RADIUS_KM))
+        for h in sh.hotels:
+            c = h.charger
+            if c is None:
+                continue
+            kw = (f.m("kw_assumed", kw=c.power_kw) if c.power_assumed
+                  else f"{c.power_kw:.0f}\u00a0kW {'DC' if c.dc else 'AC'}")
+            op = f" ({c.operator})" if c.operator else ""
+            out.append("   ↳ " + f.m("sh_hotel", name=h.name, city=f" ({h.city})" if h.city else "",
+                                         d=f"{f.n(h.detour_km)}\u00a0km", kw=kw, op=op, m=h.charger_m or 0.0))
+    return out
+
+
+def stay_hotel_note(res: PlanResult, f: Fmt) -> str | None:
+    if not any(sh.hotels for sh in res.stay_hotels):
+        return None
+    dest = len(res.trip.stops) + 1
+    hint = any(sh.point == dest for sh in res.stay_hotels if sh.hotels) and not res.trip.stay.chargers
+    return (f.m("sh_hint") + " " if hint else "") + f.m("sh_note")
 
 
 def country_price_lines(res: PlanResult, f: Fmt) -> list[str]:
@@ -1009,6 +1052,11 @@ def render_text(res: PlanResult) -> str:
     if nights:
         lines += [f.m("night_title"), *["  " + x if x.startswith("   ↳") else "  • " + x for x in nights],
                   "  " + f.m("night_note"), ""]
+    stay_h = stay_hotel_lines(res, f)
+    if stay_h:
+        note = stay_hotel_note(res, f)
+        lines += [f.m("sh_title"), *["  " + x if x.startswith("   ↳") else "  • " + x for x in stay_h],
+                  *(["  " + note] if note else []), ""]
     prices = country_price_lines(res, f)
     if prices:
         lines += [f.m("prices"), *["  • " + x for x in prices], "  " + f.m("prices_note"), ""]
@@ -1238,6 +1286,10 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "nights": [_night_dict(o) for o in res.nights],
         "night_lines": night_lines(res, f),
         "night_note": f.m("night_note") if res.nights else None,
+        "stay_hotels": [{"point": sh.point, "place": place(sh.place),
+                         "hotels": [_hotel_dict(h) for h in sh.hotels]} for sh in res.stay_hotels],
+        "stay_hotel_lines": stay_hotel_lines(res, f),
+        "stay_hotel_note": stay_hotel_note(res, f),
         "country_price_lines": country_price_lines(res, f),
         "country_price_note": f.m("prices_note") if country_price_lines(res, f) else None,
         "currency": res.trip.currency,
