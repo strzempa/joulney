@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+  <link rel="preconnect" href="https://photon.komoot.io" crossorigin>
   <link rel="preload" href="fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/overpass-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin>
@@ -22,6 +23,9 @@
   <svg width="0" height="0" class="defs" aria-hidden="true">
     <symbol id="i-ev" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-ice" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 10h11M15 8l3 3v6a1.5 1.5 0 0 0 3 0V9l-3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
@@ -42,60 +46,77 @@
   </header>
 
   <main class="layout">
-    <form id="form" class="sheet" autocomplete="off" novalidate>
-      <section aria-labelledby="h-trip">
-        <h2 id="h-trip" data-i18n="trip"></h2>
-        <div class="row">
-          <label><span data-i18n="origin"></span>
-            <input name="origin" required autocomplete="off" data-i18n-placeholder="originPh"></label>
-          <label><span data-i18n="depart"></span><input type="datetime-local" name="depart" required></label>
+    <form id="form" class="sheet wizard" autocomplete="off" novalidate>
+      <nav class="road" data-i18n-label="stepsLabel">
+        <ol>
+          <li><button type="button" data-go="0"><span class="node">1</span><span class="road-label" data-i18n="stepRoute"></span></button></li>
+          <li><button type="button" data-go="1"><span class="node">2</span><span class="road-label" data-i18n="stepWhen"></span></button></li>
+          <li><button type="button" data-go="2"><span class="node">3</span><span class="road-label" data-i18n="stepCars"></span></button></li>
+          <li><button type="button" data-go="3"><span class="node">4</span><span class="road-label" data-i18n="stepStay"></span></button></li>
+          <li><button type="button" data-go="4"><span class="node">5</span><span class="road-label" data-i18n="stepGo"></span></button></li>
+        </ol>
+      </nav>
+
+      <section class="step" aria-labelledby="q-route">
+        <h2 id="q-route" class="question" tabindex="-1" data-i18n="qRoute"></h2>
+        <p class="lead" data-i18n="qRouteLead"></p>
+        <div class="place" data-place="origin">
+          <label for="origin" data-i18n="origin"></label>
+          <div class="ac"><input id="origin" name="origin" required data-i18n-placeholder="originPh"></div>
+          <input type="hidden" name="origin_lat"><input type="hidden" name="origin_lon">
+          <input type="hidden" name="origin_cc"><input type="hidden" name="origin_sub">
+          <p class="picked" aria-live="polite"></p>
+          <button type="button" id="locateBtn" class="link locate"><svg aria-hidden="true"><use href="#i-locate"></use></svg><span data-i18n="myLocation"></span></button>
         </div>
         <div id="stops"></div>
-        <button type="button" id="addStop" class="quiet add-stop" data-i18n="addStop"></button>
-        <div class="row">
-          <label><span data-i18n="destination"></span>
-            <input name="destination" required autocomplete="off" data-i18n-placeholder="destinationPh"></label>
-          <label><span data-i18n="returnDepart"></span><input type="datetime-local" name="return_depart"></label>
+        <button type="button" id="addStop" class="link add-stop" data-i18n="addStop"></button>
+        <div class="place" data-place="destination">
+          <label for="destination" data-i18n="destination"></label>
+          <div class="ac"><input id="destination" name="destination" required data-i18n-placeholder="destinationPh"></div>
+          <input type="hidden" name="destination_lat"><input type="hidden" name="destination_lon">
+          <input type="hidden" name="destination_cc"><input type="hidden" name="destination_sub">
+          <p class="picked" aria-live="polite"></p>
         </div>
-        <fieldset class="chips" id="routesField">
-          <legend data-i18n="routes"></legend>
-          <label class="chip"><input type="checkbox" name="route_fastest" checked><span data-i18n="fastest"></span></label>
-          <label class="chip"><input type="checkbox" name="route_no_tolls" checked><span data-i18n="noTolls"></span></label>
-          <p class="field-error" id="routesError" hidden></p>
-        </fieldset>
-        <label class="with-hint"><span data-i18n="maxSpeed"></span>
-          <input type="number" inputmode="numeric" name="max_speed" min="60" max="200" step="5" value="130" aria-describedby="maxSpeedHint">
-          <small id="maxSpeedHint" class="hint" data-i18n="maxSpeedHint"></small></label>
-        <label class="check with-hint"><input type="checkbox" name="breaks" checked aria-describedby="breaksHint"><span data-i18n="breaks"></span>
-          <small id="breaksHint" class="hint" data-i18n="breaksHint"></small></label>
-        <label class="check with-hint"><input type="checkbox" name="nights" checked aria-describedby="nightsHint"><span data-i18n="nights"></span>
-          <small id="nightsHint" class="hint" data-i18n="nightsHint"></small></label>
-        <div class="row">
-          <label><span data-i18n="currency"></span>
-            <select name="currency"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select></label>
-        </div>
-        <label class="with-hint"><span data-i18n="minKw"></span>
-          <input type="number" inputmode="numeric" name="min_kw" min="0" max="350" step="10" value="100" aria-describedby="minKwHint">
-          <small id="minKwHint" class="hint" data-i18n="minKwHint"></small></label>
+        <p id="crow" class="crow" hidden></p>
+        <div class="step-error" role="alert" hidden></div>
       </section>
 
-      <section aria-labelledby="h-vehicles">
-        <div class="section-head">
-          <h2 id="h-vehicles" data-i18n="vehicles"></h2>
-          <button type="button" id="addVehicle" class="quiet" data-i18n="addVehicle"></button>
-        </div>
+      <section class="step" aria-labelledby="q-when" hidden>
+        <h2 id="q-when" class="question" tabindex="-1" data-i18n="qWhen"></h2>
+        <p class="lead" data-i18n="qWhenLead"></p>
+        <label><span data-i18n="depart"></span><input type="datetime-local" name="depart" required></label>
+        <div class="quick" id="departQuick" role="group" data-i18n-label="depart"></div>
+        <label class="with-hint"><span data-i18n="returnDepart"></span><input type="datetime-local" name="return_depart" aria-describedby="returnHint">
+          <small id="returnHint" class="hint" data-i18n="returnHint"></small></label>
+        <div class="quick" id="returnQuick" role="group" data-i18n-label="returnDepart"></div>
+        <p id="whenSummary" class="crow" aria-live="polite"></p>
+        <div class="step-error" role="alert" hidden></div>
+      </section>
+
+      <section class="step" aria-labelledby="q-cars" hidden>
+        <h2 id="q-cars" class="question" tabindex="-1" data-i18n="qCars"></h2>
+        <p class="lead" data-i18n="qCarsLead"></p>
         <div id="vehicles"></div>
-        <p class="field-error" id="vehiclesError" hidden></p>
+        <div class="add-row" role="group" data-i18n-label="addVehicle">
+          <button type="button" class="quiet add-car" id="addEv" data-kind="ev"><svg aria-hidden="true"><use href="#i-ev"></use></svg><span data-i18n="addEv"></span></button>
+          <button type="button" class="quiet add-car" data-kind="ice"><svg aria-hidden="true"><use href="#i-ice"></use></svg><span data-i18n="addIce"></span></button>
+          <button type="button" class="quiet add-car" data-kind="phev"><svg aria-hidden="true"><use href="#i-ev"></use></svg><span data-i18n="addPhev"></span></button>
+        </div>
+        <div class="step-error" role="alert" hidden></div>
       </section>
 
-      <section aria-labelledby="h-stay">
-        <h2 id="h-stay" data-i18n="stay"></h2>
-        <div class="row">
-          <label><span data-i18n="parking"></span>
-            <select name="parking"><option value="outdoor" data-i18n="outdoor"></option><option value="garage" data-i18n="garage"></option></select></label>
-          <label class="check"><input type="checkbox" name="sentry"><span data-i18n="sentry"></span></label>
-        </div>
-        <label class="check"><input type="checkbox" name="has_charger" id="hasCharger" aria-controls="chargerFields"><span data-i18n="hasCharger"></span></label>
+      <section class="step" aria-labelledby="q-stay" hidden>
+        <h2 id="q-stay" class="question" tabindex="-1" data-i18n="qStay"></h2>
+        <p class="lead" data-i18n="qStayLead"></p>
+        <fieldset class="chips">
+          <legend data-i18n="parking"></legend>
+          <label class="chip"><input type="radio" name="parking" value="outdoor" checked><span data-i18n="outdoor"></span></label>
+          <label class="chip"><input type="radio" name="parking" value="garage"><span data-i18n="garage"></span></label>
+        </fieldset>
+        <label class="check with-hint" id="sentryWrap"><input type="checkbox" name="sentry" aria-describedby="sentryHint"><span data-i18n="sentry"></span>
+          <small id="sentryHint" class="hint" data-i18n="sentryHint"></small></label>
+        <label class="check with-hint"><input type="checkbox" name="has_charger" id="hasCharger" aria-controls="chargerFields" aria-describedby="chargerHint"><span data-i18n="hasCharger"></span>
+          <small id="chargerHint" class="hint" data-i18n="chargerHint"></small></label>
         <div id="chargerFields" class="sub" hidden>
           <div class="row">
             <label><span data-i18n="chargerName"></span><input name="ch_name" data-i18n-placeholder="chargerNamePh"></label>
@@ -105,28 +126,64 @@
             <label><span data-i18n="pricePerKwh"></span><input type="number" inputmode="decimal" name="ch_price" step="0.01" min="0" value="0.59"></label>
             <label><span data-i18n="chargerCurrency"></span><input name="ch_currency" value="EUR" maxlength="3" spellcheck="false" autocapitalize="characters"></label>
           </div>
-          <p class="hint" data-i18n="idleHint"></p>
-          <div class="row">
-            <label><span data-i18n="idleTrigger"></span>
-              <select name="idle_trigger">
-                <option value="" data-i18n="idleNone"></option>
-                <option value="session_start" data-i18n="sessionStart"></option>
-                <option value="charge_complete" data-i18n="chargeComplete"></option>
-              </select></label>
-            <label><span data-i18n="idleGrace"></span><input type="number" inputmode="numeric" name="idle_grace" value="60" min="0" step="1"></label>
-          </div>
-          <div class="row">
-            <label><span data-i18n="idlePrice"></span><input type="number" inputmode="decimal" name="idle_price" step="0.01" min="0" value="0.10"></label>
-            <label><span data-i18n="idleFree"></span><input name="idle_free" value="22:00-07:00" placeholder="22:00-07:00…" spellcheck="false"></label>
-          </div>
+          <details class="more">
+            <summary data-i18n="idleMore"></summary>
+            <p class="hint" data-i18n="idleHint"></p>
+            <div class="row">
+              <label><span data-i18n="idleTrigger"></span>
+                <select name="idle_trigger">
+                  <option value="" data-i18n="idleNone"></option>
+                  <option value="session_start" data-i18n="sessionStart"></option>
+                  <option value="charge_complete" data-i18n="chargeComplete"></option>
+                </select></label>
+              <label><span data-i18n="idleGrace"></span><input type="number" inputmode="numeric" name="idle_grace" value="60" min="0" step="1"></label>
+            </div>
+            <div class="row">
+              <label><span data-i18n="idlePrice"></span><input type="number" inputmode="decimal" name="idle_price" step="0.01" min="0" value="0.10"></label>
+              <label><span data-i18n="idleFree"></span><input name="idle_free" value="22:00-07:00" placeholder="22:00-07:00…" spellcheck="false"></label>
+            </div>
+          </details>
         </div>
       </section>
 
-      <div class="actions">
-        <button type="submit" id="planBtn" class="primary" data-i18n="plan"></button>
-        <button type="button" id="shareBtn" class="quiet" data-i18n="share"></button>
+      <section class="step" aria-labelledby="q-go" hidden>
+        <h2 id="q-go" class="question" tabindex="-1" data-i18n="qGo"></h2>
+        <p class="lead" data-i18n="qGoLead"></p>
+        <dl id="summary" class="summary"></dl>
+        <details class="more" id="tripSettings">
+          <summary data-i18n="tripSettings"></summary>
+          <fieldset class="chips" id="routesField">
+            <legend data-i18n="routes"></legend>
+            <label class="chip"><input type="checkbox" name="route_fastest" checked><span data-i18n="fastest"></span></label>
+            <label class="chip"><input type="checkbox" name="route_no_tolls" checked><span data-i18n="noTolls"></span></label>
+            <p class="field-error" id="routesError" hidden></p>
+          </fieldset>
+          <label class="with-hint"><span data-i18n="maxSpeed"></span>
+            <input type="number" inputmode="numeric" name="max_speed" min="60" max="200" step="5" value="130" aria-describedby="maxSpeedHint">
+            <small id="maxSpeedHint" class="hint" data-i18n="maxSpeedHint"></small></label>
+          <label class="check with-hint"><input type="checkbox" name="breaks" checked aria-describedby="breaksHint"><span data-i18n="breaks"></span>
+            <small id="breaksHint" class="hint" data-i18n="breaksHint"></small></label>
+          <label class="check with-hint"><input type="checkbox" name="nights" checked aria-describedby="nightsHint"><span data-i18n="nights"></span>
+            <small id="nightsHint" class="hint" data-i18n="nightsHint"></small></label>
+          <label class="with-hint"><span data-i18n="minKw"></span>
+            <input type="number" inputmode="numeric" name="min_kw" min="0" max="350" step="10" value="100" aria-describedby="minKwHint">
+            <small id="minKwHint" class="hint" data-i18n="minKwHint"></small></label>
+          <label class="with-hint"><span data-i18n="currency"></span>
+            <select name="currency" aria-describedby="currencyHint"><option>PLN</option><option>EUR</option><option>CZK</option><option>GBP</option><option>CHF</option><option>SEK</option><option>NOK</option><option>DKK</option><option>HUF</option></select>
+            <small id="currencyHint" class="hint" data-i18n="currencyHint"></small></label>
+        </details>
+        <div class="step-error" role="alert" hidden></div>
+        <div class="actions">
+          <button type="submit" id="planBtn" class="primary" data-i18n="plan"></button>
+          <button type="button" id="shareBtn" class="quiet" data-i18n="share"></button>
+        </div>
+        <p class="hint small" data-i18n="privacy"></p>
+      </section>
+
+      <div class="wizard-nav">
+        <button type="button" id="backBtn" class="quiet" data-i18n="back"></button>
+        <button type="button" id="nextBtn" class="primary"></button>
       </div>
-      <p class="hint small" data-i18n="privacy"></p>
     </form>
 
     <section id="results" class="results" aria-live="polite" tabindex="-1" aria-labelledby="h-results">
@@ -207,7 +264,9 @@
     <fieldset class="stop">
       <legend class="visually-hidden" data-i18n="stop"></legend>
       <div class="stop-head">
-        <label class="grow"><span data-i18n="stopPlace"></span><input class="s-place" autocomplete="off" data-i18n-placeholder="stopPh"></label>
+        <div class="place grow"><label class="s-place-label" data-i18n="stopPlace"></label>
+          <div class="ac"><input class="s-place" data-i18n-placeholder="stopPh"></div>
+          <p class="picked" aria-live="polite"></p></div>
         <button type="button" class="remove icon-btn" data-i18n-label="removeStop"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
       </div>
       <div class="row">
@@ -227,34 +286,13 @@
         <button type="button" class="remove icon-btn" data-i18n-label="removeVehicle"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
       </div>
       <div class="row">
-        <label><span data-i18n="name"></span><input class="v-name" data-i18n-placeholder="namePh"></label>
-        <label><span class="level-label" data-i18n="startLevel"></span><input type="number" inputmode="numeric" class="v-level" min="1" max="100" value="100"></label>
+        <label><span class="level-label"></span><input type="number" inputmode="numeric" class="v-level" min="1" max="100" value="100"></label>
+        <label class="ev-only"><span data-i18n="homePrice"></span><input type="number" inputmode="decimal" class="v-home" step="0.01" min="0" value="1.10"></label>
+        <label class="ice-only fuel-type"><span data-i18n="fuelType"></span><select class="v-fueltype">
+          <option value="pb95" data-i18n="fuel_pb95"></option><option value="pb98" data-i18n="fuel_pb98"></option>
+          <option value="diesel" data-i18n="fuel_diesel"></option><option value="lpg" data-i18n="fuel_lpg"></option></select></label>
       </div>
-      <div class="ev-only">
-        <label class="with-hint"><span data-i18n="arrivalBuffer"></span><input type="number" inputmode="numeric" class="v-arrival" min="5" max="80" value="15">
-          <small class="hint" data-i18n="arrivalHint"></small></label>
-        <p class="subhead" data-i18n="homeTariff"></p>
-        <div class="row">
-          <label><span data-i18n="homePrice"></span><input type="number" inputmode="decimal" class="v-home" step="0.01" min="0" value="1.10"></label>
-          <label><span data-i18n="cheapPrice"></span><input type="number" inputmode="decimal" class="v-cheap" step="0.01" min="0" placeholder="0.65…"></label>
-        </div>
-        <label class="with-hint"><span data-i18n="cheapHours"></span><input class="v-cheap-hours" placeholder="22:00-06:00…" spellcheck="false">
-          <small class="hint" data-i18n="tariffHint"></small></label>
-        <label class="check"><input type="checkbox" class="v-pse"><span data-i18n="pse"></span></label>
-        <label class="check sc-only" hidden><input type="checkbox" class="v-sc"><span data-i18n="onlySc"></span></label>
-        <label class="check"><input type="checkbox" class="v-garage"><span data-i18n="garageStart"></span></label>
-      </div>
-      <div class="ice-only">
-        <div class="row">
-          <label class="fuel-type"><span data-i18n="fuelType"></span><select class="v-fueltype">
-            <option value="pb95" data-i18n="fuel_pb95"></option><option value="pb98" data-i18n="fuel_pb98"></option>
-            <option value="diesel" data-i18n="fuel_diesel"></option><option value="lpg" data-i18n="fuel_lpg"></option></select></label>
-          <label><span data-i18n="tank"></span><input type="number" inputmode="numeric" class="v-tank" min="20" max="150" step="1"></label>
-        </div>
-        <label class="with-hint"><span data-i18n="avgCons"></span><input type="number" inputmode="decimal" class="v-avg" min="2" max="30" step="0.1">
-          <small class="hint" data-i18n="avgConsHint"></small></label>
-        <label><span data-i18n="fuelPrice"></span><input type="number" inputmode="decimal" class="v-fuel" step="0.01" min="0" data-i18n-placeholder="fuelPricePh"></label>
-      </div>
+      <small class="hint level-hint"></small>
       <div class="phev-only">
         <div class="row">
           <label><span data-i18n="phevSoc"></span><input type="number" inputmode="numeric" class="v-soc" min="0" max="100" value="100"></label>
@@ -267,8 +305,35 @@
         <label class="check dc-only"><input type="checkbox" class="v-ch" value="route_dc"><span data-i18n="phevChRouteDc"></span></label>
         <small class="hint" data-i18n="phevHint"></small>
       </div>
-      <label class="ev-only with-hint"><span data-i18n="consumptionScale"></span><input type="number" inputmode="decimal" class="v-scale" min="0.5" max="2" step="0.01" value="1.00">
-        <small class="hint" data-i18n="scaleHint"></small></label>
+      <label class="ice-only with-hint"><span data-i18n="avgCons"></span><input type="number" inputmode="decimal" class="v-avg" min="2" max="30" step="0.1">
+        <small class="hint" data-i18n="avgConsHint"></small></label>
+      <details class="more">
+        <summary data-i18n="moreCar"></summary>
+        <label class="with-hint"><span data-i18n="name"></span><input class="v-name" data-i18n-placeholder="namePh">
+          <small class="hint" data-i18n="nameHint"></small></label>
+        <div class="ev-only">
+          <label class="with-hint"><span data-i18n="arrivalBuffer"></span><input type="number" inputmode="numeric" class="v-arrival" min="5" max="80" value="15">
+            <small class="hint" data-i18n="arrivalHint"></small></label>
+          <p class="subhead" data-i18n="homeTariff"></p>
+          <div class="row">
+            <label><span data-i18n="cheapPrice"></span><input type="number" inputmode="decimal" class="v-cheap" step="0.01" min="0" placeholder="0.65…"></label>
+            <label><span data-i18n="cheapHours"></span><input class="v-cheap-hours" placeholder="22:00-06:00…" spellcheck="false"></label>
+          </div>
+          <small class="hint" data-i18n="tariffHint"></small>
+          <label class="check"><input type="checkbox" class="v-pse"><span data-i18n="pse"></span></label>
+          <label class="check sc-only" hidden><input type="checkbox" class="v-sc"><span data-i18n="onlySc"></span></label>
+          <label class="check"><input type="checkbox" class="v-garage"><span data-i18n="garageStart"></span></label>
+          <label class="with-hint"><span data-i18n="consumptionScale"></span><input type="number" inputmode="decimal" class="v-scale" min="0.5" max="2" step="0.01" value="1.00">
+            <small class="hint" data-i18n="scaleHint"></small></label>
+        </div>
+        <div class="ice-only">
+          <div class="row">
+            <label><span data-i18n="tank"></span><input type="number" inputmode="numeric" class="v-tank" min="20" max="150" step="1"></label>
+            <label><span data-i18n="fuelPrice"></span><input type="number" inputmode="decimal" class="v-fuel" step="0.01" min="0" data-i18n-placeholder="fuelPricePh"></label>
+          </div>
+          <small class="hint" data-i18n="fuelPriceHint"></small>
+        </div>
+      </details>
     </fieldset>
   </template>
 

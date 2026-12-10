@@ -9,10 +9,78 @@ const CACHE_NAME = "joulney-data-v1";
 
 const T = {
   pl: {
+    addEv: "Elektryk",
+    addIce: "Spalinowe",
+    addPhev: "Hybryda plug-in",
+    groupEv: "Elektryczne",
+    groupPhev: "Hybrydy plug-in",
+    groupIce: "Spalinowe",
+    levelEv: "Bateria przy wyjeździe (%)",
+    levelIce: "Bak przy wyjeździe (%)",
+    hintEv: "Prąd na start liczymy po cenie z domu – tyle zapłacisz, ładując auto po powrocie. Cenę weź z rachunku, razem z opłatami za dystrybucję (w Polsce zwykle ok. 1,10 zł).",
+    hintIce: "Paliwo z baku liczymy po cenie w Twojej okolicy – tyle zapłacisz, tankując po powrocie.",
+    hintPhev: "Paliwo i prąd z domu liczymy po cenach w Twojej okolicy – tyle zapłacisz, tankując i ładując po powrocie.",
+    moreCar: "Więcej ustawień tego auta",
+    nameHint: "Tak auto będzie się nazywać w wynikach, np. „moja Tesla”.",
+    fuelPriceHint: "Puste = średnia krajowa z cotygodniowego biuletynu paliwowego UE.",
+    sentryHint: "Kamery pilnują auta, ale przez to bateria traci prąd całą noc.",
+    chargerHint: "Jeśli nie – Joulney sam poszuka ładowarek do 1 km od celu i powie, czy warto się podłączyć.",
+    idleMore: "Opłata za blokowanie ładowarki",
+    stepsLabel: "Kroki planowania",
+    stepRoute: "Trasa",
+    stepWhen: "Termin",
+    stepCars: "Auta",
+    stepStay: "Na miejscu",
+    stepGo: "Policz",
+    nextLast: "Dalej: podsumowanie",
+    back: "Wstecz",
+    next: "Dalej",
+    change: "Zmień",
+    qRoute: "Skąd i dokąd jedziesz?",
+    qRouteLead: "Wpisz miasto, adres albo nazwę miejsca i wybierz je z podpowiedzi – wtedy wiemy dokładnie, gdzie zaczynasz i kończysz.",
+    myLocation: "Użyj mojej lokalizacji",
+    locating: "Ustalam lokalizację…",
+    locateFail: "Nie udało się ustalić lokalizacji. Wpisz adres.",
+    acNone: "Nic nie znaleziono. Wpisz samą miejscowość albo dodaj ulicę.",
+    acCount: "Podpowiedzi: {n}. Wybierz strzałkami i Enterem.",
+    acError: "Wyszukiwarka adresów nie odpowiada. Wpisz adres – sprawdzimy go przy liczeniu.",
+    pickedNot: "Nie wybrano z podpowiedzi – przy liczeniu poszukamy „{q}”.",
+    crow: "W linii prostej {km} km, drogą zwykle {lo}–{hi} km.",
+    qWhen: "Kiedy jedziesz?",
+    qWhenLead: "Od dnia i godziny zależą pogoda, temperatura baterii i ceny prądu. Wybierz propozycję albo wpisz własny termin.",
+    returnHint: "Puste = jedziesz w jedną stronę.",
+    qTomorrow: "Jutro rano",
+    qFriday: "W piątek po pracy",
+    qSaturday: "W sobotę rano",
+    qOneWay: "W jedną stronę",
+    qSameDay: "Tego samego dnia",
+    qNextDay: "Następnego dnia",
+    qSunday: "W niedzielę",
+    qWeek: "Po tygodniu",
+    whenOneWay: "W jedną stronę, wyjazd {d}.",
+    whenSameDay: "Tam i z powrotem jednego dnia: {d} – {r}.",
+    whenNights: "{n} na miejscu: wyjazd {d}, powrót {r}.",
+    whenBad: "Powrót musi być po wyjeździe.",
+    night1: "1 noc",
+    night2: "{n} noce",
+    night5: "{n} nocy",
+    qCars: "Czym chcesz pojechać?",
+    qCarsLead: "Dodaj auta, które masz albo rozważasz. Porównamy, ile każde z nich kosztuje na tej trasie i ile dłużej jedzie.",
+    qStay: "Gdzie auto postoi u celu?",
+    qStayLead: "Nocny mróz zabiera trochę baterii, a tanie ładowanie na miejscu potrafi zmienić wynik. Nie wiesz – zostaw jak jest.",
+    qGo: "Sprawdź i policz",
+    qGoLead: "Liczenie trwa zwykle od pół minuty do minuty: trasę, pogodę, ceny i ładowarki pobieramy na żywo.",
+    tripSettings: "Ustawienia trasy: warianty, prędkość, przerwy, waluta",
+    currencyHint: "W tej walucie pokażemy wszystkie koszty. Ceny z innych krajów przeliczamy po kursie NBP.",
+    stayOutdoor: "auto na zewnątrz",
+    stayGarage: "auto w garażu",
+    stayCharger: "ładowarka: {n}",
+    stayFind: "ładowarki przy celu znajdziemy sami",
+    staySentry: "Wartownik przez noc",
     tagline: "Kalkulator podróży: auto elektryczne czy spalinowe",
     skip: "Przejdź do wyników", resultsTitle: "Wyniki",
-    trip: "Podróż", origin: "Skąd", originPh: "np. Poznań, ul. Główna 1…", destination: "Dokąd",
-    destinationPh: "np. hotel, adres albo miasto…", depart: "Start podróży", returnDepart: "Start powrotu (opcjonalnie)",
+    trip: "Podróż", origin: "Skąd wyjeżdżasz", originPh: "np. Wrocław, Legnicka 50", destination: "Dokąd jedziesz",
+    destinationPh: "np. Gdańsk albo hotel Mercure Stare Miasto", depart: "Wyjazd", returnDepart: "Wyjazd w drogę powrotną",
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
     prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu", wind: "Wiatr na trasie",
@@ -24,23 +92,23 @@ const T = {
     breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
     addStop: "+ Dodaj przystanek po drodze", stop: "Przystanek", stopPlace: "Przystanek po drodze",
-    stopPh: "np. Poznań, hotel…", stopDepart: "Start z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
+    stopPh: "np. Toruń albo hotel po drodze", stopDepart: "Start z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
     stopPrice: "Cena za kWh", removeStop: "Usuń przystanek", needStop: "Przystanek potrzebuje miejsca i godziny wyjazdu.",
     stopOrder: "Godziny wyjazdu muszą iść po kolei: start, kolejne przystanki, powrót.", stopCharger_name: "Ładowarka – {p}",
     outbound: "Tam", returnLeg: "Powrót", legStops: "postoje i przerwy {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h", legEco: "najtaniej przy {v} km/h (−{c}, +{m})",
     maxSpeedHint: "Tyle jedziesz autostradą i ekspresówką, jeśli przepisy pozwalają. Dla elektryka podpowiemy, czy przy danej temperaturze warto zwolnić.", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
-    currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj pojazd", stay: "Nocleg u celu",
+    currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj auto", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
-    parking: "Parking", outdoor: "Pod chmurką", garage: "Garaż podziemny", sentry: "Tryb Wartownika (Sentry) w nocy",
-    hasCharger: "Przy celu jest ładowarka AC (słupek albo hotel)", chargerName: "Nazwa", chargerNamePh: "np. słupek przy hotelu…",
+    parking: "Gdzie auto stoi w nocy", outdoor: "Na zewnątrz", garage: "W garażu podziemnym", sentry: "Tryb Wartownika w Tesli przez noc",
+    hasCharger: "Znam ładowarkę przy celu (w hotelu albo obok)", chargerName: "Nazwa", chargerNamePh: "np. słupek przy hotelu…",
     power: "Moc (kW)", pricePerKwh: "Cena za kWh", chargerCurrency: "Waluta ładowarki",
     idleHint: "Opłata postojowa za blokowanie gniazda, jeśli ładowarka ją nalicza:",
     idleTrigger: "Liczona od", idleNone: "brak opłaty", sessionStart: "startu sesji", chargeComplete: "końca ładowania",
     idleGrace: "Darmowe minuty", idlePrice: "Opłata za minutę", idleFree: "Godziny bez opłaty",
     plan: "Policz podróż", planning: "Liczę…", share: "Kopiuj link do tej podróży", shared: "Link skopiowany",
-    privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów: OpenStreetMap, Valhalla, Open-Meteo, NBP, PSE i biuletynu paliwowego UE.",
+    privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów: OpenStreetMap (adresy przez Photon), Valhalla, Open-Meteo, NBP, PSE i biuletynu paliwowego UE.",
     emptyTitle: "Które auto bardziej się opłaca na tej trasie?",
-    emptyText: "Wpisz trasę i pojazdy, a Joulney porówna koszt, czas, postoje na ładowanie i pułapki opłat.",
+    emptyText: "Odpowiedz na kilka pytań: skąd, dokąd, kiedy i czym. Joulney porówna koszt, czas, postoje na ładowanie i pułapki opłat.",
     f1: "Koszt całkowity: prąd lub paliwo w domu, w trasie i u celu, do tego opłaty drogowe",
     f2: "Pogoda i mróz: zużycie, ładowanie zimnej baterii, ubytek w nocy z Sentry i bez",
     f3: "Gdzie i do ilu procent ładować, żeby nie przepłacać",
@@ -48,7 +116,7 @@ const T = {
     comparison: "Porównanie", mapHint: "Mapa pokazuje plan zaznaczony w tabeli. Wybierz inny wiersz, żeby zobaczyć jego trasę i postoje.",
     sources: "Źródła danych", copyText: "Kopiuj jako tekst", downloadJson: "Pobierz JSON", copied: "Skopiowano",
     footer: "Joulney jest darmowy i otwartoźródłowy.",
-    name: "Nazwa", startLevel: "Start (%)", homePrice: "Zwykła cena za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
+    name: "Nazwa", startLevel: "Start (%)", homePrice: "Prąd w domu za kWh", arrivalBuffer: "Zapas na przyjazd (%)",
     arrivalHint: "Z iloma procentami baterii najpóźniej dojedziesz do celu i do przystanków po drodze. Więcej = spokojniej, ale dłużej na ładowarkach. Do domu planer dowozi z co najmniej 10% – tam i tak naładujesz.",
     homeTariff: "Ładowanie w domu (Twoja taryfa za prąd)",
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy",
@@ -81,10 +149,78 @@ const T = {
     errorEngine: "Silnik obliczeń się nie załadował. Odśwież stronę; jeśli to nie pomoże, sprawdź połączenie z internetem.",
   },
   en: {
+    addEv: "Electric",
+    addIce: "Combustion",
+    addPhev: "Plug-in hybrid",
+    groupEv: "Electric",
+    groupPhev: "Plug-in hybrids",
+    groupIce: "Combustion",
+    levelEv: "Battery when leaving (%)",
+    levelIce: "Tank when leaving (%)",
+    hintEv: "The charge you leave with is costed at your home price – what you pay to charge the car back after the trip. Take the price from your bill, network fees included.",
+    hintIce: "Fuel from the tank is costed at your local price – what you pay to fill up after the trip.",
+    hintPhev: "Fuel and home electricity are costed at your local prices – what you pay to fill up and charge after the trip.",
+    moreCar: "More settings for this car",
+    nameHint: "The car's name in the results, e.g. “my Tesla”.",
+    fuelPriceHint: "Empty = the national average from the EU weekly oil bulletin.",
+    sentryHint: "The cameras watch the car, but the battery drains all night.",
+    chargerHint: "If not, Joulney looks for chargers within 1 km of the destination and tells you whether plugging in pays.",
+    idleMore: "Fee for blocking the charger",
+    stepsLabel: "Planning steps",
+    stepRoute: "Route",
+    stepWhen: "Dates",
+    stepCars: "Cars",
+    stepStay: "At the destination",
+    stepGo: "Plan",
+    nextLast: "Next: summary",
+    back: "Back",
+    next: "Next",
+    change: "Change",
+    qRoute: "Where are you going?",
+    qRouteLead: "Type a town, an address or a place name and pick it from the suggestions – then we know exactly where you start and finish.",
+    myLocation: "Use my location",
+    locating: "Finding your location…",
+    locateFail: "Couldn't find your location. Type the address.",
+    acNone: "Nothing found. Try just the town, or add the street.",
+    acCount: "{n} suggestions. Use the arrow keys and Enter.",
+    acError: "The address search isn't answering. Type the address – we'll look it up when planning.",
+    pickedNot: "Not picked from the suggestions – we'll look up “{q}” when planning.",
+    crow: "{km} km as the crow flies, usually {lo}–{hi} km by road.",
+    qWhen: "When are you going?",
+    qWhenLead: "Weather, battery temperature and electricity prices depend on the day and hour. Pick a suggestion or enter your own.",
+    returnHint: "Empty = one way.",
+    qTomorrow: "Tomorrow morning",
+    qFriday: "Friday after work",
+    qSaturday: "Saturday morning",
+    qOneWay: "One way",
+    qSameDay: "Same day",
+    qNextDay: "Next day",
+    qSunday: "On Sunday",
+    qWeek: "After a week",
+    whenOneWay: "One way, leaving {d}.",
+    whenSameDay: "There and back in a day: {d} – {r}.",
+    whenNights: "{n} at the destination: leaving {d}, back {r}.",
+    whenBad: "The return has to be after you leave.",
+    night1: "1 night",
+    night2: "{n} nights",
+    night5: "{n} nights",
+    qCars: "What will you drive?",
+    qCarsLead: "Add the cars you have or are considering. We compare what each costs on this trip and how much longer it takes.",
+    qStay: "Where does the car stay?",
+    qStayLead: "A frosty night takes some battery, and cheap charging at the destination can change the answer. Not sure – leave it as it is.",
+    qGo: "Check and plan",
+    qGoLead: "Planning usually takes half a minute to a minute: the route, weather, prices and chargers are fetched live.",
+    tripSettings: "Route settings: variants, speed, breaks, currency",
+    currencyHint: "All costs are shown in this currency; prices abroad are converted at the NBP rate.",
+    stayOutdoor: "car outdoors",
+    stayGarage: "car in a garage",
+    stayCharger: "charger: {n}",
+    stayFind: "we'll find chargers at the destination",
+    staySentry: "Sentry overnight",
     tagline: "Trip calculator: electric or combustion car",
     skip: "Skip to results", resultsTitle: "Results",
-    trip: "Trip", origin: "From", originPh: "e.g. Poznań, Main St 1…", destination: "To",
-    destinationPh: "e.g. a hotel, an address or a city…", depart: "Trip start", returnDepart: "Return start (optional)",
+    trip: "Trip", origin: "Where from", originPh: "e.g. Wrocław, Legnicka 50", destination: "Where to",
+    destinationPh: "e.g. Gdańsk or a hotel name", depart: "Leaving", returnDepart: "Heading back",
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
     prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay", wind: "Wind on the way",
@@ -96,23 +232,23 @@ const T = {
     breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
     addStop: "+ Add a stop on the way", stop: "Stop", stopPlace: "Stop on the way",
-    stopPh: "e.g. Poznań, hotel…", stopDepart: "Leave the stop", stopCharger: "There is an AC charger (11 kW)",
+    stopPh: "e.g. Toruń or a hotel on the way", stopDepart: "Leave the stop", stopCharger: "There is an AC charger (11 kW)",
     stopPrice: "Price per kWh", removeStop: "Remove stop", needStop: "A stop needs a place and a departure time.",
     stopOrder: "Departure times must be in order: start, each stop, return.", stopCharger_name: "Charger – {p}",
     outbound: "Outbound", returnLeg: "Return", legStops: "stops and breaks {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h", legEco: "cheapest at {v} km/h (−{c}, +{m})",
     maxSpeedHint: "Your cruising speed on motorways and expressways where the law allows. For an EV we suggest whether slowing down pays off at the day's temperature.", noPay: "nothing to pay en route", noStops: "no stops",
-    currency: "Currency", vehicles: "Vehicles", addVehicle: "Add vehicle", stay: "Stay at destination",
+    currency: "Currency", vehicles: "Vehicles", addVehicle: "Add a car", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
-    parking: "Parking", outdoor: "Outdoors", garage: "Underground garage", sentry: "Sentry Mode overnight",
-    hasCharger: "There is an AC charger at the destination", chargerName: "Name", chargerNamePh: "e.g. the post by the hotel…",
+    parking: "Where the car stays overnight", outdoor: "Outdoors", garage: "Underground garage", sentry: "Tesla Sentry mode overnight",
+    hasCharger: "I know a charger at the destination (at the hotel or nearby)", chargerName: "Name", chargerNamePh: "e.g. the post by the hotel…",
     power: "Power (kW)", pricePerKwh: "Price per kWh", chargerCurrency: "Charger currency",
     idleHint: "Idle fee for blocking the charger, if it bills one:",
     idleTrigger: "Billed from", idleNone: "no fee", sessionStart: "session start", chargeComplete: "charging complete",
     idleGrace: "Free minutes", idlePrice: "Fee per minute", idleFree: "Hours without fee",
     plan: "Plan the trip", planning: "Planning…", share: "Copy link to this trip", shared: "Link copied",
-    privacy: "Everything is computed in your browser. Data comes from public services: OpenStreetMap, Valhalla, Open-Meteo, NBP, PSE and the EU Oil Bulletin.",
+    privacy: "Everything is calculated in your browser. Data comes from public services: OpenStreetMap (addresses via Photon), Valhalla, Open-Meteo, NBP, PSE and the EU oil bulletin.",
     emptyTitle: "Which car is the better deal for this trip?",
-    emptyText: "Enter the trip and your vehicles, and Joulney compares cost, time, charging stops and fee traps.",
+    emptyText: "Answer a few questions – where from, where to, when and in what – and Joulney compares the cost, the time, charging stops and fee traps.",
     f1: "Total cost: energy or fuel at home, en route and at the destination, plus tolls",
     f2: "Weather and frost: consumption, cold-battery charging, overnight drain with and without Sentry",
     f3: "Where and to what percentage to charge so you don't overpay",
@@ -120,7 +256,7 @@ const T = {
     comparison: "Comparison", mapHint: "The map shows the plan selected in the table. Pick another row to see its route and stops.",
     sources: "Data sources", copyText: "Copy as text", downloadJson: "Download JSON", copied: "Copied",
     footer: "Joulney is free and open source.",
-    name: "Name", startLevel: "Start (%)", homePrice: "Standard price per kWh", arrivalBuffer: "Arrival buffer (%)",
+    name: "Name", startLevel: "Start (%)", homePrice: "Electricity at home per kWh", arrivalBuffer: "Arrival buffer (%)",
     arrivalHint: "The lowest battery level you want when reaching the destination and stops on the way. Higher = calmer, but longer at chargers. Home is reached with at least 10% – you charge there anyway.",
     homeTariff: "Charging at home (your electricity tariff)",
     cheapPrice: "Off-peak price per kWh", cheapHours: "Off-peak hours",
@@ -243,13 +379,19 @@ function interpTable(table, x) {
 
 function presetOptions(select, value) {
   select.innerHTML = "";
-  for (const [key, p] of Object.entries(presets)) {
-    const o = document.createElement("option");
-    o.value = key;
-    const size = `${p.battery_kwh} kWh`;
-    o.textContent = p.type === "ice" ? t(`iceName_${p.fuel}`) : p.type === "phev" ? `${p.name} (PHEV, ${size})`
-      : /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
-    select.append(o);
+  for (const [type, label] of [["ev", "groupEv"], ["phev", "groupPhev"], ["ice", "groupIce"]]) {
+    const g = document.createElement("optgroup");
+    g.label = t(label);
+    for (const [key, p] of Object.entries(presets)) {
+      if (p.type !== type) continue;
+      const o = document.createElement("option");
+      o.value = key;
+      const size = `${p.battery_kwh} kWh`;
+      o.textContent = p.type === "ice" ? t(`iceName_${p.fuel}`) : p.type === "phev" ? `${p.name}, ${size}`
+        : /\d\s*kWh/i.test(p.name) ? p.name : `${p.name}, ${size}`;
+      g.append(o);
+    }
+    if (g.children.length) select.append(g);
   }
   select.value = value in presets ? value : Object.keys(presets)[0];
 }
@@ -262,6 +404,8 @@ function syncVehicleKind(card) {
   $(".kind-icon use", card).setAttribute("href", ev || phev ? "#i-ev" : "#i-ice");
   $(".sc-only", card).hidden = p?.brand !== "tesla";
   $$(".dc-only", card).forEach((el) => { el.hidden = !(phev && p.dc_max_kw > 0); });
+  $(".level-label", card).textContent = t(ev ? "levelEv" : "levelIce");
+  $(".level-hint", card).textContent = t(ev ? "hintEv" : phev ? "hintPhev" : "hintIce");
   if (!ev && p) {
     const fuel = $(".v-fueltype", card);
     if (!phev && FUEL_PRESET[fuel.value] !== $(".preset", card).value) fuel.value = p.fuel;
@@ -299,16 +443,26 @@ function addVehicle(v = {}) {
   $(".v-soc", card).value = v.soc ?? 100;
   $(".v-phome", card).value = v.phome ?? 1.1;
   if (v.charging) $$(".v-ch", card).forEach((c) => { c.checked = v.charging.includes(c.value); });
-  sel.addEventListener("change", () => { syncVehicleKind(card); save(); });
+  sel.addEventListener("change", () => { syncVehicleKind(card); syncSentry(); save(); });
   $(".remove", card).addEventListener("click", () => {
     const next = card.nextElementSibling || card.previousElementSibling;
     card.remove();
+    syncSentry();
     save();
-    ($(".preset", next || document) || $("#addVehicle")).focus();
+    ($(".preset", next || document) || $("#addEv")).focus();
   });
   card.addEventListener("input", save);
   syncVehicleKind(card);
   $("#vehicles").append(card);
+  syncSentry();
+  return card;
+}
+
+/** Sentry mode is a Tesla feature: the question shows only when a Tesla is in the comparison. */
+function syncSentry() {
+  const tesla = $$("#vehicles .preset").some((s) => presets[s.value]?.brand === "tesla");
+  $("#sentryWrap").hidden = !tesla;
+  if (!tesla) $("#form").sentry.checked = false;
 }
 
 function addStop(st = {}) {
@@ -316,7 +470,19 @@ function addStop(st = {}) {
   $$("[data-i18n]", card).forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $$("[data-i18n-placeholder]", card).forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   $$("[data-i18n-label]", card).forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
-  $(".s-place", card).value = st.place || "";
+  const place = $(".s-place", card);
+  place.id = `stop-${++stopSeq}`;
+  $(".s-place-label", card).htmlFor = place.id;
+  place.value = st.place || "";
+  for (const k of PLACE_KEYS) if (st[k] !== undefined && st[k] !== null && st[k] !== "") card.dataset[k] = st[k];
+  const picked = () => (card.dataset.lat ? { sub: card.dataset.sub, label: place.value } : null);
+  attachPlace(place, {
+    near: () => coordsOf("origin") || coordsOf("destination"),
+    onType: () => { for (const k of PLACE_KEYS) delete card.dataset[k]; showPicked(card, place, null, false); },
+    onPick: (pl) => { for (const k of PLACE_KEYS) card.dataset[k] = pl[k]; showPicked(card, place, pl); save(); },
+  });
+  place.addEventListener("change", () => showPicked(card, place, picked()));
+  if (place.value) showPicked(card, place, picked());
   $(".s-depart", card).value = st.depart || nextStopDepart();
   $(".s-charger", card).checked = Boolean(st.charger);
   $(".s-price", card).value = st.price ?? "";
@@ -343,6 +509,7 @@ function readStops() {
   return $$("#stops .stop").map((c) => ({
     place: $(".s-place", c).value.trim(), depart: $(".s-depart", c).value, charger: $(".s-charger", c).checked,
     price: num($(".s-price", c).value),
+    lat: num(c.dataset.lat), lon: num(c.dataset.lon), cc: c.dataset.cc || "", sub: c.dataset.sub || "",
   }));
 }
 
@@ -388,6 +555,12 @@ function writeForm(d) {
   (d.stops || []).forEach(addStop);
   $("#vehicles").innerHTML = "";
   (d.vehicles?.length ? d.vehicles : defaultVehicles()).forEach(addVehicle);
+  for (const name of ["origin", "destination"]) {
+    const ok = coordsOf(name);
+    showPicked($(`.place[data-place="${name}"]`), f.elements[name], ok ? { sub: f.elements[`${name}_sub`].value, label: f.elements[name].value } : null);
+  }
+  updateCrow();
+  renderQuick();
 }
 
 function defaultVehicles() {
@@ -395,12 +568,10 @@ function defaultVehicles() {
 }
 
 function defaultForm() {
-  const d = new Date();
-  d.setDate(d.getDate() + 3);
-  d.setHours(8, 0, 0, 0);
+  const d = departChoices().find(([k]) => k === "qSaturday")[1];  // a weekend away: Saturday morning to Sunday afternoon
   const r = new Date(d);
   r.setDate(r.getDate() + 1);
-  r.setHours(10, 0, 0, 0);
+  r.setHours(16, 0, 0, 0);
   return { origin: "", destination: "", depart: localIso(d), return_depart: localIso(r), route_fastest: true,
     route_no_tolls: true, max_speed: 130, min_kw: 100, currency: lang === "pl" ? "PLN" : "EUR", parking: "outdoor",
     sentry: false, has_charger: false, vehicles: defaultVehicles() };
@@ -421,12 +592,363 @@ function load() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultForm(); } catch { return defaultForm(); }
 }
 
+// ---------------------------------------------------------------- address search
+// Photon (komoot) searches OpenStreetMap as you type – Nominatim's rules forbid autocomplete. A picked place
+// carries its coordinates to the engine, so it is never looked up again (and never mistaken for another one).
+const PHOTON = "https://photon.komoot.io";
+const PLACE_KEYS = ["lat", "lon", "cc", "sub"];
+const placeCache = new Map();
+let acSeq = 0;
+let stopSeq = 0;
+// Before anything is picked, results lean towards the user's own country (guessed from the time zone).
+const TZ_NEAR = { "Europe/Warsaw": [52.1, 19.4], "Europe/Berlin": [51.1, 10.4], "Europe/Prague": [49.8, 15.5],
+  "Europe/Vienna": [47.6, 14.1], "Europe/Bratislava": [48.7, 19.7], "Europe/Budapest": [47.2, 19.5],
+  "Europe/London": [53.5, -1.8], "Europe/Paris": [46.6, 2.4], "Europe/Amsterdam": [52.2, 5.5],
+  "Europe/Copenhagen": [55.9, 10.0], "Europe/Stockholm": [59.3, 16.0], "Europe/Oslo": [60.5, 9.5],
+  "Europe/Zurich": [46.8, 8.2], "Europe/Rome": [42.8, 12.5], "Europe/Madrid": [40.3, -3.7], "Europe/Vilnius": [55.2, 23.9] };
+const CURRENCY_OF = { PL: "PLN", CZ: "CZK", GB: "GBP", CH: "CHF", SE: "SEK", NO: "NOK", DK: "DKK", HU: "HUF" };
+const EURO = new Set("AT BE BG HR CY EE FI FR DE GR IE IT LV LT LU MT NL PT SK SI ES".split(" "));
+
+function placeFrom(f) {
+  const p = f.properties;
+  const street = p.street ? `${p.street}${p.housenumber ? ` ${p.housenumber}` : ""}` : "";
+  const town = p.city || p.town || p.village || p.locality || p.district || p.county || "";
+  let main = p.name || street || town || p.state || p.country || "";
+  if (p.type === "house" && !p.name) main = street;
+  if (p.type === "street" && p.name && p.housenumber) main = `${p.name} ${p.housenumber}`;
+  const sub = [p.name && street && p.name !== p.street ? street : "", town !== main ? town : "",
+    p.state && p.state !== main ? p.state : "", p.country !== main ? p.country : ""].filter(Boolean);
+  return { main, label: town && town !== main ? `${main}, ${town}` : main, sub: [...new Set(sub)].join(", "),
+    lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], cc: (p.countrycode || "").toUpperCase() };
+}
+
+async function searchPlaces(q, near, signal) {
+  const u = new URL(`${PHOTON}/api/`);
+  u.searchParams.set("q", q);
+  u.searchParams.set("limit", "8");
+  u.searchParams.set("lang", lang === "en" ? "en" : "default");
+  if (near) {
+    u.searchParams.set("lat", near[0].toFixed(2));
+    u.searchParams.set("lon", near[1].toFixed(2));
+    u.searchParams.set("zoom", "7");
+  }
+  if (placeCache.has(u.href)) return placeCache.get(u.href);
+  const res = await fetch(u, { signal });
+  if (!res.ok) throw new Error(`Photon ${res.status}`);
+  const seen = new Set();
+  const out = (await res.json()).features.map(placeFrom).filter((pl) => {
+    const k = `${pl.main}|${pl.sub}`;
+    if (!pl.main || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 6);
+  placeCache.set(u.href, out);
+  return out;
+}
+
+/** An accessible combobox (ARIA 1.2 pattern) over the address search. */
+function attachPlace(input, { onPick, onType, near }) {
+  const id = `ac${++acSeq}`;
+  const list = Object.assign(document.createElement("ul"), { className: "ac-list", id: `${id}-list`, hidden: true });
+  list.setAttribute("role", "listbox");
+  const status = Object.assign(document.createElement("span"), { className: "visually-hidden" });
+  status.setAttribute("aria-live", "polite");
+  input.after(list, status);
+  Object.assign(input, { autocomplete: "off", spellcheck: false });
+  for (const [k, v] of [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-expanded", "false"], ["aria-controls", list.id]]) {
+    input.setAttribute(k, v);
+  }
+  let items = [];
+  let active = -1;
+  let timer = 0;
+  let ctrl = null;
+  const close = () => {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+  };
+  const mark = (i) => {
+    active = i;
+    [...list.children].forEach((li, k) => li.setAttribute("aria-selected", String(k === i)));
+    input.setAttribute("aria-activedescendant", `${id}-${i}`);
+    list.children[i]?.scrollIntoView({ block: "nearest" });
+  };
+  const pick = (i) => {
+    const pl = items[i];
+    if (!pl) return;
+    input.value = pl.label;
+    close();
+    onPick(pl);
+  };
+  const render = (msg) => {
+    list.innerHTML = items.length
+      ? items.map((pl, i) => `<li id="${id}-${i}" role="option" aria-selected="false"><svg aria-hidden="true"><use href="#i-pin"></use></svg>
+          <span><strong>${esc(pl.main)}</strong>${pl.sub ? `<small>${esc(pl.sub)}</small>` : ""}</span></li>`).join("")
+      : `<li class="ac-empty" role="presentation">${esc(msg)}</li>`;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    status.textContent = items.length ? t("acCount").replace("{n}", items.length) : msg;
+  };
+  input.addEventListener("input", () => {
+    onType();
+    clearTimeout(timer);
+    ctrl?.abort();
+    const q = input.value.trim();
+    if (q.length < 3) { items = []; close(); return; }
+    timer = setTimeout(async () => {
+      ctrl = new AbortController();
+      try {
+        const found = await searchPlaces(q, near(), ctrl.signal);
+        if (input.value.trim() !== q || document.activeElement !== input) return;
+        items = found;
+        render(t("acNone"));
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        items = [];
+        render(t("acError"));
+      }
+    }, 250);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (!items.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); mark((active + 1) % items.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); mark((active - 1 + items.length) % items.length); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(Math.max(active, 0)); }  // Enter takes the top suggestion
+  });
+  list.addEventListener("pointerdown", (e) => {
+    const li = e.target.closest("li[role=option]");
+    if (!li) return;
+    e.preventDefault();
+    pick(Number(li.id.split("-").pop()));
+  });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+}
+
+function showPicked(box, input, pl, explain = true) {
+  const el = $(".picked", box);
+  const q = input.value.trim();
+  if (pl) {
+    el.dataset.ok = "";
+    el.innerHTML = `<svg aria-hidden="true"><use href="#i-check"></use></svg><span>${esc(pl.sub || pl.label)}</span>`;
+  } else {
+    delete el.dataset.ok;
+    el.textContent = explain && q ? t("pickedNot").replace("{q}", q) : "";
+  }
+}
+
+function coordsOf(name) {
+  const f = $("#form");
+  const lat = num(f.elements[`${name}_lat`].value);
+  const lon = num(f.elements[`${name}_lon`].value);
+  return lat !== null && lon !== null ? [lat, lon] : null;
+}
+
+const placeConfig = (q, lat, lon, cc) => (num(lat) !== null && num(lon) !== null
+  ? { query: q, name: q, lat: num(lat), lon: num(lon), ...(cc ? { country: cc } : {}) } : q);
+
+function placeField(name) {
+  const f = $("#form");
+  const box = $(`.place[data-place="${name}"]`);
+  const input = f.elements[name];
+  const set = (pl) => { for (const k of PLACE_KEYS) f.elements[`${name}_${k}`].value = pl ? String(pl[k] ?? "") : ""; };
+  const other = name === "origin" ? "destination" : "origin";
+  attachPlace(input, {
+    near: () => coordsOf(other) || TZ_NEAR[Intl.DateTimeFormat().resolvedOptions().timeZone] || null,
+    onType: () => { set(null); showPicked(box, input, null, false); updateCrow(); },
+    onPick: (pl) => {
+      set(pl);
+      showPicked(box, input, pl);
+      const cur = CURRENCY_OF[pl.cc] || (EURO.has(pl.cc) ? "EUR" : null);
+      if (cur && name === "origin") f.currency.value = cur;  // costs in the money you pay with at home
+      if (cur && name === "destination" && !f.has_charger.checked) f.ch_currency.value = cur;
+      updateCrow();
+      save();
+    },
+  });
+  input.addEventListener("change", () => showPicked(box, input, coordsOf(name) ? { sub: f.elements[`${name}_sub`].value, label: input.value } : null));
+}
+
+function updateCrow() {
+  const a = coordsOf("origin");
+  const b = coordsOf("destination");
+  const el = $("#crow");
+  el.hidden = !(a && b);
+  if (!a || !b) return;
+  const rad = Math.PI / 180;
+  const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2;
+  const km = 2 * 6371 * Math.asin(Math.sqrt(h));
+  const n = (x) => new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-GB").format(Math.round(x / 10) * 10 || Math.round(x));
+  el.textContent = t("crow").replace("{km}", n(km)).replace("{lo}", n(km * 1.15)).replace("{hi}", n(km * 1.35));
+}
+
+async function locate(e) {
+  const btn = e.currentTarget;
+  const label = $("span", btn);
+  const box = $('.place[data-place="origin"]');
+  label.textContent = t("locating");
+  try {
+    const pos = await new Promise((ok, fail) => navigator.geolocation.getCurrentPosition(ok, fail, { timeout: 15000, maximumAge: 600000 }));
+    const u = new URL(`${PHOTON}/reverse`);
+    u.searchParams.set("lat", pos.coords.latitude.toFixed(5));
+    u.searchParams.set("lon", pos.coords.longitude.toFixed(5));
+    u.searchParams.set("lang", lang === "en" ? "en" : "default");
+    const res = await fetch(u);
+    const feat = res.ok ? (await res.json()).features?.[0] : null;
+    const pl = feat ? placeFrom(feat) : null;
+    const f = $("#form");
+    f.origin.value = pl?.label || `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
+    const v = { lat: pos.coords.latitude, lon: pos.coords.longitude, cc: pl?.cc || "", sub: pl?.sub || "" };
+    for (const k of PLACE_KEYS) f.elements[`origin_${k}`].value = String(v[k]);
+    showPicked(box, f.origin, { sub: v.sub, label: f.origin.value });
+    const cur = CURRENCY_OF[v.cc] || (EURO.has(v.cc) ? "EUR" : null);
+    if (cur) f.currency.value = cur;
+    updateCrow();
+    save();
+  } catch {
+    $(".picked", box).textContent = t("locateFail");
+  } finally {
+    label.textContent = t("myLocation");
+  }
+}
+
+// ---------------------------------------------------------------- quick dates
+const dateFmt = () => new Intl.DateTimeFormat(lang === "pl" ? "pl-PL" : "en-GB",
+  { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function departChoices(now = new Date()) {
+  const at = (d, h) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
+  const nextDow = (dow, h) => {
+    const x = at(now, h);
+    while (x.getDay() !== dow || x <= now) x.setDate(x.getDate() + 1);
+    return x;
+  };
+  const tomorrow = at(now, 8);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return [["qTomorrow", tomorrow], ["qFriday", nextDow(5, 16)], ["qSaturday", nextDow(6, 8)]];
+}
+
+function returnChoices(dep) {
+  const day = (n, h) => { const x = new Date(dep); x.setDate(x.getDate() + n); x.setHours(h, 0, 0, 0); return x; };
+  const out = [["qOneWay", null]];
+  if (dep.getHours() <= 13) out.push(["qSameDay", day(0, 18)]);
+  out.push(["qNextDay", day(1, 16)]);
+  if ([4, 5, 6].includes(dep.getDay())) out.push(["qSunday", day(7 - dep.getDay(), 16)]);
+  out.push(["qWeek", day(7, 16)]);
+  return out;
+}
+
+function quickButtons(box, choices, input) {
+  const seen = new Set();
+  const fmt = dateFmt();
+  box.innerHTML = choices.filter(([, d]) => {
+    const v = d ? localIso(d) : "";
+    if (seen.has(v)) return false;
+    seen.add(v);
+    return true;
+  }).map(([k, d]) => {
+    const v = d ? localIso(d) : "";
+    return `<button type="button" class="qchip" data-v="${v}" aria-pressed="${input.value === v}">${esc(t(k))}${d ? `<small>${esc(fmt.format(d))}</small>` : ""}</button>`;
+  }).join("");
+}
+
+function renderQuick() {
+  const f = $("#form");
+  quickButtons($("#departQuick"), departChoices(), f.depart);
+  const dep = f.depart.value ? new Date(f.depart.value) : null;
+  $("#returnQuick").hidden = !dep;
+  if (dep) quickButtons($("#returnQuick"), returnChoices(dep), f.return_depart);
+  $("#whenSummary").textContent = whenText(f.depart.value, f.return_depart.value);
+}
+
+function nightsText(n) {
+  const k = n === 1 ? "night1" : lang === "pl" && [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "night2" : "night5";
+  return t(k).replace("{n}", n);
+}
+
+function whenText(depart, back) {
+  if (!depart) return "";
+  const fmt = dateFmt();
+  const d = new Date(depart);
+  if (!back) return t("whenOneWay").replace("{d}", fmt.format(d));
+  const r = new Date(back);
+  if (r <= d) return t("whenBad");
+  const nights = Math.round((new Date(r).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  if (!nights) return t("whenSameDay").replace("{d}", fmt.format(d)).replace("{r}", fmt.format(r));
+  const s = t("whenNights").replace("{n}", nightsText(nights)).replace("{d}", fmt.format(d)).replace("{r}", fmt.format(r));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ---------------------------------------------------------------- wizard
+const STEP_KEYS = ["stepRoute", "stepWhen", "stepCars", "stepStay", "stepGo"];
+let step = 0;
+const steps = () => $$("#form .step");
+
+function goStep(i, focus = true) {
+  const all = steps();
+  i = Math.max(0, Math.min(all.length - 1, i));
+  const forward = i > step;
+  all.forEach((st, k) => { st.hidden = k !== i; });
+  all[i].dataset.dir = forward ? "fwd" : "back";
+  step = i;
+  $$(".road li").forEach((li, k) => {
+    li.dataset.state = k < i ? "done" : k === i ? "current" : "todo";
+    const b = $("button", li);
+    if (k === i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  $(".road").style.setProperty("--progress", i / (all.length - 1));
+  const last = i === all.length - 1;
+  $("#backBtn").hidden = i === 0;
+  $("#nextBtn").hidden = last;
+  $(".wizard-nav").classList.toggle("only-back", last);
+  if (!last) $("#nextBtn").textContent = i === all.length - 2 ? t("nextLast") : `${t("next")}: ${t(STEP_KEYS[i + 1]).toLowerCase()}`;
+  if (i === 1) renderQuick();
+  if (last) renderSummary();
+  if (focus) {
+    const h = $(".question", all[i]);
+    h.focus({ preventScroll: true });
+    if ($("#form").getBoundingClientRect().top < 0) $("#form").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+}
+
+function showStepError(i, problems) {
+  const el = $(".step-error", steps()[i]);
+  if (!el) return;
+  el.hidden = !problems.length;
+  el.textContent = problems.map((x) => x[1]).join(" ");
+}
+
+function nextStep() {
+  const box = steps()[step];
+  const problems = collectProblems(toConfig(readForm())).filter(([el]) => box.contains(el));
+  showStepError(step, problems);
+  if (problems.length) { problems[0][0].focus(); return; }
+  goStep(step + 1);
+}
+
+function renderSummary() {
+  const d = readForm();
+  const f = $("#form");
+  const route = [d.origin, ...d.stops.map((x) => x.place).filter(Boolean), d.destination].filter(Boolean).join(" → ");
+  const cars = $$("#vehicles .vehicle").map((c) => $(".v-name", c).value.trim() || $(".preset", c).selectedOptions[0]?.textContent || "");
+  const stay = [t(d.parking === "garage" ? "stayGarage" : "stayOutdoor"),
+    d.has_charger ? t("stayCharger").replace("{n}", d.ch_name || `${d.ch_power} kW`) : t("stayFind"),
+    d.sentry && !$("#sentryWrap").hidden ? t("staySentry") : ""].filter(Boolean).join(", ");
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const rows = [[0, route], [1, whenText(f.depart.value, f.return_depart.value)], [2, cars.join("\n")], [3, cap(stay)]];
+  $("#summary").innerHTML = rows.map(([i, v]) => `<div><dt>${esc(t(STEP_KEYS[i]))}</dt><dd>${esc(v || "–")}</dd>
+    <dd class="edit"><button type="button" class="link" data-go="${i}" aria-label="${esc(`${t("change")}: ${t(STEP_KEYS[i])}`)}">${esc(t("change"))}</button></dd></div>`).join("");
+}
+
 // ---------------------------------------------------------------- config for the engine
 function toConfig(d) {
   const routes = [d.route_fastest && "fastest", d.route_no_tolls && "no_tolls"].filter(Boolean);
   const cfg = {
     lang, currency: d.currency, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    trip: { origin: d.origin, destination: d.destination, depart: d.depart, routes,
+    trip: { origin: placeConfig(d.origin, d.origin_lat, d.origin_lon, d.origin_cc),
+      destination: placeConfig(d.destination, d.destination_lat, d.destination_lon, d.destination_cc), depart: d.depart, routes,
       max_speed_kmh: Number(d.max_speed) || 130,
       break_every_h: d.breaks === false ? 0 : 2,
       ...(d.nights === false ? { night_after_h: 0, night_if_arrive_after: "" } : {}),
@@ -470,7 +992,7 @@ function toConfig(d) {
   const stops = (d.stops || []).filter((s) => s.place || s.charger);
   if (stops.length) {
     cfg.trip.stops = stops.map((s) => ({
-      location: s.place, depart: s.depart,
+      location: placeConfig(s.place, s.lat, s.lon, s.cc), depart: s.depart,
       chargers: s.charger ? [{ name: t("stopCharger_name").replace("{p}", s.place), kind: "AC", power_kw: 11,
         price_per_kwh: s.price ?? 0, currency: d.currency }] : [],
     }));
@@ -546,7 +1068,8 @@ function setFieldError(input, msg) {
   input.setAttribute("aria-invalid", msg ? "true" : "false");
 }
 
-function validate(cfg) {
+/** Every problem in the form as [field to focus, message]; marks the fields. */
+function collectProblems(cfg) {
   const f = $("#form");
   const problems = [];
   for (const [el, key] of [[f.origin, "needOrigin"], [f.destination, "needDestination"], [f.depart, "needDepart"]]) {
@@ -572,13 +1095,26 @@ function validate(cfg) {
   routesErr.hidden = cfg.trip.routes.length > 0;
   routesErr.textContent = t("needRoute");
   if (!routesErr.hidden) problems.push([f.route_fastest, t("needRoute")]);
-  const vehErr = $("#vehiclesError");
-  vehErr.hidden = cfg.vehicles.length > 0;
-  vehErr.textContent = t("needVehicle");
-  if (!vehErr.hidden) problems.push([$("#addVehicle"), t("needVehicle")]);
+  if (!cfg.vehicles.length) problems.push([$("#addEv"), t("needVehicle")]);
+  if (f.depart.value && f.return_depart.value && f.return_depart.value <= f.depart.value && !stopCards.length) {
+    setFieldError(f.return_depart, true);
+    problems.push([f.return_depart, t("whenBad")]);
+  }
+  return problems;
+}
+
+/** Before planning: on a problem, go to its step and say what to fix there. */
+function validate(cfg) {
+  const problems = collectProblems(cfg);
+  $$("#form .step-error").forEach((el) => { el.hidden = true; });
   if (!problems.length) return true;
-  showError(problems.map((p) => p[1]).join(" "));
-  problems[0][0].focus();
+  const el = problems[0][0];
+  const i = steps().findIndex((st) => st.contains(el));
+  goStep(i, false);
+  showStepError(i, problems.filter(([x]) => steps()[i].contains(x)));
+  const details = el.closest("details");
+  if (details) details.open = true;
+  el.focus();
   return false;
 }
 
@@ -808,6 +1344,7 @@ function useDestCharger(o) {
   f.ch_price.value = Math.round(o.price_per_kwh * 100) / 100;
   f.ch_currency.value = o.currency;
   save();
+  goStep(steps().length - 1, false);
   f.requestSubmit();
 }
 
@@ -872,7 +1409,12 @@ async function boot() {
   enginePromise.catch(() => {});
   try {
     presets = (await buildInfo).presets;
-    writeForm(load());
+    placeField("origin");
+    placeField("destination");
+    const start = load();
+    writeForm(start);
+    // a returning user or a shared link starts at the summary; a new trip starts with the route
+    goStep(start.origin && start.destination ? steps().length - 1 : 0, false);
   } catch (err) {
     showError(String(err));
   }
@@ -882,11 +1424,41 @@ async function boot() {
     applyLang();
     $$("#vehicles .vehicle [data-i18n], #stops .stop [data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
     $$("#vehicles .preset").forEach((sel) => presetOptions(sel, sel.value));
+    $$("#vehicles .vehicle").forEach(syncVehicleKind);
+    renderQuick();
+    updateCrow();
+    goStep(step, false);
   }));
-  $("#form").addEventListener("submit", plan);
-  $("#form").addEventListener("input", save);
+  $("#form").addEventListener("submit", (e) => {
+    if (step < steps().length - 1) { e.preventDefault(); nextStep(); return; }  // Enter in a field moves on
+    plan(e);
+  });
+  $("#form").addEventListener("input", (e) => {
+    save();
+    if (e.target.getAttribute("aria-invalid") === "true") e.target.setAttribute("aria-invalid", "false");
+    if (e.target.name === "depart" || e.target.name === "return_depart") renderQuick();
+  });
+  $("#form").addEventListener("click", (e) => {
+    const go = e.target.closest("[data-go]");
+    if (go) goStep(Number(go.dataset.go));
+    const q = e.target.closest(".qchip");
+    if (q) {
+      const input = q.parentElement.id === "departQuick" ? $("#form").depart : $("#form").return_depart;
+      input.value = q.dataset.v;
+      renderQuick();
+      save();
+    }
+  });
+  $("#backBtn").addEventListener("click", () => goStep(step - 1));
+  $("#nextBtn").addEventListener("click", nextStep);
+  if ("geolocation" in navigator) $("#locateBtn").addEventListener("click", locate);
+  else $("#locateBtn").hidden = true;
   $("#hasCharger").addEventListener("change", (e) => { $("#chargerFields").hidden = !e.target.checked; });
-  $("#addVehicle").addEventListener("click", () => { addVehicle({ preset: "generic-diesel" }); save(); });
+  $$(".add-car").forEach((b) => b.addEventListener("click", () => {
+    const card = addVehicle({ preset: { ev: "generic-ev-60", ice: "generic-petrol", phev: "generic-phev" }[b.dataset.kind] });
+    $(".preset", card).focus();
+    save();
+  }));
   $("#addStop").addEventListener("click", () => { $(".s-place", addStop()).focus(); save(); });
   $("#shareBtn").addEventListener("click", share);
   $("#exportPlan").addEventListener("change", refreshExport);

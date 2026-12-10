@@ -129,13 +129,18 @@ and phone. The same Python engine runs inside your browser via [Pyodide](https:/
 backend, no account and no tracking. Your trip stays on your device – only the requests to the public data
 services below leave it. The first start downloads the engine (~10 MB, cached afterwards).
 
+Planning is a short guided flow – route, dates, cars, the stay, a summary – one question per step, with quick
+picks for the dates (“Saturday morning”, “after a week”) and address fields that suggest real places as you type
+(OpenStreetMap via Photon). A picked place carries its coordinates, so the engine never guesses which “Legnicka”
+you meant; the origin's country also sets the currency. A returning visit or a shared link opens at the summary.
+
 ## Live data sources
 
 Everything is fetched at runtime; nothing is hard-coded in the engine.
 
 | Data | Source | Key needed |
 |---|---|---|
-| Geocoding | OpenStreetMap **Nominatim** | no |
+| Geocoding | OpenStreetMap **Nominatim**; in the web app, address suggestions from **Photon** (komoot) | no |
 | Route, time, toll flags, elevation, countries on the route | **Valhalla** (FOSSGIS public server) | no |
 | Weather along the route & overnight | **Open-Meteo** forecast (≤16 days), archive as proxy beyond | no |
 | Fuel prices per country (Pb95, ON, LPG) | **EC Weekly Oil Bulletin** (national averages incl. taxes); the web app reads a daily snapshot of it, because the EC site blocks browser requests | no |

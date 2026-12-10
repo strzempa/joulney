@@ -58,3 +58,25 @@ Joulney                                   PL | EN
 - `system-ui` stack → a typeface with a reason to be here (road lettering).
 - Uppercase section labels, middle-dot meta strings (`A · B · C`), emoji as icons → sentence case, real
   structure, inline SVG icons.
+
+## The trip wizard (December 2026)
+
+The long form became a guided flow, one question per step: **route → dates → cars → at the destination →
+summary**. The steps are a real sequence, so they are numbered – and the progress is drawn as the road itself: a
+strip of asphalt (`--road`), the stretch already driven gets the amber centre line, and the current step is a
+small direction sign with the same white inner border as the verdict sign (an echo, not a second bold element).
+
+- Each step opens with the question set large (`--t-xl`, 800) and one line saying why it matters.
+- Address fields are an ARIA 1.2 combobox over Photon (OpenStreetMap search made for typing); a picked place
+  shows a check and its region, carries lat/lon to the engine and sets the currency from the origin's country.
+  Not picked → one plain line saying what we will look up instead.
+- Dates: quick picks with the real date under the label; a sentence restates the trip (“7 nights at the
+  destination…”). Cars: add by kind, the model list grouped by kind, rarely needed settings folded away.
+- Sentry is only asked when a Tesla is in the comparison.
+- Back / next sit in a sticky bar at the bottom of the sheet; Enter moves on; on a problem the step says what to
+  fix and focuses the field. A returning visit or a shared link opens at the summary, with “Change” per row.
+- Motion answers the user only: the new step slides in from the side it came from, the centre line extends;
+  both are off with `prefers-reduced-motion`.
+
+Rejected: a generic stepper of circles and a percentage bar (the default onboarding look); a modal wizard over
+the page (the results column has to stay visible on desktop).
