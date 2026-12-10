@@ -37,6 +37,12 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
   charger and the plan counts charging overnight.
+- **Navigation and sharing** – every vehicle's plan (and its variant with a night) out of Joulney: a Google
+  Maps link per leg with the stops as waypoints (9 per link; a longer leg gets more links), Apple Maps and Waze
+  links to each next stop (their links take no waypoints), a GPX file (stops, breaks, the route and the road
+  as a track) for OsmAnd, Organic Maps, Garmin or the car, a calendar (.ics) with the drives, stops and night,
+  and a schedule to paste into a chat with a link to the plan – which, opened, plans the same trip right
+  away. CLI: `joulney plan trip.toml --export DIR`.
 - **Hotel links and room prices** – every hotel (on the way and where you stay) links to its website (when
   OpenStreetMap has it), a Booking.com search with the stay's dates filled in, and the map. There is no open
   source of live room prices, so the price is a rough range per night by stars and country from

@@ -16,6 +16,10 @@ const T = {
     routes: "Warianty trasy", fastest: "Najszybsza", noTolls: "Bez płatnych odcinków", maxSpeed: "Maks. prędkość (km/h)",
     minKw: "Ładowarki w trasie od (kW)",
     prices: "Ceny w krajach na trasie", night: "Nocleg po drodze?", stayHotels: "Noclegi z ładowarką na miejscu", wind: "Wiatr na trasie",
+    export: "Nawigacja i udostępnianie", exportPlan: "Plan:", exShare: "Wyślij plan pasażerom", exGpx: "Pobierz GPX",
+    exIcs: "Dodaj do kalendarza (.ics)", exShared: "Skopiowano – wklej w czacie", withNight: "z noclegiem",
+    exportHint: "Postoje jako punkty pośrednie. Google Maps otworzy cały odcinek naraz; Apple Mapy i Waze nie przyjmują punktów pośrednich w linku, więc mają link do każdego kolejnego postoju. GPX wgrasz do OsmAnd, Organic Maps, Garmina albo nawigacji w aucie.",
+    apple: "Apple Mapy", waze: "Waze", google: "Google Maps",
     nights: "Proponuj nocleg po drodze", nightsHint: "Gdy jeden dzień jazdy trwa ponad 9 h albo kończy się po 22:00. Joulney poszuka hotelu z ładowarką w połowie odcinka i przeliczy podróż z noclegiem obok zwykłego planu.",
     breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
@@ -84,6 +88,10 @@ const T = {
     routes: "Route variants", fastest: "Fastest", noTolls: "Avoid toll roads", maxSpeed: "Max speed (km/h)",
     minKw: "En-route chargers from (kW)",
     prices: "Prices in the countries on the way", night: "A night on the way?", stayHotels: "Hotels with a charger where you stay", wind: "Wind on the way",
+    export: "Navigation and sharing", exportPlan: "Plan:", exShare: "Send the plan to passengers", exGpx: "Download GPX",
+    exIcs: "Add to calendar (.ics)", exShared: "Copied – paste it into a chat", withNight: "with a night",
+    exportHint: "Stops as waypoints. Google Maps opens a whole leg at once; Apple Maps and Waze take no waypoints in a link, so they get a link to each next stop. Load the GPX into OsmAnd, Organic Maps, a Garmin or the car's navigation.",
+    apple: "Apple Maps", waze: "Waze", google: "Google Maps",
     nights: "Suggest a night on the way", nightsHint: "When a day's driving takes over 9 h or ends after 22:00. Joulney looks for a hotel with a charger halfway and plans the trip with the night next to the usual plan.",
     breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
@@ -151,6 +159,8 @@ let presets = {};
 let enginePromise = null;
 const buildInfo = fetch("py/build.json", { cache: "no-cache" }).then((r) => r.json());
 let lastResult = null;
+let lastForm = null;  // the form the last plan was made from (for the plan link)
+let lastExport = null;
 let map = null;
 let mapLayers = null;
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -500,8 +510,10 @@ async function plan(ev) {
     const json = await web.plan_json(JSON.stringify(cfg), onStage, new URL("data/fuel.json", location.href).href,
       new URL("data/eipa.json", location.href).href);
     lastResult = JSON.parse(json);
+    lastForm = d;
     prog.hidden = true;
     renderResult(lastResult);
+    renderExportPicker(lastResult);
   } catch (err) {
     prog.hidden = true;
     const lines = String(err.message || err).split("\n").filter(Boolean);
@@ -745,11 +757,61 @@ function drawMap(r, p, alt = null) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---------------------------------------------------------------- misc actions
+function tripUrl(form) {
+  const data = btoa(unescape(encodeURIComponent(JSON.stringify(form))));
+  return `${location.origin}${location.pathname}#trip=${data}`;
+}
+
 function share() {
-  const data = btoa(unescape(encodeURIComponent(JSON.stringify(readForm()))));
-  const url = `${location.origin}${location.pathname}#trip=${data}`;
-  navigator.clipboard?.writeText(url);
+  navigator.clipboard?.writeText(tripUrl(readForm()));
   flash($("#shareBtn"), t("shared"));
+}
+
+// ---------------------------------------------------------------- export: navigation, GPX, calendar, sharing
+function renderExportPicker(r) {
+  const opts = [];
+  r.plans.forEach((p, i) => {
+    const name = r.plans.length > 1 && new Set(r.plans.map((x) => x.route)).size > 1 ? `${p.vehicle} [${p.route}]` : p.vehicle;
+    opts.push({ v: `${i}:0`, label: name });
+    const night = (r.nights || []).some((o) => o.variant === p.route && o.plans.some((np) => np.vehicle === p.vehicle));
+    if (night) opts.push({ v: `${i}:1`, label: `${name} – ${t("withNight")}` });
+  });
+  $("#exportPlan").innerHTML = opts.map((o) => `<option value="${o.v}">${esc(o.label)}</option>`).join("");
+  refreshExport();
+}
+
+async function refreshExport() {
+  const [i, night] = $("#exportPlan").value.split(":").map(Number);
+  const { web } = await enginePromise;
+  lastExport = JSON.parse(web.export_json(i, !!night, lastForm ? tripUrl(lastForm) : null));
+  const a = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  $("#exportLinks").innerHTML = (lastExport.links || []).map((l) => {
+    const g = l.google.map((u, k) => a(u, l.google.length > 1 ? `${t("google")} ${k + 1}/${l.google.length}` : t("google"))).join(" · ");
+    const hops = (key) => `${t(key)}: ${l[key].map((h) => a(h.url, h.to)).join(" → ")}`;
+    return `<li><strong>${esc(l.from)} → ${esc(l.to)}</strong><br>${g}<br>${hops("apple")}<br>${hops("waze")}</li>`;
+  }).join("");
+}
+
+function exportName(ext) {
+  const label = $("#exportPlan").selectedOptions[0]?.textContent || "plan";
+  return `joulney-${label.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.${ext}`;
+}
+
+function download(text, type, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+async function sharePlan(e) {
+  const text = lastExport?.text || "";
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try { await navigator.share({ title: "Joulney", text }); return; } catch { /* cancelled: fall back to copying */ }
+  }
+  await navigator.clipboard?.writeText(text);
+  flash(e.target, t("exShared"));
 }
 
 function flash(btn, text) {
@@ -783,6 +845,11 @@ async function boot() {
   $("#addVehicle").addEventListener("click", () => { addVehicle({ preset: "generic-diesel" }); save(); });
   $("#addStop").addEventListener("click", () => { $(".s-place", addStop()).focus(); save(); });
   $("#shareBtn").addEventListener("click", share);
+  $("#exportPlan").addEventListener("change", refreshExport);
+  $("#exShare").addEventListener("click", sharePlan);
+  $("#exGpx").addEventListener("click", () => download(lastExport?.gpx || "", "application/gpx+xml", exportName("gpx")));
+  $("#exIcs").addEventListener("click", () => download(lastExport?.ics || "", "text/calendar", exportName("ics")));
+  $("#exLink").addEventListener("click", (e) => { navigator.clipboard?.writeText(tripUrl(lastForm || readForm())); flash(e.target, t("shared")); });
   $("#copyText").addEventListener("click", (e) => { navigator.clipboard?.writeText(lastResult?.text || ""); flash(e.target, t("copied")); });
   $("#downloadJson").addEventListener("click", () => {
     const a = document.createElement("a");
@@ -793,6 +860,8 @@ async function boot() {
   try {
     await enginePromise;
     setEngine("ready");
+    // opened from a shared link: plan it straight away, so a passenger sees the same plan
+    if (new URLSearchParams(location.hash.slice(1)).get("trip")) $("#form").requestSubmit();
   } catch (err) {
     console.error(err);
     setEngine("error");

@@ -32,6 +32,7 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 - Queues at peak times: expected wait at charging stops and a quieter site nearby.
 - Hotels with a charger next to them at the destination (and stops with a night).
 - Wind from the forecast in consumption, with a per-leg summary.
+- Navigation and sharing: Google / Apple / Waze links, GPX, calendar, schedule text, plan link.
 - A night on the way for long or late days: a hotel with a charger halfway, the trip planned again with it.
 - Prices in other countries: fuel bought where it is cheaper, charging to the DC limit before a dearer country,
   per-country price table.
@@ -70,7 +71,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
 9. ~~Wind~~ – done: forecast wind against the direction of travel on every stretch, in consumption, stops and
    costs (drag from each vehicle's speed table), with a per-leg summary; left out beyond the forecast. Left for
    later: crosswind drag, gusts, a departure time with less wind.
-10. **Export** – the route with charging stops as waypoints to Google Maps / the car; share with passengers.
+10. ~~Export~~ – done: Google Maps links with the stops as waypoints, Apple Maps / Waze links per hop, GPX,
+    calendar (.ics), a schedule to send and a plan link that plans the trip when opened. Left for later:
+    direct send to a car (Tesla, ABRP), live position sharing.
 
 Later:
 

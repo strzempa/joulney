@@ -188,6 +188,8 @@ MSG: dict[str, dict[str, str]] = {
         "w_return_before_arrival": "{v}: godzina powrotu jest wcześniejsza niż przewidywany przyjazd.",
         "w_price_estimate": "Ceny ładowarek w trasie są szacunkowe (brak otwartego API cen) – zweryfikuj w aplikacji operatora.",
         "sources": "Źródła danych",
+        "nav_title": "Nawigacja (Google Maps, postoje jako punkty pośrednie)",
+        "nav_hint": "GPX, kalendarz i harmonogram do wysłania: joulney plan … --export KATALOG albo przyciski w aplikacji.",
         "est": " · szacunek",
         "est_eipa": " · cennik z EIPA",
     },
@@ -360,6 +362,8 @@ MSG: dict[str, dict[str, str]] = {
         "w_return_before_arrival": "{v}: return time is before the expected arrival.",
         "w_price_estimate": "Charging prices en route are estimates (no open price API) – check the operator's app.",
         "sources": "Data sources",
+        "nav_title": "Navigation (Google Maps, stops as waypoints)",
+        "nav_hint": "GPX, calendar and a schedule to send: joulney plan … --export DIR or the buttons in the web app.",
         "est": " · estimate",
         "est_eipa": " · EIPA price list",
     },
@@ -1192,6 +1196,9 @@ def render_text(res: PlanResult) -> str:
                 lines.append(f"  {f.m(section)}:")
                 lines += [f"    ☐ {i}" for i in items]
             lines.append("")
+    nav = navigation_lines(res, f)
+    if nav:
+        lines += [f.m("nav_title"), *nav, "  " + f.m("nav_hint"), ""]
     warns = _warnings(res, f)
     if warns:
         lines.append(f.m("warnings") + ":")
@@ -1313,13 +1320,33 @@ def _night_dict(o: Any) -> dict[str, Any]:
     }
 
 
+def navigation_lines(res: PlanResult, f: Fmt) -> list[str]:
+    from .export import google_links, plan_legs
+
+    out: list[str] = []
+    for p in res.plans:
+        legs = plan_legs(res, p)
+        if not legs:
+            continue
+        out.append(f"  {f.label(p)}:")
+        for e in legs:
+            links = google_links(e)
+            for i, u in enumerate(links):
+                part = f" ({i + 1}/{len(links)})" if len(links) > 1 else ""
+                out.append(f"    {place(e.origin)} → {place(e.destination)}{part}: {u}")
+    return out
+
+
 def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
     f = Fmt(res.trip.lang, res.trip.currency)
     names = [place(x) for x in res.trip.points]
     plans = []
     for p in res.plans:
         st = p.stay
+        from .export import nav_links, plan_legs
+
         plans.append({
+            "navigation": nav_links(plan_legs(res, p)),
             "vehicle": p.vehicle.name,
             "kind": p.vehicle.kind,
             "route": p.variant,

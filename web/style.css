@@ -268,3 +268,7 @@ tr.bad td { color: var(--asphalt-2); }
 .hint:empty, .subhead:empty { display: none; }
 
 .stress-fails { border-left: 3px solid var(--warning); background: var(--warning-soft); padding: .5rem .75rem .5rem 1.75rem; }
+
+.export-pick { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; font-size: var(--t-sm); }
+.export-pick select { max-width: 100%; }
+#exportLinks li { line-height: 1.7; }

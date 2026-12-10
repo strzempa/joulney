@@ -36,7 +36,28 @@ async def _plan(args: argparse.Namespace) -> int:
         print(json.dumps(to_dict(res), ensure_ascii=False, indent=2))
     else:
         print(render_text(res))
+    if args.export:
+        _write_exports(res, args.export)
     return 0
+
+
+def _write_exports(res, out: Path) -> None:  # type: ignore[no-untyped-def]
+    """Every vehicle's plan (and its night variant) as GPX, calendar and a schedule to send."""
+    from .export import exports, night_for, slug
+
+    out.mkdir(parents=True, exist_ok=True)
+    for p in res.plans:
+        variants = [(p, None, False)]
+        nf = night_for(res, p)
+        if nf:
+            variants.append((nf[0], nf[1], True))
+        for plan, opt, night in variants:
+            ex = exports(res, plan, opt)
+            name = slug(p, night)
+            for ext, key in (("gpx", "gpx"), ("ics", "ics"), ("txt", "text")):
+                path = out / f"{name}.{ext}"
+                path.write_text(ex[key], encoding="utf-8", newline="")
+                print(f"wrote {path}", file=sys.stderr)
 
 
 async def _fuel_snapshot(out: Path) -> int:
@@ -75,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("plan", help="plan a trip from a TOML file")
     p.add_argument("trip", type=Path)
     p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.add_argument("--export", type=Path, metavar="DIR",
+                   help="also write every vehicle's plan as GPX, calendar (.ics) and a schedule to send (.txt)")
     p.add_argument("--lang", choices=["pl", "en"])
     p.add_argument("--cache-dir", type=Path)
     p.add_argument("--no-cache", action="store_true")

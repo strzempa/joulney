@@ -169,6 +169,18 @@
         </section>
         <figure class="map-figure"><div id="map"></div><figcaption data-i18n="mapHint"></figcaption></figure>
         <div id="plans"></div>
+        <section id="exportSection" class="export" aria-labelledby="h-export">
+          <h3 id="h-export" data-i18n="export"></h3>
+          <p class="hint" data-i18n="exportHint"></p>
+          <label class="export-pick"><span data-i18n="exportPlan"></span> <select id="exportPlan"></select></label>
+          <div class="actions">
+            <button type="button" id="exShare" class="quiet" data-i18n="exShare"></button>
+            <button type="button" id="exGpx" class="quiet" data-i18n="exGpx"></button>
+            <button type="button" id="exIcs" class="quiet" data-i18n="exIcs"></button>
+            <button type="button" id="exLink" class="quiet" data-i18n="share"></button>
+          </div>
+          <ul class="steps" id="exportLinks"></ul>
+        </section>
         <div id="warnings" class="warnings" hidden></div>
         <section class="sources" aria-labelledby="h-sources">
           <h3 id="h-sources" data-i18n="sources"></h3>

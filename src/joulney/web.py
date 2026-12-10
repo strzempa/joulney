@@ -58,6 +58,25 @@ class BrowserHttp(BaseHttp):
             pass
 
 
+_last: Any = None  # the last plan, for exports on demand
+
+
+def export_json(index: int, night: bool = False, plan_url: str | None = None) -> str:
+    """Navigation links, schedule text, GPX and calendar for ``plans[index]`` of the last plan (or its night
+    variant)."""
+    from .export import exports, night_for
+
+    res = _last
+    if res is None:
+        return json.dumps({"error": "no plan"})
+    plan, opt = res.plans[index], None
+    if night:
+        nf = night_for(res, plan)
+        if nf:
+            plan, opt = nf
+    return json.dumps(exports(res, plan, opt, plan_url), ensure_ascii=False)
+
+
 def presets_json() -> str:
     return json.dumps(PRESETS)
 
@@ -69,6 +88,8 @@ async def plan_json(config: str, progress: Callable[[str], Any] | None = None,
     planner = Planner(BrowserHttp(), progress=progress, fuel_snapshot_url=fuel_snapshot_url,
                       eipa_snapshot_url=eipa_snapshot_url)
     res = await planner.plan(trip)
+    global _last
+    _last = res
     out = to_dict(res, geometry=True)
     out["text"] = render_text(res)
     return json.dumps(out, ensure_ascii=False)
