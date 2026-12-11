@@ -47,6 +47,11 @@
 
   <main class="layout">
     <form id="form" class="sheet wizard" autocomplete="off" novalidate>
+      <details class="saved" id="savedTrips" hidden>
+        <summary id="savedSummary"></summary>
+        <ul id="savedList" class="saved-list"></ul>
+      </details>
+      <p id="savedStatus" class="saved-status" role="status" hidden></p>
       <nav class="road" data-i18n-label="stepsLabel">
         <ol>
           <li><button type="button" data-go="0"><span class="node">1</span><span class="road-label" data-i18n="stepRoute"></span></button></li>
@@ -163,6 +168,7 @@
       <section class="step" aria-labelledby="q-go" hidden>
         <h2 id="q-go" class="question" tabindex="-1" data-i18n="qGo"></h2>
         <p class="lead" data-i18n="qGoLead"></p>
+        <p id="shiftNote" class="crow" hidden></p>
         <dl id="summary" class="summary"></dl>
         <details class="more" id="tripSettings">
           <summary data-i18n="tripSettings"></summary>
@@ -192,7 +198,17 @@
         <div class="step-error" role="alert" hidden></div>
         <div class="actions">
           <button type="submit" id="planBtn" class="primary" data-i18n="plan"></button>
+          <button type="button" id="saveBtn" class="quiet" data-i18n="saveTrip" aria-expanded="false" aria-controls="saveRow"></button>
           <button type="button" id="shareBtn" class="quiet" data-i18n="share"></button>
+        </div>
+        <div id="saveRow" class="save-row" hidden>
+          <label for="saveName" data-i18n="saveName"></label>
+          <div class="save-fields">
+            <input id="saveName" maxlength="80" enterkeyhint="done">
+            <button type="button" id="saveOk" class="primary" data-i18n="saveOk"></button>
+            <button type="button" id="saveCancel" class="link" data-i18n="saveCancel"></button>
+          </div>
+          <small class="hint" data-i18n="saveHint"></small>
         </div>
         <p class="hint small" data-i18n="privacy"></p>
       </section>

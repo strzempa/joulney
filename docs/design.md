@@ -75,6 +75,8 @@ small direction sign with the same white inner border as the verdict sign (an ec
 - Sentry is only asked when a Tesla is in the comparison.
 - Back / next sit in a sticky bar at the bottom of the sheet; Enter moves on; on a problem the step says what to
   fix and focuses the field. A returning visit or a shared link opens at the summary, with “Change” per row.
+- Saved trips sit above the road as one folded line (“Saved trips (2)”), a plain list when opened – name, then cars,
+  one way or back and the departure weekday in grey – with “Delete” as a link and an undo in the status line.
 - Motion answers the user only: the new step slides in from the side it came from, the centre line extends;
   both are off with `prefers-reduced-motion`.
 

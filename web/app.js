@@ -113,6 +113,16 @@ const T = {
     idleTrigger: "Liczona od", idleNone: "brak opłaty", sessionStart: "startu sesji", chargeComplete: "końca ładowania",
     idleGrace: "Darmowe minuty", idlePrice: "Opłata za minutę", idleFree: "Godziny bez opłaty",
     plan: "Policz podróż", planning: "Liczę…", share: "Kopiuj link do tej podróży", shared: "Link skopiowany",
+    saveTrip: "Zapisz podróż", saveName: "Nazwa podróży", saveOk: "Zapisz", saveCancel: "Anuluj",
+    saveHint: "Zostaje tylko w tej przeglądarce. Ta sama nazwa nadpisze wcześniejszy zapis.",
+    savedOne: "Zapisana podróż", savedMany: "Zapisane podróże ({n})", savedDone: "Zapisano „{name}”.",
+    savedReplaced: "Zapisano „{name}” w miejsce wcześniejszej wersji.", savedOpen: "Otwórz {name}",
+    savedDelete: "Usuń", savedDeleteLabel: "Usuń zapisaną podróż {name}", savedDeleted: "Usunięto „{name}”.",
+    savedUndo: "Cofnij", savedOpened: "Otwarto „{name}”. Sprawdź i policz – ceny i pogoda będą dzisiejsze.",
+    savedCars: "{n} aut", savedCars1: "1 auto", savedCars2: "{n} auta", savedRound: "tam i z powrotem",
+    savedOneWay: "w jedną stronę", savedFull: "Przeglądarka nie ma miejsca na zapis – usuń starszą podróż.",
+    shiftNote: "Data z zapisu minęła: wyjazd przesunięty o {w} na {d}, ten sam dzień tygodnia i godzina. Inną datę ustawisz w kroku Termin.",
+    weeks1: "tydzień", weeks2: "{n} tygodnie", weeks5: "{n} tygodni",
     privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów: OpenStreetMap (adresy przez Photon), Valhalla, Open-Meteo, NBP, PSE, Energy-Charts (ceny giełdowe prądu) i biuletynu paliwowego UE.",
     emptyTitle: "Które auto bardziej się opłaca na tej trasie?",
     emptyText: "Odpowiedz na kilka pytań: skąd, dokąd, kiedy i czym. Joulney porówna koszt, czas, postoje na ładowanie i pułapki opłat.",
@@ -264,6 +274,16 @@ const T = {
     idleTrigger: "Billed from", idleNone: "no fee", sessionStart: "session start", chargeComplete: "charging complete",
     idleGrace: "Free minutes", idlePrice: "Fee per minute", idleFree: "Hours without fee",
     plan: "Plan the trip", planning: "Planning…", share: "Copy link to this trip", shared: "Link copied",
+    saveTrip: "Save trip", saveName: "Trip name", saveOk: "Save", saveCancel: "Cancel",
+    saveHint: "Kept only in this browser. The same name replaces the earlier copy.",
+    savedOne: "Saved trip", savedMany: "Saved trips ({n})", savedDone: "Saved “{name}”.",
+    savedReplaced: "Saved “{name}” over the earlier version.", savedOpen: "Open {name}",
+    savedDelete: "Delete", savedDeleteLabel: "Delete saved trip {name}", savedDeleted: "Deleted “{name}”.",
+    savedUndo: "Undo", savedOpened: "Opened “{name}”. Check it and plan – prices and weather will be today's.",
+    savedCars: "{n} cars", savedCars1: "1 car", savedCars2: "{n} cars", savedRound: "there and back",
+    savedOneWay: "one way", savedFull: "The browser has no room to save – delete an older trip.",
+    shiftNote: "The saved date has passed: departure moved {w} later to {d}, same weekday and time. Pick another date in the When step.",
+    weeks1: "a week", weeks2: "{n} weeks", weeks5: "{n} weeks",
     privacy: "Everything is calculated in your browser. Data comes from public services: OpenStreetMap (addresses via Photon), Valhalla, Open-Meteo, NBP, PSE, Energy-Charts (day-ahead electricity prices) and the EU oil bulletin.",
     emptyTitle: "Which car is the better deal for this trip?",
     emptyText: "Answer a few questions – where from, where to, when and in what – and Joulney compares the cost, the time, charging stops and fee traps.",
@@ -383,6 +403,7 @@ function applyLang() {
   $$("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   $$("[data-i18n-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
   $$("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });  // own strings only
+  if ($("#savedList")) renderSaved();
   $$(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
   setEngine($("#engine").dataset.state);
   if (lastResult) renderResult(lastResult);
@@ -1405,6 +1426,122 @@ function share() {
   flash($("#shareBtn"), t("shared"));
 }
 
+// ---------------------------------------------------------------- saved trips (this browser only)
+const TRIPS_KEY = "joulney.trips.v1";
+const TRIPS_MAX = 30;
+let undoTrip = null;
+
+function savedTrips() {
+  try { return JSON.parse(localStorage.getItem(TRIPS_KEY)) || []; } catch { return []; }
+}
+
+function storeTrips(list) {
+  try { localStorage.setItem(TRIPS_KEY, JSON.stringify(list.slice(0, TRIPS_MAX))); return true; } catch { return false; }
+}
+
+function tripName(d) {
+  const short = (s) => String(s || "").split(",")[0].trim();
+  return [d.origin, d.destination].map(short).filter(Boolean).join(" → ") || t("saveTrip");
+}
+
+function carsText(n) {
+  if (n === 1) return t("savedCars1");
+  const few = lang === "pl" && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return t(few ? "savedCars2" : "savedCars").replace("{n}", n);
+}
+
+function weeksText(n) {
+  if (n === 1) return t("weeks1");
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return t(few ? "weeks2" : "weeks5").replace("{n}", n);
+}
+
+function tripMeta(d) {
+  const when = d.depart ? new Intl.DateTimeFormat(lang === "pl" ? "pl-PL" : "en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(d.depart)) : "";
+  return [carsText((d.vehicles || []).length), d.return_depart ? t("savedRound") : t("savedOneWay"), when].filter(Boolean).join(", ");
+}
+
+function renderSaved() {
+  const list = savedTrips();
+  const box = $("#savedTrips");
+  box.hidden = !list.length;
+  $("#savedSummary").textContent = list.length === 1 ? t("savedOne") : t("savedMany").replace("{n}", list.length);
+  $("#savedList").innerHTML = list.map((x, i) => `<li>
+    <button type="button" class="saved-open" data-open="${i}" aria-label="${esc(t("savedOpen").replace("{name}", x.name))}">
+      <span class="saved-name">${esc(x.name)}</span><span class="saved-meta">${esc(tripMeta(x.form))}</span></button>
+    <button type="button" class="link" data-del="${i}" aria-label="${esc(t("savedDeleteLabel").replace("{name}", x.name))}">${esc(t("savedDelete"))}</button></li>`).join("");
+}
+
+function savedStatus(text, undo = false) {
+  const el = $("#savedStatus");
+  el.hidden = false;
+  el.innerHTML = esc(text) + (undo ? ` <button type="button" class="link" id="savedUndo">${esc(t("savedUndo"))}</button>` : "");
+  clearTimeout(savedStatus.timer);
+  savedStatus.timer = setTimeout(() => { el.hidden = true; undoTrip = null; }, undo ? 10000 : 6000);
+}
+
+/** Moves the saved dates forward by whole weeks when the departure has passed: same weekday and time. */
+function shiftDates(d, now = new Date()) {
+  if (!d.depart || new Date(d.depart) > now) return [d, 0];
+  const weeks = Math.ceil((now - new Date(d.depart)) / (7 * 864e5));
+  const move = (iso) => {
+    if (!iso) return iso;
+    const x = new Date(iso);
+    x.setDate(x.getDate() + 7 * weeks);
+    return localIso(x);
+  };
+  return [{ ...d, depart: move(d.depart), return_depart: move(d.return_depart),
+    stops: (d.stops || []).map((s) => ({ ...s, depart: move(s.depart) })) }, weeks];
+}
+
+function openSaved(i) {
+  const x = savedTrips()[i];
+  if (!x) return;
+  const [form, weeks] = shiftDates(x.form);
+  writeForm(form);
+  save();
+  $("#savedTrips").open = false;
+  const note = $("#shiftNote");
+  note.hidden = !weeks;
+  if (weeks) note.textContent = t("shiftNote").replace("{w}", weeksText(weeks)).replace("{d}", dateFmt().format(new Date(form.depart)));
+  goStep(steps().length - 1);
+  savedStatus(t("savedOpened").replace("{name}", x.name));
+}
+
+function deleteSaved(i) {
+  const list = savedTrips();
+  const [gone] = list.splice(i, 1);
+  if (!gone) return;
+  storeTrips(list);
+  undoTrip = { trip: gone, at: i };
+  renderSaved();
+  savedStatus(t("savedDeleted").replace("{name}", gone.name), true);
+}
+
+function toggleSaveRow(show) {
+  $("#saveRow").hidden = !show;
+  $("#saveBtn").setAttribute("aria-expanded", String(show));
+  if (show) {
+    const input = $("#saveName");
+    input.value = tripName(readForm());
+    input.focus();
+    input.select();
+  }
+}
+
+function saveTrip() {
+  const name = $("#saveName").value.trim() || tripName(readForm());
+  const list = savedTrips();
+  const at = list.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (at >= 0) list.splice(at, 1);
+  list.unshift({ name, saved: new Date().toISOString(), form: readForm() });
+  if (!storeTrips(list)) { savedStatus(t("savedFull")); return; }
+  toggleSaveRow(false);
+  renderSaved();
+  savedStatus(t(at >= 0 ? "savedReplaced" : "savedDone").replace("{name}", name));
+  $("#saveBtn").focus();
+}
+
 // A charger found near the destination → the form's destination charger, and plan again
 function useDestCharger(o) {
   const f = $("#form");
@@ -1508,7 +1645,7 @@ async function boot() {
   $("#form").addEventListener("input", (e) => {
     save();
     if (e.target.getAttribute("aria-invalid") === "true") e.target.setAttribute("aria-invalid", "false");
-    if (e.target.name === "depart" || e.target.name === "return_depart") renderQuick();
+    if (e.target.name === "depart" || e.target.name === "return_depart") { renderQuick(); $("#shiftNote").hidden = true; }
   });
   $("#form").addEventListener("click", (e) => {
     const go = e.target.closest("[data-go]");
@@ -1518,6 +1655,7 @@ async function boot() {
       const input = q.parentElement.id === "departQuick" ? $("#form").depart : $("#form").return_depart;
       input.value = q.dataset.v;
       renderQuick();
+      $("#shiftNote").hidden = true;
       save();
     }
   });
@@ -1539,6 +1677,29 @@ async function boot() {
   }));
   $("#addStop").addEventListener("click", () => { $(".s-place", addStop()).focus(); save(); });
   $("#shareBtn").addEventListener("click", share);
+  $("#saveBtn").addEventListener("click", () => toggleSaveRow($("#saveRow").hidden));
+  $("#saveOk").addEventListener("click", saveTrip);
+  $("#saveCancel").addEventListener("click", () => { toggleSaveRow(false); $("#saveBtn").focus(); });
+  $("#saveName").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); saveTrip(); }
+    if (e.key === "Escape") { toggleSaveRow(false); $("#saveBtn").focus(); }
+  });
+  $("#savedList").addEventListener("click", (e) => {
+    const o = e.target.closest("[data-open]");
+    if (o) openSaved(Number(o.dataset.open));
+    const d = e.target.closest("[data-del]");
+    if (d) deleteSaved(Number(d.dataset.del));
+  });
+  $("#savedStatus").addEventListener("click", (e) => {
+    if (e.target.id !== "savedUndo" || !undoTrip) return;
+    const list = savedTrips();
+    list.splice(undoTrip.at, 0, undoTrip.trip);
+    storeTrips(list);
+    undoTrip = null;
+    renderSaved();
+    $("#savedStatus").hidden = true;
+  });
+  renderSaved();
   $("#exportPlan").addEventListener("change", refreshExport);
   $("#exShare").addEventListener("click", sharePlan);
   $("#exGpx").addEventListener("click", () => download(lastExport?.gpx || "", "application/gpx+xml", exportName("gpx")));

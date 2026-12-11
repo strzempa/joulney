@@ -408,3 +408,20 @@ label.check.with-hint .hint { grid-column: 2; margin: .1rem 0 0; }
   .step:not([hidden]) { animation: none; }
   .road ol::after { transition: none; }
 }
+
+/* saved trips: a quiet list above the road; opening one jumps to the summary */
+.saved { margin: -.25rem 0 1rem; border-bottom: 1px solid var(--line); }
+.saved > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; font-size: var(--t-sm); color: var(--sign); }
+.saved-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.saved-list li { display: flex; align-items: center; gap: .75rem; border-top: 1px solid var(--line); }
+.saved-open { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem;
+  background: none; border: 0; padding: .5rem 0; color: var(--asphalt); text-align: left; cursor: pointer; }
+.saved-open:hover .saved-name { text-decoration: underline; text-underline-offset: .2em; }
+.saved-name { font-weight: 600; overflow-wrap: anywhere; }
+.saved-meta { font-size: var(--t-sm); color: var(--asphalt-2); }
+.saved-status { font-size: var(--t-sm); margin: -.5rem 0 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; }
+.saved-status .link { min-height: 0; padding: 0; }
+.save-row { margin-top: .9rem; }
+.save-row > label { display: block; margin-bottom: .3rem; }
+.save-fields { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.save-fields input { flex: 1 1 12rem; min-width: 0; }
