@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
@@ -34,6 +37,9 @@ from .coordinator import TripCoordinator, make_planner
 from .trip_builder import trip_dict, vehicle_subentries
 
 PLATFORMS = [Platform.SENSOR]
+CARD_URL = "/joulney/joulney-card.js"
+CARD_FILE = Path(__file__).parent / "frontend" / "joulney-card.js"
+CARD_VERSION = "1"  # bump when the card changes, so browsers load the new file
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -60,6 +66,12 @@ PLAN_SCHEMA = vol.Schema(
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    # The dashboard card ships with the integration: no separate HACS frontend repository or resource to add.
+    if hass.http is not None:
+        await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(CARD_FILE), True)])
+        if "frontend" in hass.config.components:
+            add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
+
     async def plan_trip(call: ServiceCall) -> ServiceResponse:
         entries: list[JoulneyConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
         if call.data.get("config_entry_id"):

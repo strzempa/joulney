@@ -1,13 +1,21 @@
 {
   "domain": "joulney",
   "name": "Joulney",
-  "codeowners": ["@strzempa"],
+  "after_dependencies": [
+    "frontend",
+    "http"
+  ],
+  "codeowners": [
+    "@strzempa"
+  ],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/strzempa/joulney",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/strzempa/joulney/issues",
-  "requirements": ["joulney==0.1.0"],
+  "requirements": [
+    "joulney==0.1.0"
+  ],
   "version": "0.1.0"
 }

@@ -71,6 +71,10 @@ async def test_sensors_and_action(hass: HomeAssistant) -> None:
         states = {s.entity_id: s for s in hass.states.async_all("sensor")}
         verdict = [s for s in states.values() if "verdict" in s.attributes]
         assert len(verdict) == 1 and verdict[0].state in ("Model Y [najszybsza]", "Octavia [najszybsza]")
+        # what the dashboard card reads: the whole comparison on the one entity
+        card = verdict[0].attributes
+        assert [p["vehicle"] for p in card["plans"]] == ["Model Y", "Octavia"] and card["currency"] == "PLN"
+        assert card["plans"][0]["cost"]["total"] > 0 and card["places"][1] == "Berlin" and card["round_trip"]
         costs = [s for s in states.values() if s.attributes.get("unit_of_measurement") == "PLN"]
         assert len(costs) == 3  # savings + 2 vehicle costs
         for s in costs:
@@ -89,3 +93,16 @@ async def test_sensors_and_action(hass: HomeAssistant) -> None:
         assert "text" in resp and resp["verdict"]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_card_is_served(hass: HomeAssistant, hass_client) -> None:
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    client = await hass_client()
+    resp = await client.get("/joulney/joulney-card.js")
+    assert resp.status == 200
+    body = await resp.text()
+    assert 'customElements.define("joulney-card"' in body

@@ -131,6 +131,16 @@ class VerdictSensor(_TripEntity):
             "warnings": r["warnings"],
             "sources": r["sources"],
             "generated": r["generated"],
+            # for the Joulney card: the whole comparison from one entity
+            "places": r.get("places", []),
+            "round_trip": r.get("round_trip", False),
+            "currency": r.get("currency"),
+            "savings": r.get("savings"),
+            "plans": [{
+                "vehicle": p["vehicle"], "kind": p["kind"], "route": p["route"], "label": p.get("label"),
+                "route_label": p.get("route_label"), "feasible": p["feasible"], "cost": p["cost"],
+                "time_min": p["time_min"], "stops": p.get("stops"),
+            } for p in r["plans"]],
         }
 
 

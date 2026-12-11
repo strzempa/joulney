@@ -1857,6 +1857,9 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
             "vehicle": p.vehicle.name,
             "kind": p.vehicle.kind,
             "route": p.variant,
+            "label": f.label(p),
+            "route_label": f.route(p.variant),
+            "stops": sum(len(leg.stops) for leg in p.legs),
             "feasible": p.feasible,
             "cost": {
                 "home": round(p.cost_home, 2), "en_route": round(p.cost_en_route, 2),
@@ -1921,6 +1924,8 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
     cheap, fast = res.cheapest, res.fastest
     return {
         "verdict": verdict(res, f),
+        "places": names,
+        "round_trip": res.trip.round_trip,
         "route_verdicts": route_verdicts(res, f),
         "break_even": [{"ev": b.ev.vehicle.name, "ice": b.ice.vehicle.name, "variant": b.ev.variant,
                         "kwh": round(b.kwh, 1), "price_now": round(b.price_now, 2),

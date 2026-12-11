@@ -208,6 +208,17 @@ Install via HACS as a custom repository (`https://github.com/strzempa/joulney`, 
    Each trip gets sensors: recommended vehicle, savings, and per vehicle total cost, total time, arrival SoC
    and morning SoC (full strategy & checklist in attributes). Refreshed hourly as forecasts change.
 4. Automations/scripts: `joulney.plan_trip` returns the whole plan as response data.
+5. Dashboard: **Add card → Joulney trip** (it ships with the integration, no extra resource to add) and pick the
+   trip's *Recommendation* sensor. One lane per car and route: total cost, time and stops, with the cheapest and
+   fastest marked and the verdict above. Tap it for the sensor's details. In YAML:
+
+```yaml
+type: custom:joulney-card
+entity: sensor.berlin_recommendation
+title: Weekend in Berlin   # optional, instead of the route
+show_verdict: true         # optional
+```
+
 
 ```yaml
 action: joulney.plan_trip

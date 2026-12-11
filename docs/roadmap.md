@@ -103,5 +103,5 @@ Later:
   during stays (AC / DC, nearby chargers found), DC on the way when it pays, every way to charge compared,
   presets. Left for later: full hybrids without a plug (a preset with a low consumption table works today),
   blended mode at high power, engine heating in hard frost, payload.
-- ~~Web UI~~ – done: PWA on GitHub Pages (Pyodide). Next: Lovelace card.
+- ~~Web UI~~ – done: PWA on GitHub Pages (Pyodide). ~~Lovelace card~~ – done: ships with the integration (`custom:joulney-card`).
 - Publish `joulney` to PyPI (required by the Home Assistant manifest) and submit to HACS default.
