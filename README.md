@@ -140,9 +140,11 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   for a Tesla), each with its cost, time and stops; near-identical plans are merged. In the web app a click
   on a row shows its stops on the map.
 - **Speed advice** – motorways and expressways are driven at your cruising speed (legal limits from the map
-  apply), so driving fast costs what it really does; for an EV the planner re-runs each leg at 100–130 km/h
-  and suggests a lower cruise-control limit when, at that day's temperature, it saves enough (often a whole
-  charging stop) to be worth the extra minutes.
+  apply), so driving fast costs what it really does; for an EV the planner re-runs each leg at 90–130 km/h
+  (below your limit) and suggests a lower cruise-control limit when, at that day's temperature, it saves enough
+  (often a whole charging stop) to be worth the extra minutes – an hour longer behind the wheel counts as at
+  least 60 zł. In the web app “How fast to drive” shows every limit side by side (time with stops, cost,
+  consumption, the difference to your limit); a click plans the whole trip at that limit.
 - **Charging strategy** – picks real fast chargers along the route (OpenStreetMap), charges only as much as
   needed on the last stop (“to 22 %, not to 100 %”), shows SoC on arrival.
 - **Network choice** – e.g. Superchargers only for a Tesla (`charging_networks = ["tesla"]`, a checkbox in

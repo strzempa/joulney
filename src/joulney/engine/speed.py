@@ -45,6 +45,7 @@ class SpeedAdvice:
     best: SpeedOption
     options: list[SpeedOption] = field(default_factory=list)
     cheapest: SpeedOption | None = None  # lowest cost, whatever the time
+    value_per_min: float = 0.0  # what a minute longer behind the wheel was worth in the choice of `best`
 
     @property
     def economy_saving(self) -> float:
@@ -108,4 +109,4 @@ def speed_advice(
     if key(baseline) - key(best) < MIN_GAIN:
         best = baseline
     cheapest = min((o for o in options if o.feasible), key=lambda o: (round(o.cost, 2), -o.cap_kmh), default=None)
-    return SpeedAdvice(leg.avg_temp_c, baseline, best, options, cheapest)
+    return SpeedAdvice(leg.avg_temp_c, baseline, best, options, cheapest, vot)

@@ -102,7 +102,12 @@ const T = {
     stopPh: "np. Toruń albo hotel po drodze", stopDepart: "Start z przystanku", stopCharger: "Jest tam ładowarka AC (11 kW)",
     stopPrice: "Cena za kWh", removeStop: "Usuń przystanek", needStop: "Przystanek potrzebuje miejsca i godziny wyjazdu.",
     stopOrder: "Godziny wyjazdu muszą iść po kolei: start, kolejne przystanki, powrót.", stopCharger_name: "Ładowarka – {p}",
-    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje i przerwy {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h", legEco: "najtaniej przy {v} km/h (−{c}, +{m})",
+    outbound: "Tam", returnLeg: "Powrót", legStops: "postoje i przerwy {m}", legCost: "płacisz w trasie {c}", legSpeed: "tempomat maks. {v} km/h zamiast {top} (−{c}, +{m})", legEco: "najtaniej przy {v} km/h (−{c}, +{m})",
+    spTitle: "Jak szybko jechać", spLeg: "Jak szybko jechać: {leg}", spPlan: "w planie", spBest: "zalecane", spCheap: "najtaniej",
+    spSpeed: "Tempomat maks.", spTime: "Czas z postojami", spCost: "Koszt", spUse: "kWh/100 km", spStops1: "1 postój", spStops2: "{n} postoje", spStops5: "{n} postojów", spStops0: "bez postojów",
+    spNo: "nie dojedzie", spSet: "Policz plan przy maks. {v} km/h",
+    spWhy: "Plan jest liczony przy Twoim limicie {top} km/h. Wolniej opór powietrza jest mniejszy, więc zużycie spada, czasem odpada postój, ale jedziesz dłużej. Zalecana prędkość ma najlepszy bilans: każdą godzinę dłużej liczymy jak {vot}. Koszt to ładowanie w trasie i różnica w baterii na końcu po cenie domowej.",
+    spHint: "Kliknij prędkość, żeby przeliczyć cały plan z takim limitem (zmienia „Maks. prędkość” w ustawieniach trasy).",
     maxSpeedHint: "Tyle jedziesz autostradą i ekspresówką, jeśli przepisy pozwalają. Dla elektryka podpowiemy, czy przy danej temperaturze warto zwolnić.", noPay: "nic nie płacisz w trasie", noStops: "bez postojów",
     currency: "Waluta", vehicles: "Pojazdy", addVehicle: "Dodaj auto", stay: "Nocleg u celu",
     vehicle: "Pojazd", model: "Model", removeVehicle: "Usuń pojazd", namePh: "np. moja Tesla…",
@@ -263,7 +268,12 @@ const T = {
     stopPh: "e.g. Toruń or a hotel on the way", stopDepart: "Leave the stop", stopCharger: "There is an AC charger (11 kW)",
     stopPrice: "Price per kWh", removeStop: "Remove stop", needStop: "A stop needs a place and a departure time.",
     stopOrder: "Departure times must be in order: start, each stop, return.", stopCharger_name: "Charger – {p}",
-    outbound: "Outbound", returnLeg: "Return", legStops: "stops and breaks {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h", legEco: "cheapest at {v} km/h (−{c}, +{m})",
+    outbound: "Outbound", returnLeg: "Return", legStops: "stops and breaks {m}", legCost: "paid en route {c}", legSpeed: "cruise at most {v} km/h instead of {top} (−{c}, +{m})", legEco: "cheapest at {v} km/h (−{c}, +{m})",
+    spTitle: "How fast to drive", spLeg: "How fast to drive: {leg}", spPlan: "in the plan", spBest: "suggested", spCheap: "cheapest",
+    spSpeed: "Cruise at most", spTime: "Time with stops", spCost: "Cost", spUse: "kWh/100 km", spStops1: "1 stop", spStops2: "{n} stops", spStops5: "{n} stops", spStops0: "no stops",
+    spNo: "won't make it", spSet: "Plan at most {v} km/h",
+    spWhy: "The plan uses your limit of {top} km/h. Slower means less air drag, so lower consumption and sometimes one stop fewer, but a longer drive. The suggested speed has the best balance: every hour longer counts as {vot}. Cost is charging on the way plus the battery difference at the end at the home price.",
+    spHint: "Click a speed to plan the whole trip with that limit (it changes “Max speed” in the trip settings).",
     maxSpeedHint: "Your cruising speed on motorways and expressways where the law allows. For an EV we suggest whether slowing down pays off at the day's temperature.", noPay: "nothing to pay en route", noStops: "no stops",
     currency: "Currency", vehicles: "Vehicles", addVehicle: "Add a car", stay: "Stay at destination",
     vehicle: "Vehicle", model: "Model", removeVehicle: "Remove vehicle", namePh: "e.g. my Tesla…",
@@ -1282,6 +1292,7 @@ function renderResult(r) {
         <span class="sum"><span>${money(p.cost.total, r.currency)}</span><span>${dur(p.time_min.total)}</span></span></summary>
       <div class="body">
         ${legSummary(p, r)}
+        ${speedCompare(p, r)}
         <h3>${t("strategy")}</h3>
         <ul class="steps">${p.strategy.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""} ${s.includes("⚠") ? "trap" : ""}">${esc(s.trim())}</li>`).join("")}</ul>
         ${p.phev ? `<h3>${t("phev")}</h3><ul class="steps">${p.phev.lines.map((s) => `<li class="${s.trim().startsWith("↳") ? "sub" : ""}">${esc(s.trim())}</li>`).join("")}</ul>` : ""}
@@ -1297,6 +1308,7 @@ function renderResult(r) {
     </details>`).join("");
   $$("#plans details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) selectPlan(Number(d.dataset.plan), false); }));
   $$("#plans .alts tbody tr").forEach((tr) => tr.addEventListener("click", () => selectAlt(Number(tr.dataset.plan), Number(tr.dataset.alt))));
+  $$("#plans .sp-set").forEach((b) => b.addEventListener("click", () => planAtSpeed(Number(b.dataset.kmh))));
 
   const w = $("#warnings");
   w.hidden = !r.warnings.length;
@@ -1340,12 +1352,48 @@ function legSummary(p, r) {
   const simple = all.length === 2 && p.return;
   const legs = all.map((l, i) => [simple ? t(i ? "returnLeg" : "outbound") : `${l.from} → ${l.to}`, l, p.speed_advice?.[i]]);
   const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
-  const speed = (a) => (a && a.suggested_kmh < a.limit_kmh ? `<span>${fmt(t("legSpeed"), { v: a.suggested_kmh })}</span>` : "")
+  const speed = (a) => (a && a.suggested_kmh < a.limit_kmh ? `<span>${fmt(t("legSpeed"), { v: a.suggested_kmh, top: a.limit_kmh, c: money(a.saving, r.currency), m: dur(Math.max(0, a.extra_min)) })}</span>` : "")
     + (a && a.economy_kmh && a.economy_kmh < a.suggested_kmh && a.economy_saving >= 1
       ? `<span>${fmt(t("legEco"), { v: a.economy_kmh, c: money(a.economy_saving, r.currency), m: dur(Math.max(0, a.economy_extra_min)) })}</span>` : "");
   return `<dl class="legs">${legs.map(([k, l, a]) => `<div><dt>${esc(k)}</dt><dd><strong>${dur(l.drive_min + l.stop_min + (l.break_min || 0))}</strong>
     <span>${l.stops.length || l.break_min ? fmt(t("legStops"), { m: dur(l.stop_min + (l.break_min || 0)) }) : t("noStops")}</span>
     <span>${l.stop_cost > 0.005 ? fmt(t("legCost"), { c: money(l.stop_cost, r.currency) }) : t("noPay")}</span>${speed(a)}</dd></div>`).join("")}</dl>`;
+}
+
+/** Every cruise limit the leg was simulated at: time, stops, cost, consumption; a click plans at that limit. */
+function speedCompare(p, r) {
+  const all = p.legs || [p.outbound, p.return].filter(Boolean);
+  const simple = all.length === 2 && p.return;
+  const stopsText = (n) => (!n ? t("spStops0") : n === 1 ? t("spStops1")
+    : t(lang === "pl" && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "spStops2" : "spStops5").replace("{n}", n));
+  const signed = (x, f) => (Math.abs(x) < 0.5 ? "" : `<small>${x > 0 ? "+" : "−"}${f(Math.abs(x))}</small>`);
+  return (p.speed_advice || []).map((a, i) => {
+    if (!a || !a.options || a.options.filter((o) => o.feasible).length < 2) return "";
+    const base = a.options.find((o) => o.kmh === a.limit_kmh) || a.options[a.options.length - 1];
+    const leg = all.length < 2 ? "" : simple ? t(i ? "returnLeg" : "outbound") : `${all[i].from} → ${all[i].to}`;
+    const tags = (o) => [o.kmh === a.limit_kmh && t("spPlan"), o.kmh === a.suggested_kmh && o.kmh !== a.limit_kmh && t("spBest"),
+      o.kmh === a.economy_kmh && o.kmh !== a.suggested_kmh && t("spCheap")].filter(Boolean);
+    const rows = [...a.options].reverse().map((o) => `<tr class="${o.kmh === a.suggested_kmh ? "sel" : ""}">
+      <th scope="row"><button type="button" class="link sp-set" data-kmh="${o.kmh}" aria-label="${esc(t("spSet").replace("{v}", o.kmh))}">${o.kmh}&nbsp;km/h</button>
+        ${tags(o).length ? `<small class="sp-tag">${esc(tags(o).join(", "))}</small>` : ""}</th>
+      ${o.feasible ? `<td>${dur(o.total_min)} ${signed(o.total_min - base.total_min, dur)}<br><small>${esc(stopsText(o.stops))}</small></td>
+      <td>${money(o.cost, r.currency)} ${signed(o.cost - base.cost, (x) => money(x, r.currency))}</td>
+      <td>${o.consumption_per_100km.toLocaleString(lang === "pl" ? "pl-PL" : "en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>`
+      : `<td colspan="3">${esc(t("spNo"))}</td>`}</tr>`).join("");
+    return `<details class="speeds"><summary>${esc(leg ? t("spLeg").replace("{leg}", leg) : t("spTitle"))}</summary>
+      <p class="hint">${esc(t("spWhy").replace("{top}", a.limit_kmh).replace("{vot}", `${money(a.time_value_per_h || 0, r.currency)}/h`))}</p>
+      <div class="table-wrap"><table class="sp"><thead><tr><th scope="col">${esc(t("spSpeed"))}</th><th scope="col">${esc(t("spTime"))}</th>
+        <th scope="col">${esc(t("spCost"))}</th><th scope="col">${esc(t("spUse"))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint">${esc(t("spHint"))}</p></details>`;
+  }).join("");
+}
+
+function planAtSpeed(kmh) {
+  const f = $("#form");
+  f.max_speed.value = kmh;
+  save();
+  goStep(steps().length - 1, false);
+  f.requestSubmit();
 }
 
 function selectPlan(i, scroll = true) {

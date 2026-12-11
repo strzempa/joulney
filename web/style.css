@@ -425,3 +425,16 @@ label.check.with-hint .hint { grid-column: 2; margin: .1rem 0 0; }
 .save-row > label { display: block; margin-bottom: .3rem; }
 .save-fields { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .save-fields input { flex: 1 1 12rem; min-width: 0; }
+
+/* how fast to drive: the leg simulated at each cruise limit */
+.speeds { margin: 0 0 1rem; }
+.speeds > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--sign); }
+.speeds .hint { max-width: 70ch; }
+table.sp { font-variant-numeric: tabular-nums; font-size: var(--t-sm); }
+table.sp th, table.sp td { text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--line); }
+table.sp thead th { color: var(--asphalt-2); font-weight: 600; }
+table.sp tbody th { font-weight: 400; }
+table.sp tr.sel { background: var(--sign-soft); }
+table.sp small { color: var(--asphalt-2); }
+table.sp .sp-set { min-height: 0; padding: 0; }
+table.sp .sp-tag { display: block; }
