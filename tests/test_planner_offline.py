@@ -490,7 +490,7 @@ def test_queues_at_peak_times():
 
     from joulney.engine.context import Ctx
     from joulney.engine.legs import simulate_ev_leg
-    from joulney.engine.queues import long_weekends, peak, queue_minutes
+    from joulney.engine.queues import bundled_holidays, peak, queue_minutes
     from joulney.models import Charger, EnergyTariff
     from joulney.providers.fx import Rates
 
@@ -498,11 +498,11 @@ def test_queues_at_peak_times():
 
     tz = ZoneInfo("Europe/Warsaw")
     # Corpus Christi 2026 is a Thursday: Friday is a bridge day, Thu–Sun is a long weekend
-    assert (dt(2026, 6, 4).date(), dt(2026, 6, 7).date()) in long_weekends(2026)
-    assert peak(dt(2026, 6, 3, 16, tzinfo=tz)) == (2, "before_long")
-    assert peak(dt(2026, 6, 7, 15, tzinfo=tz)) == (2, "end_long")
-    assert peak(dt(2026, 7, 10, 15, tzinfo=tz)) == (2, "summer_weekend")
-    assert peak(dt(2026, 12, 11, 15, tzinfo=tz)) == (1, "friday")
+    assert (dt(2026, 6, 4).date(), dt(2026, 6, 7).date()) in bundled_holidays().calendar("PL").long_weekends(2026)
+    assert peak(dt(2026, 6, 3, 16, tzinfo=tz)) == (2, "before_long", "PL")
+    assert peak(dt(2026, 6, 7, 15, tzinfo=tz)) == (2, "end_long", "PL")
+    assert peak(dt(2026, 7, 10, 15, tzinfo=tz)) == (2, "summer_weekend", "PL")
+    assert peak(dt(2026, 12, 11, 15, tzinfo=tz)) == (1, "friday", "PL")
     assert peak(dt(2026, 12, 9, 11, tzinfo=tz)) is None  # an ordinary Wednesday
     # a small motorway site queues longer than a big one or one away from the motorway
     assert queue_minutes(2, 2, True) > queue_minutes(2, 12, True) > queue_minutes(2, 12, False)

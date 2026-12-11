@@ -11,6 +11,7 @@ from typing import Any
 from .engine.breaks import Break
 from .engine.legs import PLAN_B_MAX_KM, LegResult, Stop
 from .engine.physics import cold_start_kwh
+from .engine.queues import QueueRisk
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
 from .models import EVProfile, ICEProfile, PHEVProfile
@@ -123,7 +124,9 @@ MSG: dict[str, dict[str, str]] = {
         "queue_ahead": "{d} km dalej", "queue_behind": "{d} km wcześniej", "queue_off_route": ", {d} od trasy",
         "q_before_long": "dzień przed długim weekendem", "q_start_long": "początek długiego weekendu",
         "q_end_long": "powroty z długiego weekendu", "q_long": "długi weekend", "q_xmas": "przed świętami",
-        "q_summer_weekend": "wakacyjny weekend", "q_summer": "wakacje", "q_ferie": "ferie zimowe",
+        "q_summer_weekend": "wakacyjny weekend", "q_summer": "wakacje", "q_school": "ferie szkolne",
+        "q_summer_start": "początek wakacji", "q_summer_end": "powroty z wakacji",
+        "q_school_start": "początek ferii", "q_school_end": "powroty z ferii",
         "q_friday": "piątkowe popołudnie",
         "ck_stop_b": "Postój: {name} – do {b:.0f}%. Gdyby nie działała: {backup}.",
         "break": "{t} przerwa {m:.0f} min (ok. km {km:.0f}) – po {h} jazdy.",
@@ -376,7 +379,9 @@ MSG: dict[str, dict[str, str]] = {
         "queue_ahead": "{d} km further", "queue_behind": "{d} km earlier", "queue_off_route": ", {d} off the route",
         "q_before_long": "the day before a long weekend", "q_start_long": "start of a long weekend",
         "q_end_long": "end of a long weekend", "q_long": "long weekend", "q_xmas": "before Christmas",
-        "q_summer_weekend": "summer weekend", "q_summer": "summer holidays", "q_ferie": "winter holidays",
+        "q_summer_weekend": "summer weekend", "q_summer": "summer holidays", "q_school": "school holidays",
+        "q_summer_start": "start of the summer holidays", "q_summer_end": "end of the summer holidays",
+        "q_school_start": "start of school holidays", "q_school_end": "end of school holidays",
         "q_friday": "Friday afternoon",
         "ck_stop_b": "Stop: {name} – to {b:.0f}%. If it is down: {backup}.",
         "break": "{t} break {m:.0f} min (around km {km:.0f}) – after {h} of driving.",
@@ -764,11 +769,16 @@ def _tou_lines(s: Stop, f: Fmt) -> list[str]:
                 m=n.wait_min, save=f.money(n.saving), worth=f.m("tou_worth") if n.worth else f.m("tou_break"))]
 
 
+def _why(q: QueueRisk, f: Fmt) -> str:
+    """Why a stop is at a peak, with the country whose holidays they are when that is not obvious."""
+    return f.m(f"q_{q.reason}") + (f", {_country(q.country, f)}" if q.country else "")
+
+
 def _queue_lines(s: Stop, f: Fmt) -> list[str]:
     q = s.queue
     if q is None:
         return []
-    out = [f.m("queue", why=f.m(f"q_{q.reason}"), where=f.m("queue_motorway" if q.motorway else "queue_off"),
+    out = [f.m("queue", why=_why(q, f), where=f.m("queue_motorway" if q.motorway else "queue_off"),
                stalls=_stalls(q.stalls, f), a=q.low, b=q.high)]
     b = q.quieter
     if b is not None:
@@ -1474,7 +1484,7 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
                                       if s.backup else f.m("ck_stop", name=s.name, b=s.level_out_pct))
                 if s.queue is not None:
                     alt = f.m("ck_queue_alt", name=s.queue.quieter.name) if s.queue.quieter else ""
-                    ck["ck_route"].append(f.m("ck_queue", name=s.name, why=f.m(f"q_{s.queue.reason}"),
+                    ck["ck_route"].append(f.m("ck_queue", name=s.name, why=_why(s.queue, f),
                                               a=s.queue.low, b=s.queue.high, alt=alt))
         for i, st in enumerate(p.stays):
             if st is None:
@@ -1762,7 +1772,8 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                     "at": s.tariff_note.at.isoformat() if s.tariff_note.at else None,
                     "wait_min": round(s.tariff_note.wait_min), "worth": s.tariff_note.worth},
                 "queue": None if s.queue is None else {
-                    "level": s.queue.level, "reason": s.queue.reason, "minutes": round(s.queue.minutes),
+                    "level": s.queue.level, "reason": s.queue.reason, "country": s.queue.country,
+                    "minutes": round(s.queue.minutes),
                     "range_min": [s.queue.low, s.queue.high], "stalls": s.queue.stalls, "motorway": s.queue.motorway,
                     "quieter": None if s.queue.quieter is None else {
                         "name": s.queue.quieter.name, "operator": s.queue.quieter.operator,

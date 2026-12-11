@@ -76,10 +76,13 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   OpenStreetMap has it), a Booking.com search with the stay's dates filled in, and the map. There is no open
   source of live room prices, so the price is a rough range per night by stars and country from
   `data/hotel_prices.json` (send PRs), clearly marked as an estimate and never added to the driving cost.
-- **Queues at peak times** – there is no open live occupancy data, so a built-in calendar of Polish peaks
-  (long weekends with bridge days, the days before Christmas, summer holidays and their weekends, winter
-  holidays, Friday afternoons) is combined with the site's size (charging points from OSM / EIPA) and whether
-  it sits at the motorway. A charging stop at such a time gets the expected wait (e.g. ~20–55 min at a
+- **Queues at peak times** – there is no open live occupancy data, so the holiday calendar of the country
+  each charger is in (long weekends with bridge days, the weekends school holidays start and end in many of its
+  regions, summer weekends, other school breaks, the days before Christmas, Friday afternoons) is combined with
+  the site's size (charging points from OSM / EIPA) and whether it sits at the motorway. Your home country's
+  peaks count one level lower abroad, and the stop says whose holidays they are (“the day before a long
+  weekend, Germany”). Public and school holidays of 31 European countries come from OpenHolidays, as the share
+  of regions (Länder, cantons, voivodeships) off on each day; years not published yet fall back to fixed rules. A charging stop at such a time gets the expected wait (e.g. ~20–55 min at a
   2-point motorway site the day before a long weekend) and, where one exists within 30 km, a quieter site
   where queue, detour and charging together take at least 10 min less – if its extra cost is worth it. The
   plan itself does not change.
@@ -181,6 +184,7 @@ Everything is fetched at runtime; nothing is hard-coded in the engine.
 | Exchange rates | **NBP** table A | no |
 | Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |
 | Day-ahead electricity prices (other countries) | **[Energy-Charts](https://energy-charts.info)** (Fraunhofer ISE; ENTSO-E / SMARD data) – the web app reads a copy of the 14 zones published under CC BY 4.0, refreshed after the midday auction; the CLI and Home Assistant ask for any zone | no |
+| Public and school holidays (queues at peak times) | **[OpenHolidays API](https://www.openholidaysapi.org)** (ODbL 1.0), a copy in `src/joulney/data/holidays.json` refreshed with `joulney holidays-snapshot` | no |
 | Fast chargers along the route | OpenStreetMap **Overpass** (all mirrors at once, merged) | no |
 | Polish chargers: registered power and ad-hoc prices | **EIPA** register (Urząd Dozoru Technicznego), as a daily snapshot | free account |
 | Tolls, vignettes, charging price hints | community files in this repo (`src/joulney/data/*.json`), fetched from GitHub with a bundled fallback | no |

@@ -48,6 +48,7 @@ from .engine.phev import (
     phev_segments,
     spend,
 )
+from .engine.queues import Holidays, bundled_holidays
 from .engine.refuel import plan_refuels
 from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stations import MAX_OFF_HIGHWAY_KM
@@ -582,7 +583,7 @@ class Planner:
             warnings.append("weather_proxy")
         self._now = datetime.now(tz)
         await self._fill_dynamic_tariffs(trip, tz, rates, warnings)
-        ctx = Ctx(trip, weather, rates, fuel)
+        ctx = Ctx(trip, weather, rates, fuel, holidays=await self._holidays())
 
         infos: dict[str, RouteInfo] = {}
         has_ev = any(isinstance(v, EVProfile) for v in trip.vehicles)
@@ -998,6 +999,16 @@ class Planner:
                 lambda chargers: self._plan_ev(ctx, ev, replace(info, chargers=chargers), extras=False),
                 ev.subscriptions)
         return result
+
+    async def _holidays(self) -> Holidays:
+        """Public and school holidays: the repository's copy (refreshed between releases), else the bundled one."""
+        try:
+            data = await self.community.load("holidays.json")
+            if data.get("schema") == 1 and data.get("countries"):
+                return Holidays(data)
+        except (OSError, ValueError, AttributeError):
+            pass
+        return bundled_holidays()
 
     def _subs(self) -> dict[str, Any]:
         return self.subscription_data if self.subscription_data is not None else bundled("subscriptions.json")

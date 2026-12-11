@@ -75,8 +75,10 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    Left for later: real hotel prices (no open source), return stops in the configuration.
 8. ~~Peak-time queues~~ – done: a Polish peak calendar (long weekends, Christmas, summer, winter holidays,
    Friday afternoons) with the site's size and motorway location gives the expected wait at a charging stop,
-   and a quieter site nearby when it saves time worth its cost. Left for later: holiday calendars of other
-   countries, community data on known busy sites, live occupancy where an operator publishes it.
+   and a quieter site nearby when it saves time worth its cost. Since then: the calendar of the country each
+   charger is in (31 countries, public and school holidays from OpenHolidays by share of regions), the home
+   country's one level lower abroad. Left for later: community data on known busy sites, live occupancy where an
+   operator publishes it openly (AFIR dynamic data sits behind national access points that need an account).
 9. ~~Wind~~ – done: forecast wind against the direction of travel on every stretch, in consumption, stops and
    costs (drag from each vehicle's speed table), with a per-leg summary; left out beyond the forecast. Left for
    later: crosswind drag, gusts, a departure time with less wind.

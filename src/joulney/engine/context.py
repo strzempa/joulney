@@ -13,6 +13,7 @@ from ..providers.fuel import FuelPrices
 from ..providers.fx import Rates
 from ..providers.weather import WeatherGrid
 from .physics import Cap, SpeedCap
+from .queues import Holidays
 
 # Box and bike carrier makers allow at most this (and recommend driving gently).
 ROOF_LOAD_MAX_KMH = 130.0
@@ -31,6 +32,7 @@ class Ctx:
     # Objective knobs for alternative charging plans (None = the planner's defaults).
     time_value_per_min: float | None = None
     stop_hassle_min: float | None = None
+    holidays: Holidays | None = None  # public and school holidays (queues at peak times)
 
     @cached_property
     def cap(self) -> Cap:

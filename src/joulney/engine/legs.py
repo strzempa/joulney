@@ -507,15 +507,19 @@ def _simulate_ev_leg(
 
     def queue_at(c: Charger, soc_in: float, to_kwh: float, when: datetime) -> QueueRisk | None:
         """The expected wait at a peak time, and a nearby site where queue, detour and charging take less."""
-        pk = peak(when)
+        here_cc = country_at(route, c.route_km)
+        home = ctx.trip.origin.country_code
+        pk = peak(when, here_cc, home, ctx.holidays)
         if pk is None:
             return None
-        level, reason = pk
+        level, reason, whose = pk
         mw = motorway(c)
         wait = queue_minutes(level, c.stalls, mw)
         if wait < SHOW_MIN:
             return None
-        risk = QueueRisk(level, reason, wait, c.stalls, mw)
+        own = whose is None or reason in ("xmas", "friday") or \
+            (whose == (home or "").upper() and (here_cc or whose).upper() == whose)
+        risk = QueueRisk(level, reason, wait, c.stalls, mw, country=None if own else whose)
 
         def total(x: Charger, wait_x: float, a: float, b: float) -> float:
             return wait_x + 2 * x.detour_km / DETOUR_SPEED_KMH * 60 + times.minutes(x.power_kw, 1.0, ev.pct(a),

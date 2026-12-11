@@ -98,6 +98,22 @@ async def _station_snapshot(out: Path) -> int:
     return 0
 
 
+async def _holidays_snapshot(out: Path) -> int:
+    """Public and school holidays (OpenHolidays API) for the queue estimate: this year and the next two."""
+    from datetime import date
+
+    from .providers.holidays import snapshot
+
+    async with Http() as http:
+        data = await snapshot(http, date.today().year)
+    if len(data["countries"]) < 10:
+        print("too few countries answered – not saved", file=sys.stderr)
+        return 1
+    out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    print(f"holidays of {len(data['countries'])} countries -> {out}")
+    return 0
+
+
 async def _market_snapshot(out: Path) -> int:
     """Day-ahead prices of the bidding zones Energy-Charts publishes under CC BY 4.0, last two weeks and the
     next day, hourly – for the web app (the API does not answer browsers from other sites)."""
@@ -176,6 +192,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("subscriptions", help="list charging subscriptions and cards (ids for `subscriptions = [...]`)")
     ms = sub.add_parser("market-snapshot", help="save day-ahead electricity prices (open zones) as JSON (web app)")
     ms.add_argument("out", type=Path)
+    hs = sub.add_parser("holidays-snapshot", help="save public and school holidays (OpenHolidays) as JSON "
+                                                   "(src/joulney/data/holidays.json)")
+    hs.add_argument("out", type=Path)
     ss = sub.add_parser("station-snapshot", help="save Italy's station prices (MIMIT) as JSON tiles (web app)")
     ss.add_argument("out", type=Path, help="folder, e.g. web/data/stations")
     fs = sub.add_parser("fuel-snapshot", help="save EU Oil Bulletin prices as JSON (used by the web app)")
@@ -207,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_station_snapshot(args.out))
     if args.cmd == "market-snapshot":
         return asyncio.run(_market_snapshot(args.out))
+    if args.cmd == "holidays-snapshot":
+        return asyncio.run(_holidays_snapshot(args.out))
     try:
         return asyncio.run(_plan(args))
     except (ConfigError, FileNotFoundError) as err:
