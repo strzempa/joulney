@@ -14,6 +14,7 @@ from .engine.physics import cold_start_kwh
 from .engine.queues import QueueRisk
 from .engine.speed import SpeedAdvice
 from .engine.stay import StayOption, StayResult
+from .engine.wind_time import WindTime
 from .models import EVProfile, ICEProfile, PHEVProfile
 from .planner import ChargingAlternative, PlanResult, VehiclePlan
 
@@ -220,6 +221,10 @@ MSG: dict[str, dict[str, str]] = {
         "wind_calm": "{leg}: wiatr słaby albo boczny – zużycie prawie bez zmian.",
         "wind_head": "w twarz", "wind_tail": "w plecy",
         "wind_item": "{v} {pct} zużycia ({amt})",
+        "wind_time": "   ↳ mniej wiatru: wyjazd {when} zamiast {at} – średnio {w1} zamiast {w0}; {items}{arrive}.",
+        "wind_time_item": "{v} {amt} (~{val})", "wind_time_later": ", na miejscu ok. {h} później",
+        "wind_time_earlier": ", na miejscu ok. {h} wcześniej", "wind_kmh_head": "{w} km/h w twarz",
+        "wind_kmh_tail": "{w} km/h w plecy", "ck_wind": "Rozważ wyjazd {when} zamiast {at} – mniej wiatru w twarz, {val} taniej ({v}).",
         "wind_note": "Wiatr z prognozy Open-Meteo (10 m nad ziemią) względem kierunku jazdy na każdym odcinku; przy aucie jest słabszy, co już uwzględniono w zużyciu, postojach i kosztach.",
         "wind_proxy": "Wiatr nieuwzględniony – wyjazd jest poza 16-dniowym horyzontem prognozy, a wiatr sprzed roku to przypadek. Zostanie wliczony, gdy prognoza będzie dostępna.",
         "sh_title": "Noclegi z ładowarką na miejscu",
@@ -475,6 +480,10 @@ MSG: dict[str, dict[str, str]] = {
         "wind_calm": "{leg}: light or crosswind – consumption hardly changes.",
         "wind_head": "headwind", "wind_tail": "tailwind",
         "wind_item": "{v} {pct} consumption ({amt})",
+        "wind_time": "   ↳ less wind: leave {when} instead of {at} – {w1} instead of {w0} on average; {items}{arrive}.",
+        "wind_time_item": "{v} {amt} (~{val})", "wind_time_later": ", arriving about {h} later",
+        "wind_time_earlier": ", arriving about {h} earlier", "wind_kmh_head": "{w} km/h headwind",
+        "wind_kmh_tail": "{w} km/h tailwind", "ck_wind": "Consider leaving {when} instead of {at} – less headwind, {val} cheaper ({v}).",
         "wind_note": "Wind from the Open-Meteo forecast (10 m above ground) against the direction of travel on every stretch; near the car it is weaker, which is already counted in consumption, stops and costs.",
         "wind_proxy": "Wind not counted – the trip is beyond the 16-day forecast and last year's wind is chance. It will be counted once the forecast covers the trip.",
         "sh_title": "Hotels with a charger where you stay",
@@ -1018,17 +1027,35 @@ def wind_lines(res: PlanResult, f: Fmt) -> list[str]:
                 items.append(f.m("wind_item", v=f.label(p) if len(variants) > 1 else p.vehicle.name,
                                  pct=f"{'+' if pct >= 0 else '−'}{abs(pct):.0f}%",
                                  amt=_signed(f, leg.wind_energy, lambda x, u=unit: f"{f.n(x)}\u00a0{u}")))
+            wt = next((x for x in res.wind_times if x.variant == k and x.leg == i), None)
             if not show:
                 rows.append(f.m("wind_calm", leg=name))
-                continue
-            any_wind = True
-            head = legs[0][1].headwind_kmh
-            rows.append(f.m("wind_leg", leg=name, w=f"{abs(head):.0f}",
-                            dir=f.m("wind_head" if head >= 0 else "wind_tail"), items="; ".join(items)))
+            else:
+                head = legs[0][1].headwind_kmh
+                rows.append(f.m("wind_leg", leg=name, w=f"{abs(head):.0f}",
+                                dir=f.m("wind_head" if head >= 0 else "wind_tail"), items="; ".join(items)))
+            if wt is not None:
+                rows.append(_wind_time_line(wt, f))
+            any_wind = any_wind or show or wt is not None
         if len(variants) > 1:
             out.append(f.m("wind_route", r=f.route(k)))
         out += rows
     return out if any_wind else []
+
+
+def _wind_kmh(w: float, f: Fmt) -> str:
+    return f.m("wind_kmh_head" if w >= 0 else "wind_kmh_tail", w=f"{abs(w):.0f}")
+
+
+def _wind_time_line(wt: WindTime, f: Fmt) -> str:
+    items = "; ".join(f.m("wind_time_item", v=i.vehicle, amt=_signed(f, -i.saved, lambda x, u=i.unit: f"{f.n(x)}\u00a0{u}"),
+                          val=f.money(i.value)) for i in wt.items if i.value > 0)
+    h = f.dur(abs(wt.shift_h) * 60)
+    arrive = f.m("wind_time_later" if wt.shift_h > 0 else "wind_time_earlier", h=h)
+    same = (wt.better_head_kmh >= 0) == (wt.head_kmh >= 0)
+    at = f"{wt.depart:%H:%M}" if wt.depart.date() == wt.better.date() else f.t(wt.depart)
+    return f.m("wind_time", when=f.t(wt.better), at=at, w1=f"{abs(wt.better_head_kmh):.0f}" if same else
+               _wind_kmh(wt.better_head_kmh, f), w0=_wind_kmh(wt.head_kmh, f), items=items, arrive=arrive)
 
 
 def load_lines(res: PlanResult, f: Fmt) -> list[str]:
@@ -1455,6 +1482,11 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
     pts = res.trip.points
     multi = bool(res.trip.stops)
     away = [leg for leg in p.legs if leg is not p.return_leg]
+    wt = next((x for x in res.wind_times if x.variant == p.variant and x.leg == 0), None)
+    mine = next((i for i in wt.items if i.vehicle == v.name and i.value > 0), None) if wt else None
+    if wt is not None and mine is not None:
+        ck["ck_before"].append(f.m("ck_wind", when=f.t(wt.better), at=f.t(wt.depart), val=f.money(mine.value),
+                                   v=f"{f.n(mine.saved)}\u00a0{mine.unit}"))
     if isinstance(v, EVProfile):
         tariff = v.home_tariff
         wins = getattr(tariff, "windows", [])
@@ -1998,6 +2030,10 @@ def to_dict(res: PlanResult, geometry: bool = False) -> dict[str, Any]:
         "night_note": f.m("night_note") if res.nights else None,
         "dest_charging": _dest_dict(res, f),
         "wind_lines": wind_lines(res, f),
+        "wind_times": [{"route": x.variant, "leg": x.leg, "depart": x.depart.isoformat(), "better": x.better.isoformat(),
+                        "headwind_kmh": round(x.head_kmh, 1), "better_headwind_kmh": round(x.better_head_kmh, 1),
+                        "savings": [{"vehicle": i.vehicle, "saved": round(i.saved, 2), "unit": i.unit,
+                                     "value": round(i.value, 2)} for i in x.items]} for x in res.wind_times],
         "load": None if res.trip.load is None else {
             "kind": res.trip.load.kind, "mass_kg": res.trip.load.kg, "cda_m2": res.trip.load.cda,
             "towing": res.trip.load.towing},

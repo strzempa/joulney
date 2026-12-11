@@ -80,8 +80,9 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    country's one level lower abroad. Left for later: community data on known busy sites, live occupancy where an
    operator publishes it openly (AFIR dynamic data sits behind national access points that need an account).
 9. ~~Wind~~ – done: forecast wind against the direction of travel on every stretch, in consumption, stops and
-   costs (drag from each vehicle's speed table), with a per-leg summary; left out beyond the forecast. Left for
-   later: crosswind drag, gusts, a departure time with less wind.
+   costs (drag from each vehicle's speed table), with a per-leg summary; left out beyond the forecast. A departure
+   hour with less headwind (−3 h to +4 h, wind only, valued per vehicle) per leg and in the checklist. Left for
+   later: crosswind drag, gusts.
 10. ~~Export~~ – done: Google Maps links with the stops as waypoints, Apple Maps / Waze links per hop, GPX,
     calendar (.ics), a schedule to send and a plan link that plans the trip when opened. Left for later:
     direct send to a car (Tesla, ABRP), live position sharing.

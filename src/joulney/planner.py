@@ -55,6 +55,7 @@ from .engine.stations import MAX_OFF_HIGHWAY_KM
 from .engine.stay import StayResult, plan_stay
 from .engine.stress import StressResult, stress_test
 from .engine.subscriptions import SubscriptionOffer, owned_plans, subscription_advice, with_plans
+from .engine.wind_time import WindTime, best_departure
 from .geo import resample
 from .http import BaseHttp, FetchError
 from .models import (
@@ -285,6 +286,7 @@ class PlanResult:
     dest_charging: list[DestOption] = field(default_factory=list)  # chargers near the destination, compared
     # vehicle name -> price per kWh at home in the trip currency, and the slots used on a dynamic tariff
     home: dict[str, tuple[float, HomeCharge | None]] = field(default_factory=dict)
+    wind_times: list[WindTime] = field(default_factory=list)  # a departure with less headwind, per route and leg
 
 
     @property
@@ -689,8 +691,36 @@ class Planner:
             if getattr(v, "home_tariff", None) is not None:
                 price, hc = home_price(v, trip.depart, self._now)
                 home[v.name] = (ctx.money(price, v.home_tariff.currency), hc)  # type: ignore[attr-defined]
+        wind_times = [] if "weather_proxy" in warnings else self._wind_times(ctx, infos, plans, home)
         return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
-                          nights, stay_hotels, dest_charging, home)
+                          nights, stay_hotels, dest_charging, home, wind_times)
+
+    def _wind_times(self, ctx: Ctx, infos: dict[str, RouteInfo], plans: list[VehiclePlan],
+                    home: dict[str, tuple[float, HomeCharge | None]]) -> list[WindTime]:
+        """Per route and leg: a departure hour with less headwind, valued at what each vehicle pays for energy
+        on that leg (its stops, else home or the home country's fuel)."""
+        out: list[WindTime] = []
+        for variant, info in infos.items():
+            mine = [p for p in plans if p.variant == variant and p.feasible and not isinstance(p.vehicle, PHEVProfile)]
+            for i, route in enumerate(info.legs):
+                vehicles = []
+                for p in mine:
+                    if i >= len(p.legs):
+                        continue
+                    leg, v = p.legs[i], p.vehicle
+                    bought = [s for s in leg.stops if s.amount > 0]
+                    if bought:
+                        price = sum(s.cost for s in bought) / sum(s.amount for s in bought)
+                    elif isinstance(v, EVProfile):
+                        price = home.get(v.name, (0.0, None))[0] / v.home_charge_efficiency
+                    else:
+                        price = ctx.fuel_price(ctx.trip.origin.country_code, v.fuel)[0]  # type: ignore[union-attr]
+                    vehicles.append((v, leg.energy_used, price))
+                if vehicles:
+                    wt = best_departure(ctx, variant, i, route, mine[0].legs[i].depart, vehicles, self._now)
+                    if wt is not None:
+                        out.append(wt)
+        return out
 
     async def _dest_charging(self, ctx: Ctx, infos: dict[str, RouteInfo], plans: list[VehiclePlan]
                              ) -> list[DestOption]:

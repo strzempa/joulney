@@ -1270,7 +1270,7 @@ function renderResult(r) {
   }
   const wind = r.wind_lines || [];
   $("#windSection").hidden = !wind.length;
-  $("#windLines").innerHTML = wind.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#windLines").innerHTML = wind.map((x) => `<li class="${x.trim().startsWith("↳") ? "sub" : ""}">${esc(x.trim())}</li>`).join("");
   $("#windNote").textContent = r.wind_note || "";
   const load = r.load_lines || [];
   $("#loadSection").hidden = !load.length;

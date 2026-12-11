@@ -39,7 +39,10 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   stretch changes consumption, so stops and costs too: drag goes with the square of the air speed, and each
   vehicle's own speed table gives how much of its consumption is drag (no new vehicle data). A summary per leg,
   e.g. "~14 km/h headwind – ID.4 +7% (+6.3 kWh)". Beyond the 16-day forecast the wind is left out (last
-  year's wind on the same date is chance) and the report says so.
+  year's wind on the same date is chance) and the report says so. When leaving up to 3 h earlier or 4 h later
+  (between 05:00 and 22:00, within the forecast) misses a clear amount of headwind, the leg says so – “less wind:
+  leave Mon 11:00 instead of 07:00 – 5 instead of 45 km/h headwind; Model Y −17.7 kWh (~44 zł), arriving 4 h
+  later” – valued at what each vehicle pays for energy on that leg; the first leg's goes into the checklist.
 - **Roof box, bikes, trailer, caravan** – what the trip carries outside the car has its own air drag and mass
   (a caravan about doubles consumption; two bikes on the roof add a third at motorway speed), so EV range,
   stops and fuel change with it. With a trailer each country's towing speed limits apply (TCS map, May 2026),
