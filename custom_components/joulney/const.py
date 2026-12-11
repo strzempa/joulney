@@ -45,3 +45,4 @@ CONF_IDLE_PRICE = "idle_price_per_minute"
 CONF_IDLE_FREE = "idle_free_hours"
 
 SERVICE_PLAN_TRIP = "plan_trip"
+SERVICE_SEND_TO_CAR = "send_to_car"

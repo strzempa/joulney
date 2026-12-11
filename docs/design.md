@@ -85,3 +85,12 @@ small direction sign with the same white inner border as the verdict sign (an ec
 
 Rejected: a generic stepper of circles and a percentage bar (the default onboarding look); a modal wizard over
 the page (the results column has to stay visible on desktop).
+
+## Send to car (December 2026)
+
+Every stop and the destination in the export list is a quiet text button, "Send to car: …", after the Google,
+Apple and Waze links. It opens the phone's share sheet with the place's name, coordinates and a Google Maps link,
+which the car makers' apps accept. On a computer it copies them instead (or opens the place in Google Maps when
+the clipboard is refused). The hint under the list says to send the first charger first, because navigating to a
+charger is what makes the car warm its battery. No account, no car API: the browser stays the only place the trip
+lives. A direct send of the whole plan goes through Home Assistant, which already holds the car's credentials.

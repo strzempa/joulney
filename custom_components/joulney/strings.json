@@ -188,6 +188,13 @@
         "session_start": "Session start (throttling doesn't help)",
         "charge_complete": "Charging complete"
       }
+    },
+    "car_target": {
+      "options": {
+        "next_stop": "Next stop",
+        "destination": "Destination",
+        "all_stops": "Every stop ahead (Teslemetry)"
+      }
     }
   },
   "services": {
@@ -226,6 +233,36 @@
         "sentry": {
           "name": "Sentry Mode overnight",
           "description": "Sentry Mode overnight"
+        }
+      }
+    },
+    "send_to_car": {
+      "name": "Send to car",
+      "description": "Send a planned trip's next stop (a charger first, so the car warms its battery on the way), its destination or every stop still ahead to a Tesla's navigation (Tesla Fleet or Teslemetry).",
+      "fields": {
+        "trip": {
+          "name": "Trip",
+          "description": "Name of a Joulney trip."
+        },
+        "car": {
+          "name": "Car",
+          "description": "The Tesla from the Tesla Fleet or Teslemetry integration."
+        },
+        "vehicle": {
+          "name": "Joulney vehicle",
+          "description": "Whose plan to send; empty = the cheapest plug-in car's."
+        },
+        "target": {
+          "name": "What to send",
+          "description": "Tesla Fleet takes one place at a time; Teslemetry can take every stop."
+        },
+        "leg": {
+          "name": "Leg",
+          "description": "0 = the way there; empty = the first leg not over yet."
+        },
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "Joulney entry to use (defaults to all)."
         }
       }
     }

@@ -95,6 +95,8 @@ const T = {
     exIcs: "Dodaj do kalendarza (.ics)", exShared: "Skopiowano – wklej w czacie", withNight: "z noclegiem",
     exportHint: "Postoje jako punkty pośrednie. Google Maps otworzy cały odcinek naraz; Apple Mapy i Waze nie przyjmują punktów pośrednich w linku, więc mają link do każdego kolejnego postoju. GPX wgrasz do OsmAnd, Organic Maps, Garmina albo nawigacji w aucie.",
     apple: "Apple Mapy", waze: "Waze", google: "Google Maps",
+    toCar: "Wyślij do auta", toCarLabel: "Wyślij do auta: {name}", toCarCopied: "Skopiowano adres i link",
+    toCarHint: "„Wyślij do auta” otwiera udostępnianie w telefonie: wybierz aplikację auta (Tesla, BMW, Mercedes, VW, Hyundai…) albo mapy. Najpierw wyślij pierwszą ładowarkę – z nawigacją do ładowarki auto samo podgrzeje baterię. Na komputerze przycisk kopiuje adres i link. Z Home Assistant cały plan wyślesz akcją joulney.send_to_car.",
     nights: "Proponuj nocleg po drodze", nightsHint: "Gdy jeden dzień jazdy trwa ponad 9 h albo kończy się po 22:00. Joulney podzieli odcinek na tyle dni, ile trzeba, znajdzie hotele (z ładowarką, gdy jedzie elektryk; inaczej tańsze) i przeliczy podróż z noclegami obok zwykłego planu.",
     breaks: "Przerwy co 2 h jazdy (15 min)", breaksHint: "Tyle i tak zatrzymasz się na kawę czy toaletę. Postój na ładowanie lub tankowanie liczy się jako przerwa, więc porównanie czasu jest uczciwe.",
     minKwHint: "Wolniejsze planer wybierze tylko wtedy, gdy wyraźnie się opłaca. Wpisz 0, żeby traktować wszystkie tak samo.",
@@ -265,6 +267,8 @@ const T = {
     exIcs: "Add to calendar (.ics)", exShared: "Copied – paste it into a chat", withNight: "with a night",
     exportHint: "Stops as waypoints. Google Maps opens a whole leg at once; Apple Maps and Waze take no waypoints in a link, so they get a link to each next stop. Load the GPX into OsmAnd, Organic Maps, a Garmin or the car's navigation.",
     apple: "Apple Maps", waze: "Waze", google: "Google Maps",
+    toCar: "Send to car", toCarLabel: "Send to car: {name}", toCarCopied: "Address and link copied",
+    toCarHint: "“Send to car” opens your phone's share sheet: pick the car's app (Tesla, BMW, Mercedes, VW, Hyundai…) or a maps app. Send the first charger first – navigating to a charger, the car warms its battery by itself. On a computer the button copies the address and link. From Home Assistant the joulney.send_to_car action sends the whole plan.",
     nights: "Suggest a night on the way", nightsHint: "When a day's driving takes over 9 h or ends after 22:00. Joulney cuts the leg into as many days as it takes, finds hotels (with a charger when an EV comes along, otherwise cheaper ones) and plans the trip with the nights next to the usual plan.",
     breaks: "A break every 2 h of driving (15 min)", breaksHint: "You would stop for coffee or the toilet anyway. A charging or fuel stop counts as a break, so the time comparison is fair.",
     minKwHint: "Slower ones are used only when they clearly pay off. Enter 0 to treat all chargers alike.",
@@ -1739,8 +1743,29 @@ async function refreshExport() {
   $("#exportLinks").innerHTML = (lastExport.links || []).map((l) => {
     const g = l.google.map((u, k) => a(u, l.google.length > 1 ? `${t("google")} ${k + 1}/${l.google.length}` : t("google"))).join(" · ");
     const hops = (key) => `${t(key)}: ${l[key].map((h) => a(h.url, h.to)).join(" → ")}`;
-    return `<li><strong>${esc(l.from)} → ${esc(l.to)}</strong><br>${g}<br>${hops("apple")}<br>${hops("waze")}</li>`;
+    const car = (l.car || []).map((c, k) => `<button type="button" class="link to-car" data-leg="${l.leg}" data-k="${k}"
+      aria-label="${esc(t("toCarLabel").replace("{name}", c.name))}">${esc(c.name)}</button>`).join(" → ");
+    return `<li><strong>${esc(l.from)} → ${esc(l.to)}</strong><br>${g}<br>${hops("apple")}<br>${hops("waze")}
+      ${car ? `<br><span class="to-car-row">${esc(t("toCar"))}: ${car}</span>` : ""}</li>`;
   }).join("");
+  $("#toCarHint").hidden = !(lastExport.links || []).some((l) => l.car?.length);
+}
+
+/** One place into the phone's share sheet (the car maker's app or a maps app takes it from there). */
+async function sendToCar(btn) {
+  const leg = (lastExport?.links || []).find((l) => String(l.leg) === btn.dataset.leg);
+  const c = leg?.car?.[Number(btn.dataset.k)];
+  if (!c) return;
+  const text = `${c.name}\n${c.lat}, ${c.lon}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: c.name, text, url: c.maps }); return; } catch (err) { if (err.name === "AbortError") return; }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${c.maps}`);
+    flash(btn, t("toCarCopied"));
+  } catch {
+    window.open(c.maps, "_blank", "noopener");  // no clipboard: the place in Google Maps, shareable from there
+  }
 }
 
 function exportName(ext) {
@@ -1864,6 +1889,7 @@ async function boot() {
   renderSaved();
   $("#exportPlan").addEventListener("change", refreshExport);
   $("#exShare").addEventListener("click", sharePlan);
+  $("#exportLinks").addEventListener("click", (e) => { const b = e.target.closest(".to-car"); if (b) sendToCar(b); });
   $("#exGpx").addEventListener("click", () => download(lastExport?.gpx || "", "application/gpx+xml", exportName("gpx")));
   $("#exIcs").addEventListener("click", () => download(lastExport?.ics || "", "text/calendar", exportName("ics")));
   $("#exLink").addEventListener("click", (e) => { navigator.clipboard?.writeText(tripUrl(lastForm || readForm())); flash(e.target, t("shared")); });

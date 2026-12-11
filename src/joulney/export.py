@@ -165,7 +165,45 @@ def hop_links(leg: LegExport, app: Literal["apple", "waze"]) -> list[tuple[str, 
 def nav_links(legs: list[LegExport]) -> list[dict[str, Any]]:
     return [{"leg": e.index, "from": _short(e.origin), "to": _short(e.destination), "google": google_links(e),
              "apple": [{"to": n, "url": u} for n, u in hop_links(e, "apple")],
-             "waze": [{"to": n, "url": u} for n, u in hop_links(e, "waze")]} for e in legs]
+             "waze": [{"to": n, "url": u} for n, u in hop_links(e, "waze")],
+             "car": [car_target(w) for w in e.nav[1:]]} for e in legs]
+
+
+# ---------------------------------------------------------------- sending to the car
+CarWhat = Literal["next_stop", "destination", "all_stops"]
+
+
+def car_target(w: Waypoint) -> dict[str, Any]:
+    """A place to send to a car's navigation: name, coordinates, and a map link car apps accept when shared."""
+    q = urlencode({"api": "1", "query": _ll(w.lat, w.lon)}, safe=",")
+    return {"kind": w.kind, "name": w.name, "lat": round(w.lat, 6), "lon": round(w.lon, 6),
+            "arrive": w.arrive.isoformat() if w.arrive else None, "maps": f"https://www.google.com/maps/search/?{q}"}
+
+
+def car_points(res: PlanResult, plan: VehiclePlan, what: CarWhat = "next_stop", now: datetime | None = None,
+               leg: int | None = None) -> tuple[LegExport, list[Waypoint]]:
+    """The leg to drive (the given one, else the first not yet over) and what of it to send: the next stop – a
+    charger first, so the car warms its battery on the way – the leg's end, or every stop still ahead."""
+    legs = plan_legs(res, plan)
+    if not legs:
+        raise ValueError("the plan has no legs")
+    e = legs[leg] if leg is not None else next((x for x in legs if now is None or x.arrive > now), legs[-1])
+    ahead = [w for w in e.nav[1:] if now is None or w.arrive is None or w.arrive > now] or e.nav[-1:]
+    if what == "destination":
+        return e, e.nav[-1:]
+    return e, ahead if what == "all_stops" else ahead[:1]
+
+
+def pick_plan(res: PlanResult, vehicle: str | None = None) -> VehiclePlan:
+    """The plan of the named vehicle (its cheapest route), else the cheapest feasible plan of a plug-in car."""
+    plans = [p for p in res.plans if vehicle is None or p.vehicle.name.lower() == vehicle.lower()]
+    if not plans:
+        raise ValueError(f"no plan for {vehicle!r}")
+    if vehicle is None:
+        plugs = [p for p in plans if isinstance(p.vehicle, EVProfile) or hasattr(p.vehicle, "battery_kwh")]
+        plans = plugs or plans
+    ok = [p for p in plans if p.feasible] or plans
+    return min(ok, key=lambda p: p.total_cost)
 
 
 # ---------------------------------------------------------------- schedule text

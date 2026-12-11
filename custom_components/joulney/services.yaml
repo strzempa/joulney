@@ -36,3 +36,41 @@ plan_trip:
     sentry:
       selector:
         boolean:
+
+send_to_car:
+  fields:
+    trip:
+      required: true
+      example: "Berlin"
+      selector:
+        text:
+    car:
+      required: true
+      selector:
+        device:
+          filter:
+            - integration: tesla_fleet
+            - integration: teslemetry
+    vehicle:
+      example: "Model Y"
+      selector:
+        text:
+    target:
+      default: next_stop
+      selector:
+        select:
+          translation_key: car_target
+          options:
+            - next_stop
+            - destination
+            - all_stops
+    leg:
+      selector:
+        number:
+          min: 0
+          max: 20
+          mode: box
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: joulney

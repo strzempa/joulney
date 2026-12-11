@@ -160,7 +160,11 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   6 h of blocking fees (18–22 and 07–09) even though nights are free – and that throttling the car doesn't help.
 - **Checklist** – what to do before leaving, on the road, overnight and before returning.
 - **Home Assistant** – vehicles and trips as config subentries, sensors for cost/time/SoC/verdict, a
-  `joulney.plan_trip` action with a full response, live SoC and electricity price from your entities.
+  `joulney.plan_trip` action with a full response, live SoC and electricity price from your entities, and
+  `joulney.send_to_car` to put the next charger or every stop into a Tesla's navigation.
+- **Send to car** – in the web app every stop and the destination open the phone's share sheet: pick the car
+  maker's app (Tesla, BMW, Mercedes, VW, Hyundai…) or a maps app. Send the first charger first, so the car warms
+  its battery on the way.
 
 ## Use it in the browser
 
@@ -238,6 +242,9 @@ Install via HACS as a custom repository (`https://github.com/strzempa/joulney`, 
    Each trip gets sensors: recommended vehicle, savings, and per vehicle total cost, total time, arrival SoC
    and morning SoC (full strategy & checklist in attributes). Refreshed hourly as forecasts change.
 4. Automations/scripts: `joulney.plan_trip` returns the whole plan as response data.
+   `joulney.send_to_car` sends a trip's next stop (a charger first, so the car preconditions its battery), its
+   destination or every stop still ahead to a Tesla from the Tesla Fleet or Teslemetry integration. Tesla Fleet
+   takes one place at a time; Teslemetry takes every stop in order.
 5. Dashboard: **Add card → Joulney trip** (it ships with the integration, no extra resource to add) and pick the
    trip's *Recommendation* sensor. One lane per car and route: total cost, time and stops, with the cheapest and
    fastest marked and the verdict above. Tap it for the sensor's details. In YAML:
@@ -257,6 +264,14 @@ data:
   depart: "2026-12-12 08:00"
   return_depart: "2026-12-13 10:00"
 response_variable: plan
+```
+
+```yaml
+action: joulney.send_to_car
+data:
+  trip: Berlin            # the trip's name in Joulney
+  car: <device id>        # the Tesla from Tesla Fleet or Teslemetry
+  target: next_stop       # next_stop | destination | all_stops (Teslemetry only)
 ```
 
 ## Development

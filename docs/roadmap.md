@@ -84,8 +84,10 @@ Ideas from EV drivers' questions (forums, trip reports) – see the research of 
    hour with less headwind (−3 h to +4 h, wind only, valued per vehicle) per leg and in the checklist. Left for
    later: crosswind drag, gusts.
 10. ~~Export~~ – done: Google Maps links with the stops as waypoints, Apple Maps / Waze links per hop, GPX,
-    calendar (.ics), a schedule to send and a plan link that plans the trip when opened. Left for later:
-    direct send to a car (Tesla, ABRP), live position sharing.
+    calendar (.ics), a schedule to send and a plan link that plans the trip when opened. Send to car: each stop
+    into the phone's share sheet (the car maker's app takes it from there) and `joulney.send_to_car` in Home
+    Assistant (Tesla Fleet: one place, Teslemetry: every stop). Left for later: ABRP (its links take no
+    waypoints), live position sharing.
 
 Later:
 

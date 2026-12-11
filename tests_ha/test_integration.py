@@ -121,3 +121,60 @@ async def test_price_sensor_with_tomorrow(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.flat", "0.9", {"unit_of_measurement": "PLN/kWh"})
     entry = MockConfigEntry(domain=DOMAIN, data={**HOME, "home_price_entity": "sensor.flat"})
     assert home_tariff(hass, entry) == 0.9
+
+
+async def test_send_to_car(hass: HomeAssistant) -> None:
+    from homeassistant.exceptions import ServiceValidationError
+    from homeassistant.helpers import device_registry as dr
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Joulney", data=HOME,
+        subentries_data=[
+            ConfigSubentryData(data=VEHICLE, subentry_type="vehicle", title="Model Y", unique_id=None),
+            ConfigSubentryData(data=ICE, subentry_type="vehicle", title="Octavia", unique_id=None),
+            ConfigSubentryData(data=TRIP, subentry_type="trip", title="Berlin", unique_id=None),
+        ],
+    )
+    entry.add_to_hass(hass)
+    cars = {}
+    for domain in ("teslemetry", "tesla_fleet"):
+        car_entry = MockConfigEntry(domain=domain, title=domain)
+        car_entry.add_to_hass(hass)
+        cars[domain] = dr.async_get(hass).async_get_or_create(
+            config_entry_id=car_entry.entry_id, identifiers={(domain, "VIN1")}, name="Model Y").id
+    calls: list[tuple[str, dict]] = []
+
+    async def record(call) -> None:
+        calls.append((f"{call.domain}.{call.service}", dict(call.data)))
+
+    hass.services.async_register("teslemetry", "navigation_gps_request", record)
+    hass.services.async_register("tesla_fleet", "navigate_to_coordinates", record)
+    with patch(PATCH, new=fake_plan):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        # every stop of the way there, in order (Teslemetry takes several)
+        resp = await hass.services.async_call(
+            DOMAIN, "send_to_car", {"trip": "berlin", "car": cars["teslemetry"], "target": "all_stops", "leg": 0},
+            blocking=True, return_response=True)
+        assert resp["vehicle"] == "Model Y" and resp["service"] == "teslemetry.navigation_gps_request"
+        assert [c[1]["order"] for c in calls] == list(range(1, len(resp["sent"]) + 1)) and len(calls) >= 2
+        assert resp["sent"][0]["kind"] == "charge" and resp["sent"][-1]["kind"] == "end"
+        assert calls[0][1]["gps"] == {"latitude": resp["sent"][0]["lat"], "longitude": resp["sent"][0]["lon"]}
+
+        # Tesla Fleet: one place, the next charger
+        calls.clear()
+        resp = await hass.services.async_call(
+            DOMAIN, "send_to_car", {"trip": "Berlin", "car": cars["tesla_fleet"], "leg": 0},
+            blocking=True, return_response=True)
+        assert len(calls) == 1 and calls[0][0] == "tesla_fleet.navigate_to_coordinates" and "order" not in calls[0][1]
+        assert resp["sent"][0]["kind"] == "charge"
+        try:
+            await hass.services.async_call(
+                DOMAIN, "send_to_car", {"trip": "Berlin", "car": cars["tesla_fleet"], "target": "all_stops"},
+                blocking=True)
+            raise AssertionError("Tesla Fleet cannot take every stop")
+        except ServiceValidationError:
+            pass
+
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -450,3 +450,6 @@ table.sp .sp-tag { display: block; }
 .pin-stop span { background: #e0a100; border-color: #22262b; }
 .leaflet-marker-icon.pin:focus-visible span { outline: 3px solid #1f4fa3; outline-offset: 2px; }
 @media (max-width: 520px) { .pick-map { height: 200px; } }
+
+/* send a place to the car: inline links in the export list */
+.to-car-row .to-car { min-height: 0; padding: .1rem 0; }

@@ -188,6 +188,13 @@
         "session_start": "Startu sesji (ograniczenie mocy nie pomaga)",
         "charge_complete": "Zakończenia ładowania"
       }
+    },
+    "car_target": {
+      "options": {
+        "next_stop": "Następny postój",
+        "destination": "Cel",
+        "all_stops": "Wszystkie postoje (Teslemetry)"
+      }
     }
   },
   "services": {
@@ -226,6 +233,36 @@
         "sentry": {
           "name": "Tryb Wartownika w nocy",
           "description": "Tryb Wartownika w nocy"
+        }
+      }
+    },
+    "send_to_car": {
+      "name": "Wyślij do auta",
+      "description": "Wysyła do nawigacji Tesli (Tesla Fleet albo Teslemetry) następny postój zaplanowanej podróży (najpierw ładowarkę – auto podgrzeje baterię po drodze), jej cel albo wszystkie postoje przed Tobą.",
+      "fields": {
+        "trip": {
+          "name": "Podróż",
+          "description": "Nazwa podróży w Joulney."
+        },
+        "car": {
+          "name": "Auto",
+          "description": "Tesla z integracji Tesla Fleet albo Teslemetry."
+        },
+        "vehicle": {
+          "name": "Auto w Joulney",
+          "description": "Czyj plan wysłać; puste = najtańszego auta z wtyczką."
+        },
+        "target": {
+          "name": "Co wysłać",
+          "description": "Tesla Fleet przyjmuje jedno miejsce naraz; Teslemetry może przyjąć wszystkie postoje."
+        },
+        "leg": {
+          "name": "Odcinek",
+          "description": "0 = tam; puste = pierwszy odcinek, który jeszcze trwa."
+        },
+        "config_entry_id": {
+          "name": "Wpis konfiguracji",
+          "description": "Którego wpisu Joulney użyć (domyślnie wszystkich)."
         }
       }
     }
