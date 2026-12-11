@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from .engine.breaks import apply_breaks
 from .engine.context import Ctx
+from .engine.home import HomeCharge, home_price
 from .engine.legs import (
     STOP_HASSLE_MIN,
     LegResult,
@@ -71,9 +72,15 @@ from .providers.chargers import Overpass
 from .providers.community import DEFAULT_BASE_URL, CommunityData, TollEstimate, bundled
 from .providers.eipa import EipaStations
 from .providers.eipa import merge as eipa_merge
-from .providers.electricity import PSE
+from .providers.electricity import (
+    DEFAULT_ADDER_EUR,
+    PSE,
+    VAT,
+    EnergyCharts,
+    zone_for,
+)
 from .providers.fuel import FuelPrices, OilBulletin
-from .providers.fx import NBP
+from .providers.fx import NBP, Rates
 from .providers.geocoding import Nominatim
 from .providers.hotels import STAY_SHOWN, Hotel, hotels_along, hotels_near, room_price_eur
 from .providers.routing import VALHALLA, Route, Segment, Valhalla
@@ -275,6 +282,8 @@ class PlanResult:
     nights: list[NightOption] = field(default_factory=list)  # the trip with a night on the way, if worth it
     stay_hotels: list[StayHotels] = field(default_factory=list)  # hotels with a charger where the trip stays
     dest_charging: list[DestOption] = field(default_factory=list)  # chargers near the destination, compared
+    # vehicle name -> price per kWh at home in the trip currency, and the slots used on a dynamic tariff
+    home: dict[str, tuple[float, HomeCharge | None]] = field(default_factory=dict)
 
 
     @property
@@ -301,6 +310,9 @@ class Planner:
     tankerkoenig_key: the user's own Tankerkönig API key (station prices in Germany); None = national average.
     """
 
+    _now: datetime | None = None  # when planning started (cheapest home-charging hours still ahead)
+    electricity_src: list[str] = []  # noqa: RUF012 – replaced per plan
+
     def __init__(
         self,
         http: BaseHttp,
@@ -311,6 +323,7 @@ class Planner:
         eipa_snapshot_url: str | None = None,
         station_snapshot_url: str | None = None,
         tankerkoenig_key: str | None = None,
+        market_snapshot_url: str | None = None,
     ) -> None:
         self.http = http
         self.eipa_snapshot_url = eipa_snapshot_url
@@ -324,6 +337,8 @@ class Planner:
         self.fuel = OilBulletin(http)
         self.stations = FuelStationPrices(http, station_snapshot_url, tankerkoenig_key or None)
         self.pse = PSE(http)
+        self.market = EnergyCharts(http, market_snapshot_url)
+        self.electricity_src: list[str] = []
         self.overpass = Overpass(http)
         self.community = CommunityData(http, community_base_url)
         self.subscription_data: dict | None = None  # loaded in plan(); bundled copy when planning directly
@@ -463,16 +478,52 @@ class Planner:
             km += ASSUMED_CHARGER_SPACING_KM
         return assumed, True
 
-    async def _fill_dynamic_tariffs(self, trip: Trip, tz: ZoneInfo) -> None:
+    async def _fill_dynamic_tariffs(self, trip: Trip, tz: ZoneInfo, rates: Rates, warnings: list[str]) -> None:
+        """Day-ahead prices for every home tariff that follows the market: Poland from PSE (RCE, what Polish
+        dynamic tariffs use), elsewhere the bidding zone's price from Energy-Charts; plus the user's adder
+        (grid fees and margin) and VAT."""
         days = sorted({(trip.depart + timedelta(days=d)).date() for d in range(-1, 3)}
                       | {(t + timedelta(days=d)).date() for t in trip.departures[1:] for d in (0, 1)})
+        o = trip.origin
+        self.electricity_src = []
         for v in trip.vehicles:
             t = getattr(v, "home_tariff", None)
-            if isinstance(t, DynamicTariff) and t.provider == "pse" and not t.series:
+            if not isinstance(t, DynamicTariff) or t.series:
+                if isinstance(t, DynamicTariff) and t.provider == "series":
+                    self.electricity_src.append(t.label or "price sensor")
+                continue
+            zone = t.zone or zone_for(o.country_code, o.lat, o.lon)
+            if t.provider == "market" and zone == "PL":
+                t.provider = "pse"
+                if t.currency != "PLN" and "adder" in t.params:
+                    t.params["adder"] = rates.convert(t.params["adder"], t.currency, "PLN")
+                t.currency = "PLN"
+            if t.provider == "pse":
                 live = await self.pse.dynamic_tariff(
                     days, adder_pln_kwh=t.params.get("adder", 0.45), vat=t.params.get("vat", 0.23), tz=tz
                 )
                 t.series, t.fallback = live.series, live.fallback
+                self.electricity_src.append("PSE RCE")
+                continue
+            vat = t.params.get("vat", VAT.get((o.country_code or "").upper(), 0.20))
+            adder = t.params.get("adder", rates.convert(DEFAULT_ADDER_EUR, "EUR", t.currency))
+            eur = rates.convert(1.0, "EUR", t.currency)
+            t.fallback = (0.10 * eur + adder) * (1 + vat)  # a typical European day-ahead average
+            if zone is None:
+                warnings.append(f"market_zone_unknown:{o.country_code or '?'}")
+                continue
+            t.zone = zone
+            start = min(datetime.now(tz).date(), trip.depart.date()) - timedelta(days=8)
+            end = max(datetime.now(tz).date(), trip.depart.date()) + timedelta(days=1)
+            try:
+                raw, src = await self.market.eur_mwh(zone, start, end)
+            except FetchError as err:
+                _LOGGER.debug("day-ahead prices for %s failed: %s", zone, err)
+                warnings.append(f"market_prices_missing:{zone}")
+                continue
+            t.series = {k.astimezone(tz): (x / 1000 * eur + adder) * (1 + vat) for k, x in raw.items()}
+            t.fallback = sum(t.series.values()) / len(t.series)
+            self.electricity_src.append(src)
 
     async def _fuel_prices(self) -> FuelPrices:
         if self.fuel_snapshot_url:
@@ -529,7 +580,8 @@ class Planner:
             if has_ice else []
         if "weather_proxy" in weather.notes:
             warnings.append("weather_proxy")
-        await self._fill_dynamic_tariffs(trip, tz)
+        self._now = datetime.now(tz)
+        await self._fill_dynamic_tariffs(trip, tz, rates, warnings)
         ctx = Ctx(trip, weather, rates, fuel)
 
         infos: dict[str, RouteInfo] = {}
@@ -612,8 +664,8 @@ class Planner:
             sources["chargers"] = "OpenStreetMap Overpass" + (
                 f" + EIPA (UDT) {(self.eipa.generated or '')[:10]}".rstrip() if self.eipa else "")
             sources["charging_prices"] = self.community.origin.get("charging_tariffs.json", "bundled")
-        if any(isinstance(getattr(v, "home_tariff", None), DynamicTariff) for v in trip.vehicles):
-            sources["electricity"] = "PSE RCE"
+        if self.electricity_src:
+            sources["electricity"] = ", ".join(dict.fromkeys(self.electricity_src))
         fuel_prices: dict[str, dict[str, float]] = {}
         if fuel is not None:
             for info in infos.values():
@@ -625,8 +677,13 @@ class Planner:
                                 fuel_prices.setdefault(cc, {})[v.fuel] = price
         if nights or stay_hotels:
             sources["hotels"] = "OpenStreetMap Overpass"
+        home: dict[str, tuple[float, HomeCharge | None]] = {}
+        for v in trip.vehicles:
+            if getattr(v, "home_tariff", None) is not None:
+                price, hc = home_price(v, trip.depart, self._now)
+                home[v.name] = (ctx.money(price, v.home_tariff.currency), hc)  # type: ignore[attr-defined]
         return PlanResult(trip, infos, plans, sources, list(dict.fromkeys(warnings)), datetime.now(tz), fuel_prices,
-                          nights, stay_hotels, dest_charging)
+                          nights, stay_hotels, dest_charging, home)
 
     async def _dest_charging(self, ctx: Ctx, infos: dict[str, RouteInfo], plans: list[VehiclePlan]
                              ) -> list[DestOption]:
@@ -822,7 +879,7 @@ class Planner:
 
     # ------------------------------------------------------------------ vehicles
     def _home_price(self, ctx: Ctx, ev: EVProfile) -> float:
-        return ctx.money(ev.home_tariff.cheapest_price(), ev.home_tariff.currency)
+        return ctx.money(home_price(ev, ctx.trip.depart, self._now)[0], ev.home_tariff.currency)
 
     def _plan_ev(self, ctx: Ctx, ev: EVProfile, info: RouteInfo, extras: bool = True) -> VehiclePlan:
         """Every leg with its charging stops and every stay with its charging decision, chosen together: how
@@ -996,7 +1053,7 @@ class Planner:
         ev = phev.ev_view()
         vot = time_value_per_min(ctx)
         hassle = STOP_HASSLE_MIN if ctx.stop_hassle_min is None else ctx.stop_hassle_min
-        home_e = ctx.money(phev.home_tariff.cheapest_price(), phev.home_tariff.currency)
+        home_e = ctx.money(home_price(phev, trip.depart, self._now)[0], phev.home_tariff.currency)
         home_fuel = phev.home_fuel_price if phev.home_fuel_price is not None else \
             ctx.fuel_price(trip.origin.country_code, phev.fuel)[0]
         built = [phev_segments(ctx, phev, r, deps[i], i) for i, r in enumerate(info.legs)]

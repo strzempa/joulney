@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from joulney.presets import PRESETS
 
@@ -58,10 +59,57 @@ def _state_float(hass: HomeAssistant, entity_id: str | None) -> float | None:
         return None
 
 
+# Price sensors that carry today's and tomorrow's prices as attributes: Nord Pool (raw_today/raw_tomorrow),
+# ENTSO-e (prices_today/prices_tomorrow/prices), EPEX Spot (data), and similar.
+SERIES_ATTRS = ("raw_today", "raw_tomorrow", "prices_today", "prices_tomorrow", "prices", "data", "forecast")
+TIME_KEYS = ("start", "start_time", "time", "startsAt", "from")
+PRICE_KEYS = ("value", "price", "price_per_kwh", "total", "price_eur_per_mwh")
+
+
+def price_series(hass: HomeAssistant, entity_id: str) -> dict[str, Any] | None:
+    """The sensor's hourly / quarter-hourly prices as a "series" tariff, when it publishes them."""
+    st = hass.states.get(entity_id)
+    if st is None:
+        return None
+    unit = str(st.attributes.get("unit_of_measurement") or st.attributes.get("unit") or "")
+    per_mwh = "mwh" in unit.lower()
+    prices: dict[str, float] = {}
+    for attr in SERIES_ATTRS:
+        rows = st.attributes.get(attr)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            t = next((row[k] for k in TIME_KEYS if row.get(k) is not None), None)
+            key = next((k for k in PRICE_KEYS if row.get(k) is not None), None)
+            if t is None or key is None:
+                continue
+            try:
+                when = t if isinstance(t, datetime) else datetime.fromisoformat(str(t))
+                value = float(row[key]) / (1000 if per_mwh or "mwh" in key else 1)
+            except (TypeError, ValueError):
+                continue
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=dt_util.get_default_time_zone())
+            prices[when.isoformat()] = value
+    if len(prices) < 4:
+        return None
+    cur = unit.split("/")[0].strip().upper()
+    out: dict[str, Any] = {"source": "series", "prices": sorted(prices.items()),
+                           "label": st.attributes.get("friendly_name") or entity_id}
+    if len(cur) == 3 and cur.isalpha():
+        out["currency"] = cur
+    return out
+
+
 def home_tariff(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any] | float:
     data = {**entry.data, **entry.options}
     entity = data.get(CONF_HOME_PRICE_ENTITY)
     if entity:
+        series = price_series(hass, entity)
+        if series is not None:
+            return series
         current = _state_float(hass, entity)
         if current is not None:
             return current

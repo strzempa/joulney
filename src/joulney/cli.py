@@ -98,6 +98,42 @@ async def _station_snapshot(out: Path) -> int:
     return 0
 
 
+async def _market_snapshot(out: Path) -> int:
+    """Day-ahead prices of the bidding zones Energy-Charts publishes under CC BY 4.0, last two weeks and the
+    next day, hourly – for the web app (the API does not answer browsers from other sites)."""
+    from datetime import UTC, datetime, timedelta
+
+    from .providers.electricity import ENERGY_CHARTS, OPEN_ZONES, SNAPSHOT_DAYS, parse_energy_charts, to_snapshot
+
+    today = datetime.now(UTC).date()
+    zones: dict[str, dict] = {}
+    async with Http() as http:
+        for i, zone in enumerate(OPEN_ZONES):
+            if i:
+                await asyncio.sleep(10)  # the API allows only a few requests a minute
+            try:
+                start, end = today - timedelta(days=SNAPSHOT_DAYS), today + timedelta(days=2)
+                data = await http.get_json(ENERGY_CHARTS, {"bzn": zone, "start": start.isoformat(),
+                                                           "end": end.isoformat()}, ttl=0)
+            except FetchError as err:
+                print(f"{zone}: {err}", file=sys.stderr)
+                continue
+            if not str(data.get("license_info", "")).startswith("CC BY"):
+                print(f"{zone}: not openly licensed any more – left out", file=sys.stderr)
+                continue
+            zones[zone] = to_snapshot(parse_energy_charts(data))
+    if len(zones) < len(OPEN_ZONES) // 2:
+        print(f"only {len(zones)} zones – keeping the old snapshot", file=sys.stderr)
+        return 1
+    last = max(datetime.fromtimestamp(z["start"] + z["step"] * (len(z["eur_mwh"]) - 1), UTC) for z in zones.values())
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"schema": 1, "date": f"{today}", "until": last.isoformat(),
+                               "source": "Energy-Charts (Fraunhofer ISE), CC BY 4.0, data: SMARD.de / ENTSO-E",
+                               "zones": zones}, separators=(",", ":")))
+    print(f"day-ahead prices for {len(zones)} zones until {last:%Y-%m-%d %H:%M} UTC -> {out}")
+    return 0
+
+
 def _eipa_snapshot(out: Path, from_dir: Path | None) -> int:
     if from_dir is not None:
         raw = {name: json.loads((from_dir / f"{name}.json").read_text("utf-8")) for name in eipa.FILES}
@@ -137,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="folder of station price copies (Italy); empty string = national average there. "
                         "Germany: set TANKERKOENIG_API_KEY to your own free key")
     sub.add_parser("presets", help="list vehicle presets")
+    ms = sub.add_parser("market-snapshot", help="save day-ahead electricity prices (open zones) as JSON (web app)")
+    ms.add_argument("out", type=Path)
     ss = sub.add_parser("station-snapshot", help="save Italy's station prices (MIMIT) as JSON tiles (web app)")
     ss.add_argument("out", type=Path, help="folder, e.g. web/data/stations")
     fs = sub.add_parser("fuel-snapshot", help="save EU Oil Bulletin prices as JSON (used by the web app)")
@@ -158,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
         return _eipa_snapshot(args.out, args.from_dir)
     if args.cmd == "station-snapshot":
         return asyncio.run(_station_snapshot(args.out))
+    if args.cmd == "market-snapshot":
+        return asyncio.run(_market_snapshot(args.out))
     try:
         return asyncio.run(_plan(args))
     except (ConfigError, FileNotFoundError) as err:

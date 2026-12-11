@@ -18,8 +18,14 @@ PYEOF
 "$PY" -m joulney.cli fuel-snapshot web/data/fuel.json
 # Polish charger register (power + ad-hoc prices); skipped without EIPA_URL_TEMPLATE. A failed download must
 # not block the deploy – the planner then falls back to OpenStreetMap.
-"$PY" -m joulney.cli eipa-snapshot web/data/eipa.json || echo "EIPA snapshot failed – deploying without it" >&2
+if [ -n "${REUSE_EIPA_FROM:-}" ] && curl -fsSL "$REUSE_EIPA_FROM" -o web/data/eipa.json; then
+  echo "EIPA snapshot reused from $REUSE_EIPA_FROM"
+else
+  "$PY" -m joulney.cli eipa-snapshot web/data/eipa.json || echo "EIPA snapshot failed – deploying without it" >&2
+fi
 # Italian station prices (the ministry's files cannot be read from a browser); without them Italy uses the
 # national average.
 "$PY" -m joulney.cli station-snapshot web/data/stations || echo "Station snapshot failed – deploying without it" >&2
+# Day-ahead electricity prices (dynamic home tariffs outside Poland); Energy-Charts does not answer browsers.
+"$PY" -m joulney.cli market-snapshot web/data/market.json || echo "Market price snapshot failed – deploying without it" >&2
 echo "web/ ready: $WHEEL"

@@ -83,12 +83,13 @@ def presets_json() -> str:
 
 async def plan_json(config: str, progress: Callable[[str], Any] | None = None,
                     fuel_snapshot_url: str | None = None, eipa_snapshot_url: str | None = None,
-                    station_snapshot_url: str | None = None, tankerkoenig_key: str | None = None) -> str:
+                    station_snapshot_url: str | None = None, tankerkoenig_key: str | None = None,
+                    market_snapshot_url: str | None = None) -> str:
     """config: JSON with the same structure as a trip TOML file. Returns the report as JSON (+ text)."""
     trip = trip_from_dict(json.loads(config))
     planner = Planner(BrowserHttp(), progress=progress, fuel_snapshot_url=fuel_snapshot_url,
                       eipa_snapshot_url=eipa_snapshot_url, station_snapshot_url=station_snapshot_url,
-                      tankerkoenig_key=tankerkoenig_key)
+                      tankerkoenig_key=tankerkoenig_key, market_snapshot_url=market_snapshot_url)
     res = await planner.plan(trip)
     global _last
     _last = res

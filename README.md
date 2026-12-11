@@ -50,6 +50,14 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   unless you come back the same day, and stops left on a later day) up to five hotels within 5 km with a
   charging station next to them (OpenStreetMap), the closest first. Add the one you pick as the destination
   charger and the plan counts charging overnight.
+- **Dynamic home tariff** – with a tariff that follows the day-ahead market (Tibber, Octopus Agile,
+  Pstryk…) the car charges at home in the cheapest hours of the day before you leave: the plan prices that
+  energy at their average, not at a flat rate, and the checklist names the hours (e.g. “Fri 01:00–05:00,
+  0.31 €/kWh on average”). Prices are the origin's bidding zone (countries split into zones by rough borders:
+  Denmark, Sweden, Norway, Italy) plus your fees and margin per kWh and the country's VAT; Poland uses PSE's RCE,
+  which Polish dynamic tariffs follow. Tomorrow's prices are published around 13:00 CET – before that, and for
+  later departures, the typical day of the last week. In Home Assistant a price sensor that carries the day's
+  prices (Nord Pool, ENTSO-e, EPEX Spot integrations) is used hour by hour.
 - **Cheaper hours at public chargers** – operators' time-of-day prices from community data (e.g. Budimex
   Mobility's night tariff on working days, Tesla's off-peak) are charged at the moment you plug in; the stop
   says when it already uses the cheaper hours, or when they start within the hour and whether waiting pays.
@@ -166,6 +174,7 @@ Everything is fetched at runtime; nothing is hard-coded in the engine.
 | Fuel prices at each station (AT, FR, IT, DE) | **E-Control** Spritpreisrechner, **prix-carburants** (data.economie.gouv.fr), **MIMIT** Osservaprezzi carburanti (IODL 2.0, daily copy), **Tankerkönig** (MTS-K, CC BY 4.0) | Germany: your own free key |
 | Exchange rates | **NBP** table A | no |
 | Dynamic electricity price (PL) | **PSE RCE** (15-min market price) + your adders | no |
+| Day-ahead electricity prices (other countries) | **[Energy-Charts](https://energy-charts.info)** (Fraunhofer ISE; ENTSO-E / SMARD data) – the web app reads a copy of the 14 zones published under CC BY 4.0, refreshed after the midday auction; the CLI and Home Assistant ask for any zone | no |
 | Fast chargers along the route | OpenStreetMap **Overpass** (all mirrors at once, merged) | no |
 | Polish chargers: registered power and ad-hoc prices | **EIPA** register (Urząd Dozoru Technicznego), as a daily snapshot | free account |
 | Tolls, vignettes, charging price hints | community files in this repo (`src/joulney/data/*.json`), fetched from GitHub with a bundled fallback | no |
@@ -189,7 +198,8 @@ uv venv && uv pip install -e '.[dev]'
 A trip file is plain TOML – see [examples/poznan-berlin-winter.toml](examples/poznan-berlin-winter.toml):
 origin/destination (address or lat/lon), departure and return times, route variants, the stay (parking,
 Sentry, destination chargers with tariffs and idle-fee rules) and vehicles (presets or full profiles:
-battery, consumption table per speed, charging curve, AC limit, home tariff with time windows or PSE dynamic;
+battery, consumption table per speed, charging curve, AC limit, home tariff with time windows or day-ahead prices –
+`home_tariff = { source = "market", adder = 0.15 }`, optionally `zone`, `vat`, `currency`;
 plug-in hybrids with `type = "phev"` and `charging = ["home", "dest_ac", "dest_dc", "route_dc"]`).
 
 ## Home Assistant

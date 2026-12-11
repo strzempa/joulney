@@ -79,6 +79,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_return": "Przed powrotem",
         "ck_charge_home": "Naładuj do {soc:.0f}% w najtańszym oknie taryfy domowej ({win}, {price}/kWh).",
         "ck_charge_home_flat": "Naładuj do {soc:.0f}% w domu ({price}/kWh).",
+        "ck_charge_home_dyn": "Naładuj do {soc:.0f}% w domu w najtańszych godzinach: {runs} – średnio {price}/kWh (cena giełdowa + opłaty).",
+        "ck_charge_home_dyn_typ": "Naładuj do {soc:.0f}% w domu w najtańszych godzinach; na typowy dzień z ostatniego tygodnia to {runs}, średnio {price}/kWh. Ceny na kolejny dzień giełda podaje ok. 13:00 – wtedy sprawdź godziny.",
+        "w_market_prices_missing": "Nie udało się pobrać cen giełdowych prądu dla strefy {zone} – ładowanie w domu liczę po typowej cenie, wpisz stałą cenę, jeśli ją znasz.",
+        "w_market_zone_unknown": "Dla kraju {cc} nie znam strefy cenowej giełdy prądu – ładowanie w domu liczę po typowej cenie; wpisz stałą cenę albo podaj strefę (zone).",
         "ck_precond_home": "Rozgrzej kabinę i baterię na kablu 20–30 min przed wyjazdem (na zewnątrz {temp}).",
         "ck_nav_charger": "Ustaw ładowarkę jako cel w nawigacji auta – bateria sama się przygotuje do szybkiego ładowania.",
         "ck_stop": "Postój: {name} – do {b:.0f}%.",
@@ -324,6 +328,10 @@ MSG: dict[str, dict[str, str]] = {
         "ck_before": "Before departure", "ck_route": "On the road", "ck_night": "Overnight", "ck_return": "Before returning",
         "ck_charge_home": "Charge to {soc:.0f}% in the cheapest home window ({win}, {price}/kWh).",
         "ck_charge_home_flat": "Charge to {soc:.0f}% at home ({price}/kWh).",
+        "ck_charge_home_dyn": "Charge to {soc:.0f}% at home in the cheapest hours: {runs} – {price}/kWh on average (market price + fees).",
+        "ck_charge_home_dyn_typ": "Charge to {soc:.0f}% at home in the cheapest hours; on a typical day of the last week that is {runs}, {price}/kWh on average. The market publishes the next day's prices around 13:00 – check the hours then.",
+        "w_market_prices_missing": "Could not get day-ahead electricity prices for zone {zone} – home charging uses a typical price; enter a fixed price if you know it.",
+        "w_market_zone_unknown": "No day-ahead price zone known for {cc} – home charging uses a typical price; enter a fixed price or set the zone.",
         "ck_precond_home": "Pre-heat cabin and battery while plugged in 20–30 min before leaving ({temp} outside).",
         "ck_nav_charger": "Navigate to the charger in the car so the battery preconditions for fast charging.",
         "ck_stop": "Stop: {name} – to {b:.0f}%.",
@@ -1426,13 +1434,17 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
     if isinstance(v, EVProfile):
         tariff = v.home_tariff
         wins = getattr(tariff, "windows", [])
-        if wins:
+        hp, hc = res.home.get(v.name, (None, None))
+        if hc is not None and hp is not None:
+            ck["ck_before"].append(f.m("ck_charge_home_dyn" if hc.live else "ck_charge_home_dyn_typ",
+                                       soc=v.start_soc_pct, runs=_runs_text(hc, f), price=f.money(hp)))
+        elif wins:
             cheapest = min(wins, key=lambda w: w[1])
             ck["ck_before"].append(f.m("ck_charge_home", soc=v.start_soc_pct, win=str(cheapest[0]),
                                        price=f.money(cheapest[1])))
         else:
             ck["ck_before"].append(f.m("ck_charge_home_flat", soc=v.start_soc_pct,
-                                       price=f.money(tariff.cheapest_price())))
+                                       price=f.money(hp if hp is not None else tariff.cheapest_price())))
         if p.outbound.min_temp_c < 8:
             ck["ck_before"].append(f.m("ck_precond_home", temp=f.temp(p.outbound.min_temp_c)))
         if any(leg.stops for leg in away) and p.outbound.avg_temp_c < 15:
@@ -1475,8 +1487,12 @@ def checklist(p: VehiclePlan, res: PlanResult, f: Fmt) -> dict[str, list[str]]:
         assert isinstance(v, ICEProfile)
         if isinstance(v, PHEVProfile) and p.phev is not None:
             if "home" in p.phev.charging:
-                ck["ck_before"].append(f.m("ck_phev_home", soc=v.start_soc_pct, price=f.money(
-                    v.home_tariff.cheapest_price())))
+                hp, hc = res.home.get(v.name, (v.home_tariff.cheapest_price(), None))
+                if hc is not None:
+                    ck["ck_before"].append(f.m("ck_charge_home_dyn" if hc.live else "ck_charge_home_dyn_typ",
+                                               soc=v.start_soc_pct, runs=_runs_text(hc, f), price=f.money(hp)))
+                else:
+                    ck["ck_before"].append(f.m("ck_phev_home", soc=v.start_soc_pct, price=f.money(hp)))
             if any(len([m for m in leg.phev.modes if m.ev]) > 1 or (leg.phev.modes and not leg.phev.modes[0].ev
                                                                      and any(m.ev for m in leg.phev.modes))
                    for leg in p.legs if leg.phev is not None):
@@ -1513,6 +1529,10 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
         elif w.startswith(("tow_toll_class:", "tow_vignette:")):
             key, ccs = w.split(":", 1)
             out.append(f.m(f"w_{key}", cc=", ".join(_country(c, f) for c in ccs.split(","))))
+        elif w.startswith("market_prices_missing:"):
+            out.append(f.m("w_market_prices_missing", zone=w.split(":", 1)[1]))
+        elif w.startswith("market_zone_unknown:"):
+            out.append(f.m("w_market_zone_unknown", cc=_country(w.split(":", 1)[1], f)))
         elif w.startswith("toll_unknown:"):
             _, cc, km = w.split(":")
             out.append(f.m("w_toll_unknown", cc=cc, km=km))
@@ -1812,6 +1832,16 @@ def _dest_dict(res: PlanResult, f: Fmt) -> dict[str, Any] | None:
                                                                    if x.charger is o["charger"]).plans],
         } for o in dc["options"]],
     }
+
+
+def _runs_text(hc: Any, f: Fmt) -> str:
+    """The cheapest slots as "pt 01:00–05:00, 14:00–15:30" (the day only where it changes)."""
+    out, day = [], None
+    for a, b in hc.runs:
+        d = f.t(a).split(" ")[0] if " " in f.t(a) else ""
+        out.append((f"{d} " if d != day else "") + f"{a:%H:%M}–{b:%H:%M}")
+        day = d
+    return ", ".join(out)
 
 
 def _night_dict(o: Any) -> dict[str, Any]:

@@ -113,7 +113,7 @@ const T = {
     idleTrigger: "Liczona od", idleNone: "brak opłaty", sessionStart: "startu sesji", chargeComplete: "końca ładowania",
     idleGrace: "Darmowe minuty", idlePrice: "Opłata za minutę", idleFree: "Godziny bez opłaty",
     plan: "Policz podróż", planning: "Liczę…", share: "Kopiuj link do tej podróży", shared: "Link skopiowany",
-    privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów: OpenStreetMap (adresy przez Photon), Valhalla, Open-Meteo, NBP, PSE i biuletynu paliwowego UE.",
+    privacy: "Wszystko liczy się w Twojej przeglądarce. Dane pobieramy z publicznych serwisów: OpenStreetMap (adresy przez Photon), Valhalla, Open-Meteo, NBP, PSE, Energy-Charts (ceny giełdowe prądu) i biuletynu paliwowego UE.",
     emptyTitle: "Które auto bardziej się opłaca na tej trasie?",
     emptyText: "Odpowiedz na kilka pytań: skąd, dokąd, kiedy i czym. Joulney porówna koszt, czas, postoje na ładowanie i pułapki opłat.",
     f1: "Koszt całkowity: prąd lub paliwo w domu, w trasie i u celu, do tego opłaty drogowe",
@@ -128,7 +128,9 @@ const T = {
     homeTariff: "Ładowanie w domu (Twoja taryfa za prąd)",
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy",
     tariffHint: "Dotyczy prądu w domu: z taryfą dwustrefową (np. G12) wpisz tańszą cenę i jej godziny, np. 22:00-06:00 albo 13:00-15:00, 22:00-06:00. Planer naładuje auto przed wyjazdem w tych godzinach i po powrocie doliczy dobicie baterii po tej cenie. Puste = cały czas zwykła cena. Ładujesz z fotowoltaiki? Wpisz w „Zwykła cena” to, ile realnie kosztuje Cię kWh z PV (np. utracona sprzedaż do sieci).",
-    scaleHint: "Korekta, gdy Twoje auto zużywa więcej lub mniej niż typowy egzemplarz: 1,10 = o 10% więcej (duże felgi, box dachowy, przyczepka, ciężki bagaż), 0,95 = o 5% mniej. Nie wiesz – zostaw 1,00.", pse: "Cena dynamiczna (PSE RCE + opłaty)",
+    scaleHint: "Korekta, gdy Twoje auto zużywa więcej lub mniej niż typowy egzemplarz: 1,10 = o 10% więcej (duże felgi, box dachowy, przyczepka, ciężki bagaż), 0,95 = o 5% mniej. Nie wiesz – zostaw 1,00.", pse: "Mam taryfę dynamiczną (cena z giełdy co godzinę)",
+    dynAdder: "Opłaty i marża za kWh, netto, w walucie planu", dynAdderPh: "np. 0,45 zł / 0,15 €",
+    dynHint: "Z rachunku: dystrybucja, opłaty i marża sprzedawcy, bez VAT – VAT kraju dolicza planer. Nie wiesz – zostaw puste: w Polsce przyjmę 0,45 zł, gdzie indziej ok. 0,15 €. Planer naładuje auto w najtańszych godzinach doby przed wyjazdem i poda je w liście „przed wyjazdem”.",
     onlySc: "Ładuj w trasie tylko na Superchargerach",
     garageStart: "Wyjeżdżam z garażu (cieplejsza bateria i kabina na starcie)",
     fuelType: "Paliwo", fuel_pb95: "Benzyna Pb95", fuel_pb98: "Benzyna Pb98", fuel_diesel: "Diesel (ON)", fuel_lpg: "LPG",
@@ -260,7 +262,7 @@ const T = {
     idleTrigger: "Billed from", idleNone: "no fee", sessionStart: "session start", chargeComplete: "charging complete",
     idleGrace: "Free minutes", idlePrice: "Fee per minute", idleFree: "Hours without fee",
     plan: "Plan the trip", planning: "Planning…", share: "Copy link to this trip", shared: "Link copied",
-    privacy: "Everything is calculated in your browser. Data comes from public services: OpenStreetMap (addresses via Photon), Valhalla, Open-Meteo, NBP, PSE and the EU oil bulletin.",
+    privacy: "Everything is calculated in your browser. Data comes from public services: OpenStreetMap (addresses via Photon), Valhalla, Open-Meteo, NBP, PSE, Energy-Charts (day-ahead electricity prices) and the EU oil bulletin.",
     emptyTitle: "Which car is the better deal for this trip?",
     emptyText: "Answer a few questions – where from, where to, when and in what – and Joulney compares the cost, the time, charging stops and fee traps.",
     f1: "Total cost: energy or fuel at home, en route and at the destination, plus tolls",
@@ -275,7 +277,9 @@ const T = {
     homeTariff: "Charging at home (your electricity tariff)",
     cheapPrice: "Off-peak price per kWh", cheapHours: "Off-peak hours",
     tariffHint: "This is your home electricity: with a two-rate tariff enter the off-peak price and its hours, e.g. 22:00-06:00 or 13:00-15:00, 22:00-06:00. The planner charges the car before you leave in those hours and prices the top-up after you return at that rate. Empty = standard price all day. Charging from solar? Put what a solar kWh really costs you (e.g. the export price you give up) as the standard price.",
-    scaleHint: "A correction when your car uses more or less than a typical one: 1.10 = 10% more (big wheels, roof box, trailer, heavy luggage), 0.95 = 5% less. Not sure – leave 1.00.", pse: "Dynamic price (PSE RCE + fees)",
+    scaleHint: "A correction when your car uses more or less than a typical one: 1.10 = 10% more (big wheels, roof box, trailer, heavy luggage), 0.95 = 5% less. Not sure – leave 1.00.", pse: "I have a dynamic tariff (market price every hour)",
+    dynAdder: "Fees and margin per kWh, before VAT, in the plan's currency", dynAdderPh: "e.g. 0.15 €",
+    dynHint: "From your bill: grid fees, levies and the supplier's margin, without VAT – the planner adds the country's VAT. Not sure – leave it empty: 0.45 zł in Poland, about 0.15 € elsewhere. The planner charges the car in the cheapest hours of the day before you leave and lists them under “before you leave”.",
     onlySc: "Charge en route at Superchargers only",
     garageStart: "Leaving from a garage (warmer battery and cabin at the start)",
     fuelType: "Fuel", fuel_pb95: "Petrol 95", fuel_pb98: "Petrol 98", fuel_diesel: "Diesel", fuel_lpg: "LPG",
@@ -443,6 +447,10 @@ function addVehicle(v = {}) {
   $(".v-cheap", card).value = v.cheap ?? "";
   $(".v-cheap-hours", card).value = v.cheapHours ?? "";
   $(".v-pse", card).checked = Boolean(v.pse);
+  $(".v-adder", card).value = v.adder ?? "";
+  const syncDyn = () => { $(".v-dyn", card).hidden = !$(".v-pse", card).checked; };
+  $(".v-pse", card).addEventListener("change", syncDyn);
+  syncDyn();
   $(".v-sc", card).checked = Boolean(v.sc);
   $(".v-garage", card).checked = Boolean(v.garage);
   $(".v-fuel", card).value = v.fuel ?? "";
@@ -545,7 +553,7 @@ function readVehicles() {
   return $$("#vehicles .vehicle").map((c) => ({
     preset: $(".preset", c).value, name: $(".v-name", c).value.trim(), level: num($(".v-level", c).value),
     home: num($(".v-home", c).value), arrival: num($(".v-arrival", c).value), cheap: num($(".v-cheap", c).value),
-    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, sc: $(".v-sc", c).checked, garage: $(".v-garage", c).checked, fuel: num($(".v-fuel", c).value),
+    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, adder: num($(".v-adder", c).value), sc: $(".v-sc", c).checked, garage: $(".v-garage", c).checked, fuel: num($(".v-fuel", c).value),
     fuelType: $(".v-fueltype", c).value, avg: num($(".v-avg", c).value), tank: num($(".v-tank", c).value),
     scale: num($(".v-scale", c).value),
     soc: num($(".v-soc", c).value), phome: num($(".v-phome", c).value),
@@ -995,7 +1003,11 @@ function toConfig(d) {
         out.arrival_soc_pct = v.arrival ?? 15;
         if (v.sc && p.brand === "tesla") out.charging_networks = ["tesla"];
         if (v.garage) out.start_in_garage = true;
-        if (v.pse) out.home_tariff = { source: "pse", adder: 0.45, vat: 0.23 };
+        if (v.pse) {
+          // day-ahead price of the origin's bidding zone (Poland: PSE RCE) + the user's fees, VAT of the country
+          out.home_tariff = { source: "market", currency: d.currency };
+          if (v.adder !== null && v.adder !== undefined) out.home_tariff.adder = v.adder;
+        }
         else if (v.cheap !== null && v.cheapHours) {
           out.home_tariff = { price_per_kwh: v.home ?? 1, currency: d.currency,
             windows: v.cheapHours.split(",").map((h) => ({ hours: h.trim(), price: v.cheap })) };
@@ -1078,7 +1090,7 @@ async function plan(ev) {
     const { web } = await enginePromise;
     const json = await web.plan_json(JSON.stringify(cfg), onStage, new URL("data/fuel.json", location.href).href,
       new URL("data/eipa.json", location.href).href, new URL("data/stations/", location.href).href,
-      localStorage.getItem(TK_KEY) || null);
+      localStorage.getItem(TK_KEY) || null, new URL("data/market.json", location.href).href);
     lastResult = JSON.parse(json);
     lastForm = d;
     prog.hidden = true;

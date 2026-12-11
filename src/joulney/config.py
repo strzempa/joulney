@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -57,7 +57,9 @@ def _location(v: Any) -> Location:
 
 
 def tariff_from(v: Any, currency: str) -> EnergyTariff | DynamicTariff:
-    """Accepts a number, {price_per_kwh, windows=[{hours, days, price}]}, or {source="pse", adder, vat}."""
+    """Accepts a number, {price_per_kwh, windows=[{hours, days, price}]}, a day-ahead tariff
+    {source="market", zone?, adder?, vat?, currency?} ({source="pse"} = Poland's RCE), or a price list
+    {source="series", prices=[[iso time, price per kWh], ...]} (e.g. from a Home Assistant price sensor)."""
     if isinstance(v, int | float):
         return EnergyTariff(float(v), currency)
     if not isinstance(v, dict):
@@ -66,6 +68,24 @@ def tariff_from(v: Any, currency: str) -> EnergyTariff | DynamicTariff:
         return DynamicTariff({}, "PLN", provider="pse",
                              params={"adder": float(v.get("adder", 0.45)), "vat": float(v.get("vat", 0.23))},
                              label="PSE RCE dynamic")
+    if v.get("source") == "market":
+        params = {k: float(v[k]) for k in ("adder", "vat") if v.get(k) is not None}
+        return DynamicTariff({}, str(v.get("currency", currency)).upper(), provider="market", params=params,
+                             zone=v.get("zone"), label="day-ahead")
+    if v.get("source") == "series":
+        rows = sorted((datetime.fromisoformat(str(t)), float(p)) for t, p in v.get("prices") or [] if p is not None)
+        if any(t.tzinfo is None for t, _ in rows):
+            raise ConfigError("series prices need times with a UTC offset")
+        gaps = [int((b[0] - a[0]).total_seconds() // 900) for a, b in zip(rows, rows[1:], strict=False)]
+        per = max(1, min([g for g in gaps if g > 0], default=1))  # quarter hours per price (4 = hourly)
+        series: dict[datetime, float] = {}
+        for start, p in rows:
+            for q in range(per):
+                series[start + timedelta(minutes=15 * q)] = p
+        if not series:
+            raise ConfigError("a series tariff needs prices")
+        return DynamicTariff(series, str(v.get("currency", currency)).upper(), provider="series",
+                             fallback=sum(series.values()) / len(series), label=v.get("label", "price sensor"))
     price = v.get("price_per_kwh", v.get("price"))
     if price is None:
         raise ConfigError("tariff needs price_per_kwh")

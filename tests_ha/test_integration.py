@@ -106,3 +106,18 @@ async def test_card_is_served(hass: HomeAssistant, hass_client) -> None:
     assert resp.status == 200
     body = await resp.text()
     assert 'customElements.define("joulney-card"' in body
+
+
+async def test_price_sensor_with_tomorrow(hass: HomeAssistant) -> None:
+    from custom_components.joulney.trip_builder import home_tariff
+
+    rows = [{"start": f"2026-12-12T{h:02d}:00:00+01:00", "end": f"2026-12-12T{h + 1:02d}:00:00+01:00",
+             "value": 0.2 + h / 100} for h in range(23)]
+    hass.states.async_set("sensor.nordpool", "0.31", {"unit_of_measurement": "EUR/kWh", "raw_today": rows,
+                                                      "raw_tomorrow": [], "friendly_name": "Nord Pool"})
+    entry = MockConfigEntry(domain=DOMAIN, data={**HOME, "home_price_entity": "sensor.nordpool"})
+    t = home_tariff(hass, entry)
+    assert t["source"] == "series" and t["currency"] == "EUR" and len(t["prices"]) == 23
+    hass.states.async_set("sensor.flat", "0.9", {"unit_of_measurement": "PLN/kWh"})
+    entry = MockConfigEntry(domain=DOMAIN, data={**HOME, "home_price_entity": "sensor.flat"})
+    assert home_tariff(hass, entry) == 0.9

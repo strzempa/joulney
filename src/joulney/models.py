@@ -115,13 +115,14 @@ class EnergyTariff:
 class DynamicTariff:
     """Tariff driven by a time series (e.g. day-ahead market price + fixed adders)."""
 
-    series: dict[datetime, float]  # interval start (local, naive or aware consistently) -> price per kWh
+    series: dict[datetime, float]  # 15-minute interval start (aware) -> price per kWh
     currency: str = "PLN"
     interval: timedelta = timedelta(minutes=15)
     fallback: float = 1.0
     label: str = ""
-    provider: str | None = None  # e.g. "pse" – filled in by the planner from live data
-    params: dict[str, float] = field(default_factory=dict)
+    provider: str | None = None  # "pse" (Poland) or "market" (day-ahead price of a bidding zone), filled in live
+    params: dict[str, float] = field(default_factory=dict)  # adder (per kWh, tariff currency), vat (0.23 = 23%)
+    zone: str | None = None  # bidding zone for "market", e.g. "DE-LU"; None = from the trip's origin
 
     def price_at(self, dt: datetime) -> float:
         if not self.series:
@@ -129,9 +130,23 @@ class DynamicTariff:
         key = dt.replace(minute=(dt.minute // 15) * 15, second=0, microsecond=0)
         if key in self.series:
             return self.series[key]
-        # Outside the published horizon: reuse the same time of day from the latest published day.
-        same_tod = [v for k, v in self.series.items() if k.hour == key.hour and k.minute == key.minute]
-        return same_tod[-1] if same_tod else self.fallback
+        return self._profile().get((key.hour, key.minute), self.fallback)
+
+    def known(self, dt: datetime) -> bool:
+        """Whether the price at ``dt`` is published (not the typical day)."""
+        return dt.replace(minute=(dt.minute // 15) * 15, second=0, microsecond=0) in self.series
+
+    def _profile(self) -> dict[tuple[int, int], float]:
+        """Outside the published horizon: the average of the same quarter hour over the last week published."""
+        if getattr(self, "_prof_for", None) != len(self.series):
+            last = max(self.series)
+            out: dict[tuple[int, int], list[float]] = {}
+            for k, v in self.series.items():
+                if last - k < timedelta(days=7):
+                    out.setdefault((k.hour, k.minute), []).append(v)
+            self._prof = {k: sum(v) / len(v) for k, v in out.items()}
+            self._prof_for = len(self.series)
+        return self._prof
 
     def cheapest_price(self) -> float:
         return min(self.series.values()) if self.series else self.fallback

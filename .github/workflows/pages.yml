@@ -4,6 +4,7 @@ on:
     branches: [main]
   schedule:
     - cron: "17 5 * * *" # daily: refresh the EU fuel-price and EIPA charger snapshots used by the web app
+    - cron: "40 12 * * *" # after the day-ahead auction (~12:45 CET): tomorrow's electricity prices
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +27,9 @@ jobs:
           # the account alive (EIPA deletes accounts with no downloads for 30 days).
           EIPA_URL_TEMPLATE: ${{ secrets.EIPA_URL_TEMPLATE }}
           EIPA_HEADERS: ${{ secrets.EIPA_HEADERS }}
+          # The midday run only adds tomorrow's electricity prices: it takes the charger register from the live
+          # site instead of downloading it from EIPA again.
+          REUSE_EIPA_FROM: ${{ github.event.schedule == '40 12 * * *' && 'https://strzempa.github.io/joulney/data/eipa.json' || '' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

@@ -96,8 +96,9 @@ Later:
   price plus detour, checks opening hours where published and shows alternatives nearby. Left for later: Spain
   (the ministry's service answers 503 to requests from abroad), Slovenia and Croatia (no open data), the
   stations on the map with their prices.
-- Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds, ENTSO-E day-ahead prices for
-  other countries.
+- ~~Day-ahead prices for other countries~~ – done: Energy-Charts (ENTSO-E data, no key) per bidding zone, home
+  charging in the cheapest hours before departure, Home Assistant price sensors with the day's prices.
+- Optional providers with API keys: Open Charge Map, TollGuru, OCPI price feeds.
 - Calibration from history: fit consumption tables from Home Assistant / TeslaMate data.
 - ~~Plug-in hybrids~~ – done: battery spent where it saves the most fuel (EV / Hold modes), charging at home,
   during stays (AC / DC, nearby chargers found), DC on the way when it pays, every way to charge compared,
