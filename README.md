@@ -173,6 +173,8 @@ Planning is a short guided flow – route, dates, cars, the stay, a summary – 
 picks for the dates (“Saturday morning”, “after a week”) and address fields that suggest real places as you type
 (OpenStreetMap via Photon). A picked place carries its coordinates, so the engine never guesses which “Legnicka”
 you meant; the origin's country also sets the currency. A returning visit or a shared link opens at the summary.
+A small map under the places shows what is picked (A, numbered stops, B); a click on it sets the start, then the
+destination (named by the street address right there, else the nearest town), and a marker can be dragged.
 “Save trip” keeps the whole form under a name in your browser (nothing leaves it); “Saved trips” above the steps
 opens one at the summary, to plan again with today's prices and weather. A date that has passed moves forward by
 whole weeks – same weekday and time – and the summary says so.

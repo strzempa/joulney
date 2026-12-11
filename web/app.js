@@ -118,6 +118,10 @@ const T = {
     idleTrigger: "Liczona od", idleNone: "brak opłaty", sessionStart: "startu sesji", chargeComplete: "końca ładowania",
     idleGrace: "Darmowe minuty", idlePrice: "Opłata za minutę", idleFree: "Godziny bez opłaty",
     plan: "Policz podróż", planning: "Liczę…", share: "Kopiuj link do tej podróży", shared: "Link skopiowany",
+    pickMapLabel: "Mapa: start, przystanki i cel",
+    pickMapEmpty: "Możesz też kliknąć na mapie: pierwsze kliknięcie ustawi start, drugie cel.",
+    pickMapDest: "Kliknij na mapie, żeby ustawić cel.", pickMapDrag: "Znacznik możesz przeciągnąć, żeby poprawić miejsce.",
+    pickMapLooking: "Szukam adresu…", pickMapPoint: "Punkt na mapie",
     saveTrip: "Zapisz podróż", saveName: "Nazwa podróży", saveOk: "Zapisz", saveCancel: "Anuluj",
     saveHint: "Zostaje tylko w tej przeglądarce. Ta sama nazwa nadpisze wcześniejszy zapis.",
     savedOne: "Zapisana podróż", savedMany: "Zapisane podróże ({n})", savedDone: "Zapisano „{name}”.",
@@ -284,6 +288,10 @@ const T = {
     idleTrigger: "Billed from", idleNone: "no fee", sessionStart: "session start", chargeComplete: "charging complete",
     idleGrace: "Free minutes", idlePrice: "Fee per minute", idleFree: "Hours without fee",
     plan: "Plan the trip", planning: "Planning…", share: "Copy link to this trip", shared: "Link copied",
+    pickMapLabel: "Map: start, stops and destination",
+    pickMapEmpty: "You can also click the map: the first click sets the start, the second the destination.",
+    pickMapDest: "Click the map to set the destination.", pickMapDrag: "Drag a marker to move a place.",
+    pickMapLooking: "Looking up the address…", pickMapPoint: "Point on the map",
     saveTrip: "Save trip", saveName: "Trip name", saveOk: "Save", saveCancel: "Cancel",
     saveHint: "Kept only in this browser. The same name replaces the earlier copy.",
     savedOne: "Saved trip", savedMany: "Saved trips ({n})", savedDone: "Saved “{name}”.",
@@ -414,6 +422,7 @@ function applyLang() {
   $$("[data-i18n-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
   $$("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });  // own strings only
   if ($("#savedList")) renderSaved();
+  pickHint();
   $$(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
   setEngine($("#engine").dataset.state);
   if (lastResult) renderResult(lastResult);
@@ -568,7 +577,7 @@ function addStop(st = {}) {
   attachPlace(place, {
     near: () => coordsOf("origin") || coordsOf("destination"),
     onType: () => { for (const k of PLACE_KEYS) delete card.dataset[k]; showPicked(card, place, null, false); },
-    onPick: (pl) => { for (const k of PLACE_KEYS) card.dataset[k] = pl[k]; showPicked(card, place, pl); save(); },
+    onPick: (pl) => applyStopPlace(card, pl),
   });
   place.addEventListener("change", () => showPicked(card, place, picked()));
   if (place.value) showPicked(card, place, picked());
@@ -651,6 +660,7 @@ function writeForm(d) {
   updateCrow();
   renderQuick();
   syncLoad();
+  renderPickMap();
 }
 
 function defaultVehicles() {
@@ -672,7 +682,7 @@ function localIso(d) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(readForm())); }
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(readForm())); renderPickMap(); }
 
 function load() {
   const hash = new URLSearchParams(location.hash.slice(1)).get("trip");
@@ -839,6 +849,131 @@ function coordsOf(name) {
 const placeConfig = (q, lat, lon, cc) => (num(lat) !== null && num(lon) !== null
   ? { query: q, name: q, lat: num(lat), lon: num(lon), ...(cc ? { country: cc } : {}) } : q);
 
+/** A place picked for the origin or destination (from the suggestions, the map or the device's location). */
+function applyPlace(name, pl) {
+  const f = $("#form");
+  f.elements[name].value = pl.label;
+  for (const k of PLACE_KEYS) f.elements[`${name}_${k}`].value = String(pl[k] ?? "");
+  showPicked($(`.place[data-place="${name}"]`), f.elements[name], pl);
+  const cur = CURRENCY_OF[pl.cc] || (EURO.has(pl.cc) ? "EUR" : null);
+  if (cur && name === "origin") f.currency.value = cur;  // costs in the money you pay with at home
+  if (cur && name === "destination" && !f.has_charger.checked) f.ch_currency.value = cur;
+  updateCrow();
+  save();
+}
+
+function applyStopPlace(card, pl) {
+  $(".s-place", card).value = pl.label;
+  for (const k of PLACE_KEYS) card.dataset[k] = pl[k] ?? "";
+  showPicked(card, $(".s-place", card), pl);
+  save();
+}
+
+const SETTLEMENTS = ["city", "town", "village", "hamlet", "suburb"].map((x) => `place:${x}`);
+const NAMED_ROADS = new Set(["residential", "living_street", "unclassified", "tertiary", "secondary", "primary", "trunk", "pedestrian"]);
+
+/** A label for a point: the street address when one is right there, else the nearest town or village. */
+async function reversePlace(lat, lon) {
+  const ask = async (radius, tags = []) => {
+    const u = new URL(`${PHOTON}/reverse`);
+    u.searchParams.set("lat", lat.toFixed(5));
+    u.searchParams.set("lon", lon.toFixed(5));
+    u.searchParams.set("lang", lang === "en" ? "en" : "default");
+    u.searchParams.set("radius", String(radius));  // km
+    u.searchParams.set("limit", "1");
+    for (const tag of tags) u.searchParams.append("osm_tag", tag);
+    const res = await fetch(u);
+    return res.ok ? (await res.json()).features?.[0] || null : null;
+  };
+  try {
+    const [addr, town] = await Promise.all([ask(0.15), ask(15, SETTLEMENTS)]);
+    const pp = addr?.properties;
+    const real = pp && (pp.type === "house" ? Boolean(pp.street || pp.name) : pp.type === "street" && NAMED_ROADS.has(pp.osm_value));
+    const feat = real ? addr : town || addr;
+    if (feat) {
+      const pl = { ...placeFrom(feat), lat, lon };
+      if (pl.main) return pl;
+    }
+  } catch { /* offline: keep the bare point */ }
+  const label = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  return { main: label, label, sub: t("pickMapPoint"), lat, lon, cc: "" };
+}
+
+// ---------------------------------------------------------------- map of the route step
+// Shows what has been picked; a click sets the first empty end, a marker can be dragged. The fields stay the
+// way to enter places (keyboard, screen readers); the map only mirrors and nudges them.
+let pickMap = null;
+let pickLayer = null;
+let pickSig = "";
+
+function pickPoints() {
+  const pts = [];
+  const o = coordsOf("origin");
+  if (o) pts.push({ target: "origin", at: o, label: "A", kind: "start" });
+  $$("#stops .stop").forEach((c, i) => {
+    if (c.dataset.lat) pts.push({ target: c, at: [Number(c.dataset.lat), Number(c.dataset.lon)], label: String(i + 1), kind: "stop" });
+  });
+  const d = coordsOf("destination");
+  if (d) pts.push({ target: "destination", at: d, label: "B", kind: "end" });
+  return pts;
+}
+
+function pinIcon(p) {
+  return L.divIcon({ className: `pin pin-${p.kind}`, html: `<span>${p.label}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+}
+
+function pickHint() {
+  const el = $("#pickMapHint");
+  if (!el) return;
+  el.textContent = !coordsOf("origin") ? t("pickMapEmpty") : !coordsOf("destination") ? t("pickMapDest") : t("pickMapDrag");
+}
+
+async function setFromMap(target, lat, lon) {
+  const hint = $("#pickMapHint");
+  hint.textContent = t("pickMapLooking");
+  const pl = await reversePlace(lat, lon);
+  if (typeof target === "string") applyPlace(target, pl); else if (target.isConnected) applyStopPlace(target, pl);
+  pickHint();
+}
+
+function renderPickMap(force = false) {
+  if (!pickMap) return;
+  const pts = pickPoints();
+  const sig = JSON.stringify(pts.map((p) => [p.label, p.at]));
+  if (sig === pickSig && !force) return;
+  pickSig = sig;
+  pickLayer.clearLayers();
+  if (pts.length > 1) {
+    L.polyline(pts.map((p) => p.at), { color: "#59616b", weight: 3, opacity: 0.7, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(pickLayer);
+  }
+  for (const p of pts) {
+    const name = typeof p.target === "string" ? $("#form").elements[p.target].value : $(".s-place", p.target).value;
+    L.marker(p.at, { icon: pinIcon(p), draggable: true, keyboard: true, title: name, alt: name, riseOnHover: true })
+      .on("dragend", (e) => { const ll = e.target.getLatLng(); setFromMap(p.target, ll.lat, ll.lng); })
+      .addTo(pickLayer);
+  }
+  if (pts.length > 1) pickMap.fitBounds(L.latLngBounds(pts.map((p) => p.at)), { padding: [28, 28], maxZoom: 11 });
+  else if (pts.length === 1 && !pickMap.getBounds().contains(pts[0].at)) pickMap.setView(pts[0].at, 8);  // a map click keeps the view
+  else pickMap.setView(TZ_NEAR[Intl.DateTimeFormat().resolvedOptions().timeZone] || [50.5, 12], 5);
+  pickHint();
+}
+
+function showPickMap() {
+  if (!globalThis.L) { $("#pickMapWrap").hidden = true; return; }
+  if (!pickMap) {
+    pickMap = L.map("pickMap", { scrollWheelZoom: false, zoomControl: true, attributionControl: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(pickMap);
+    pickLayer = L.layerGroup().addTo(pickMap);
+    pickMap.on("click", (e) => {
+      const target = !coordsOf("origin") ? "origin" : !coordsOf("destination") ? "destination" : null;
+      if (target) setFromMap(target, e.latlng.lat, e.latlng.lng);
+    });
+  }
+  setTimeout(() => { pickMap.invalidateSize(); renderPickMap(true); }, 30);
+}
+
 function placeField(name) {
   const f = $("#form");
   const box = $(`.place[data-place="${name}"]`);
@@ -848,20 +983,13 @@ function placeField(name) {
   attachPlace(input, {
     near: () => coordsOf(other) || TZ_NEAR[Intl.DateTimeFormat().resolvedOptions().timeZone] || null,
     onType: () => { set(null); showPicked(box, input, null, false); updateCrow(); },
-    onPick: (pl) => {
-      set(pl);
-      showPicked(box, input, pl);
-      const cur = CURRENCY_OF[pl.cc] || (EURO.has(pl.cc) ? "EUR" : null);
-      if (cur && name === "origin") f.currency.value = cur;  // costs in the money you pay with at home
-      if (cur && name === "destination" && !f.has_charger.checked) f.ch_currency.value = cur;
-      updateCrow();
-      save();
-    },
+    onPick: (pl) => applyPlace(name, pl),
   });
   input.addEventListener("change", () => showPicked(box, input, coordsOf(name) ? { sub: f.elements[`${name}_sub`].value, label: input.value } : null));
 }
 
 function updateCrow() {
+  renderPickMap();
   const a = coordsOf("origin");
   const b = coordsOf("destination");
   const el = $("#crow");
@@ -881,22 +1009,7 @@ async function locate(e) {
   label.textContent = t("locating");
   try {
     const pos = await new Promise((ok, fail) => navigator.geolocation.getCurrentPosition(ok, fail, { timeout: 15000, maximumAge: 600000 }));
-    const u = new URL(`${PHOTON}/reverse`);
-    u.searchParams.set("lat", pos.coords.latitude.toFixed(5));
-    u.searchParams.set("lon", pos.coords.longitude.toFixed(5));
-    u.searchParams.set("lang", lang === "en" ? "en" : "default");
-    const res = await fetch(u);
-    const feat = res.ok ? (await res.json()).features?.[0] : null;
-    const pl = feat ? placeFrom(feat) : null;
-    const f = $("#form");
-    f.origin.value = pl?.label || `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
-    const v = { lat: pos.coords.latitude, lon: pos.coords.longitude, cc: pl?.cc || "", sub: pl?.sub || "" };
-    for (const k of PLACE_KEYS) f.elements[`origin_${k}`].value = String(v[k]);
-    showPicked(box, f.origin, { sub: v.sub, label: f.origin.value });
-    const cur = CURRENCY_OF[v.cc] || (EURO.has(v.cc) ? "EUR" : null);
-    if (cur) f.currency.value = cur;
-    updateCrow();
-    save();
+    applyPlace("origin", await reversePlace(pos.coords.latitude, pos.coords.longitude));
   } catch {
     $(".picked", box).textContent = t("locateFail");
   } finally {
@@ -994,6 +1107,7 @@ function goStep(i, focus = true) {
   $("#nextBtn").hidden = last;
   $(".wizard-nav").classList.toggle("only-back", last);
   if (!last) $("#nextBtn").textContent = i === all.length - 2 ? t("nextLast") : `${t("next")}: ${t(STEP_KEYS[i + 1]).toLowerCase()}`;
+  if (i === 0) showPickMap();
   if (i === 1) renderQuick();
   if (last) renderSummary();
   if (focus) {

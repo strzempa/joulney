@@ -109,6 +109,8 @@ Later:
   during stays (AC / DC, nearby chargers found), DC on the way when it pays, every way to charge compared,
   presets. Left for later: full hybrids without a plug (a preset with a low consumption table works today),
   blended mode at high power, engine heating in hard frost, payload.
+- ~~Map in the wizard~~ – done: the route step shows the picked places, a click sets the start / destination,
+  markers can be dragged (Photon reverse lookup).
 - ~~Saved trips~~ – done (web app): named copies of the form in the browser, opened at the summary, past dates
   moved forward by whole weeks; delete with undo. Left for later: sync between devices (the plan link covers it).
 - ~~Web UI~~ – done: PWA on GitHub Pages (Pyodide). ~~Lovelace card~~ – done: ships with the integration (`custom:joulney-card`).

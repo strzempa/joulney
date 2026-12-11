@@ -438,3 +438,15 @@ table.sp tr.sel { background: var(--sign-soft); }
 table.sp small { color: var(--asphalt-2); }
 table.sp .sp-set { min-height: 0; padding: 0; }
 table.sp .sp-tag { display: block; }
+
+/* map of the route step: mirrors the fields; A start, numbered stops, B destination */
+.pick-map-wrap { margin: .4rem 0 0; }
+.pick-map { height: 240px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--verge); z-index: 0; }
+.pick-map-wrap .hint { margin: .4rem 0 0; }
+.pin { display: grid; place-items: center; }
+.pin span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; font-size: .8rem;
+  border: 2px solid #22262b; background: #ffffff; color: #22262b; box-shadow: 0 0 0 2px #ffffff; font-variant-numeric: tabular-nums; }
+.pin-end span { background: #1f4fa3; color: #ffffff; border-color: #ffffff; box-shadow: 0 0 0 2px #1f4fa3; }
+.pin-stop span { background: #e0a100; border-color: #22262b; }
+.leaflet-marker-icon.pin:focus-visible span { outline: 3px solid #1f4fa3; outline-offset: 2px; }
+@media (max-width: 520px) { .pick-map { height: 200px; } }
