@@ -17,6 +17,7 @@ from homeassistant.helpers import selector
 
 from joulney.models import TimeWindow
 from joulney.presets import PRESETS
+from joulney.providers.community import bundled
 
 from .const import (
     CONF_ARRIVAL_SOC,
@@ -48,6 +49,7 @@ from .const import (
     CONF_SENTRY,
     CONF_SOC_ENTITY,
     CONF_START_LEVEL,
+    CONF_SUBSCRIPTIONS,
     CONF_VEHICLES,
     DOMAIN,
     SUBENTRY_TRIP,
@@ -154,6 +156,13 @@ def _vehicle_schema(d: dict[str, Any]) -> vol.Schema:
                 _num(0.5, 2.0, 0.01),
             vol.Optional(CONF_FUEL_PRICE, description={"suggested_value": d.get(CONF_FUEL_PRICE)}):
                 _num(0, 100, 0.01),
+            vol.Optional(CONF_SUBSCRIPTIONS, default=d.get(CONF_SUBSCRIPTIONS, [])): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=s.get("id", s["name"]), label=s["name"])
+                             for s in bundled("subscriptions.json")["plans"]],
+                    multiple=True,
+                )
+            ),
         }
     )
 

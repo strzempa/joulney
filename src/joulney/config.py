@@ -164,6 +164,7 @@ def vehicle_from(v: dict[str, Any], currency: str) -> Vehicle:
             home_charge_efficiency=float(spec.get("home_charge_efficiency", 0.9)),
             brand=str(spec.get("brand") or spec.get("name", "").split(" ")[0]).lower(),
             charging_networks=[str(n).lower() for n in spec.get("charging_networks", [])],
+            subscriptions=[str(n) for n in spec.get("subscriptions", [])],
         )
         if "consumption_scale" in spec:
             ev.consumption = {k: x * float(spec["consumption_scale"]) for k, x in ev.consumption.items()}

@@ -49,8 +49,10 @@ Mapping of the product vision ([vision.pl.md](vision.pl.md)) to the implementati
 
 Ideas from EV drivers' questions (forums, trip reports) – see the research of 2026-12.
 
-1. ~~Subscriptions~~ – done (advice only, Poland). Left for later: which app/card works at each stop,
-   roaming prices, subscriptions abroad (with item 6); card pre-authorisation holds were dropped.
+1. ~~Subscriptions~~ – done: plans you have pay in the plan (each stop says with what), others are advised;
+   per-country prices abroad, partner networks and discounts, brand plans at IONITY, the home country's fee.
+   Left for later: roaming card prices at any network (they vary per charger and are only in the apps),
+   Mercedes, Shell and Electroverse plans (no current price list found); pre-authorisation holds dropped.
 2. ~~Trailer / roof box / bikes~~ – done: drag and mass of the load, towing speed limits per country, 10 min to
    unhitch at every charger, trailer vignettes and toll classes. Left for later: chargers you can reach without
    unhitching (pull-through bays – no open data yet), each car's towing limit in the presets, prices of the

@@ -214,6 +214,10 @@ NETWORK_ALIASES: dict[str, tuple[str, ...]] = {
     "fastned": ("fastned",),
     "allego": ("allego",),
     "enbw": ("enbw",),
+    "aral": ("aral pulse", "aral"),
+    "electra": ("electra",),
+    "atlante": ("atlante",),
+    "zunder": ("zunder",),
 }
 
 
@@ -296,6 +300,9 @@ class EVProfile:
     # Charge en route only at these networks (e.g. ["tesla"] = Superchargers only); empty = any network.
     # If they cannot get the car there, the plan falls back to every charger and says so.
     charging_networks: list[str] = field(default_factory=list)
+    # Charging subscriptions / cards the driver has (ids or names from data/subscriptions.json): the plan pays
+    # with them wherever they are cheaper than paying ad hoc, and they are not offered again.
+    subscriptions: list[str] = field(default_factory=list)
     # What the trip carries outside the car (roof box, bikes, trailer): set from Trip.load, not configured per car.
     extra_cda_m2: float = 0.0
     extra_kg: float = 0.0

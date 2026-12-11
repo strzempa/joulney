@@ -101,6 +101,7 @@ class Stop:
     preconditioned: bool = False
     rest_min: float = 0.0  # added to the stop so it makes a full break (see breaks.py)
     member_unit_price: float | None = None  # with the network's membership (e.g. Tesla for other brands)
+    paid_with: str | None = None  # the subscription / card the price is for (the driver's, or one advised)
     backup: Backup | None = None  # charging stops: the nearest working alternative, if any is reachable
     backup_checked: bool = False
     price_note: PriceNote | None = None  # bought more or less here because of prices further on
@@ -579,6 +580,7 @@ def _simulate_ev_leg(
                 lat=c.lat,
                 lon=c.lon,
                 price_confidence=c.price_confidence,
+                paid_with=c.tariff.label if c.price_confidence == "subscription" else None,
                 last_before_destination=last,
                 battery_temp_c=btemp,
                 preconditioned=precond,

@@ -11,8 +11,11 @@ WHEEL=$(basename web/py/joulney-*.whl)
 import json, subprocess, sys
 from joulney import __version__
 from joulney.presets import PRESETS
+from joulney.providers.community import bundled
 sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-json.dump({"wheel": sys.argv[1], "version": __version__, "commit": sha, "presets": PRESETS},
+subs = [{"id": s.get("id", s["name"]), "name": s["name"], "brands": s.get("brands", []),
+         "not_for_brands": s.get("not_for_brands", [])} for s in bundled("subscriptions.json")["plans"]]
+json.dump({"wheel": sys.argv[1], "version": __version__, "commit": sha, "presets": PRESETS, "subscriptions": subs},
           open("web/py/build.json", "w"))
 PYEOF
 "$PY" -m joulney.cli fuel-snapshot web/data/fuel.json

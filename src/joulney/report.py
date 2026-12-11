@@ -236,6 +236,10 @@ MSG: dict[str, dict[str, str]] = {
         "subs_cheaper_elsewhere": " Na tej trasie inne sieci wychodzą taniej nawet bez abonamentu.",
         "subs_time_more": ", {d} dłużej", "subs_time_less": ", {d} krócej",
         "subs_note": "Ceny abonamentów z danych społecznościowych – przed zakupem sprawdź je w aplikacji operatora.",
+        "subs_app": "{name} (bez opłaty miesięcznej, wystarczy aplikacja lub karta): ta podróż kosztowałaby {with_} zamiast {now} – {saving} taniej{time}. Płaciłbyś nią na: {stops}.",
+        "subs_term": " Umowa na min. {m} mies. – w kwocie jest {total} opłat.",
+        "paid_with": " z {name}",
+        "w_subs_unknown": "Nie znam abonamentu „{name}” – plan liczy tam ceny bez niego. Sprawdź nazwę na liście abonamentów (w CLI: joulney subscriptions).",
         "alt_cheapest": "Najtańszy", "alt_fastest": "Najszybszy",
         "alt_fewest_stops": "Najmniej postojów", "alt_network": "Tylko {n}", "alts_hidden": "Inne sposoby ładowania schowane – ładowanie w trasie ograniczone do: {n} (Twoje ustawienie).",
         "alt_fallback": " (sieć ma luki – część postojów u innych)",
@@ -485,6 +489,10 @@ MSG: dict[str, dict[str, str]] = {
         "subs_cheaper_elsewhere": " Other networks on this route are cheaper even without a subscription.",
         "subs_time_more": ", {d} longer", "subs_time_less": ", {d} shorter",
         "subs_note": "Subscription prices are community data – check them in the operator's app before buying.",
+        "subs_app": "{name} (no monthly fee, just the app or card): this trip would cost {with_} instead of {now} – {saving} less{time}. You would pay with it at: {stops}.",
+        "subs_term": " Minimum term {m} months – {total} of fees included.",
+        "paid_with": " with {name}",
+        "w_subs_unknown": "Unknown subscription “{name}” – the plan uses prices without it there. Check the name against the list of plans (CLI: joulney subscriptions).",
         "alt_cheapest": "Cheapest", "alt_fastest": "Fastest",
         "alt_fewest_stops": "Fewest stops", "alt_network": "{n} only", "alts_hidden": "Other ways to charge are hidden – charging en route is limited to: {n} (your setting).",
         "alt_fallback": " (gaps in the network – some stops elsewhere)",
@@ -660,7 +668,8 @@ def _leg_lines(leg: LegResult, p: VehiclePlan, f: Fmt) -> list[str]:
                 out.append(f.m("lunch"))
             continue
         conf = (f.m("est") if s.price_confidence in ("estimate", "")
-                else f.m("est_eipa") if s.price_confidence == "eipa" else "")
+                else f.m("est_eipa") if s.price_confidence == "eipa"
+                else f.m("paid_with", name=s.paid_with) if s.paid_with else "")
         if s.kind == "charge":
             kw = f.m("kw_assumed", kw=s.power_kw or 0) if s.power_assumed else f"{s.power_kw or 0:.0f}\u00a0kW"
             out.append(f.m("stop_charge", t=f.t(s.arrive), name=s.name, kw=kw, km=s.route_km,
@@ -1243,10 +1252,15 @@ def subscription_lines(p: VehiclePlan, f: Fmt) -> list[str]:
             t = ""
             if abs(o.minutes_delta) >= 3:
                 t = f.m("subs_time_more" if o.minutes_delta > 0 else "subs_time_less", d=f.dur(abs(o.minutes_delta)))
+            stops = ", ".join(dict.fromkeys(o.stop_names))
+            if o.no_fee:
+                out.append(f.m("subs_app", name=o.name, with_=f.money(o.cost_with), now=f.money(o.cost_without),
+                               saving=f.money(o.saving), time=t, stops=stops))
+                continue
+            term = f.m("subs_term", m=o.months, total=f.money(o.monthly_fee * o.months)) if o.months > 1 else ""
             out.append(f.m("subs_yes", name=o.name, fee=f.money(o.monthly_fee), with_=f.money(o.cost_with),
-                           now=f.money(o.cost_without), saving=f.money(o.saving), time=t,
-                           stops=", ".join(dict.fromkeys(o.stop_names))))
-        else:
+                           now=f.money(o.cost_without), saving=f.money(o.saving), time=t, stops=stops) + term)
+        elif not o.no_fee:
             # too little charging there to cover the fee – or enough, but other networks are simply cheaper
             be = (f.m("subs_be", kwh=o.breakeven_kwh) if o.breakeven_kwh and o.kwh < o.breakeven_kwh
                   else f.m("subs_cheaper_elsewhere"))
@@ -1529,6 +1543,8 @@ def _warnings(res: PlanResult, f: Fmt) -> list[str]:
         elif w.startswith(("tow_toll_class:", "tow_vignette:")):
             key, ccs = w.split(":", 1)
             out.append(f.m(f"w_{key}", cc=", ".join(_country(c, f) for c in ccs.split(","))))
+        elif w.startswith("subs_unknown:"):
+            out.append(f.m("w_subs_unknown", name=w.split(":", 1)[1]))
         elif w.startswith("market_prices_missing:"):
             out.append(f.m("w_market_prices_missing", zone=w.split(":", 1)[1]))
         elif w.startswith("market_zone_unknown:"):
@@ -1736,6 +1752,7 @@ def _leg_dict(leg: LegResult | None, frm: str | None = None, to: str | None = No
                 "level_in_pct": round(s.level_in_pct, 1), "level_out_pct": round(s.level_out_pct, 1),
                 "amount": round(s.amount, 2), "cost": round(s.cost, 2), "unit_price": round(s.unit_price, 3),
                 "power_kw": s.power_kw, "power_assumed": s.power_assumed, "price_confidence": s.price_confidence,
+                "paid_with": s.paid_with,
                 "last_before_destination": s.last_before_destination,
                 "backup_checked": s.backup_checked,
                 "tariff_note": None if s.tariff_note is None else {

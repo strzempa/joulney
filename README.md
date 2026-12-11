@@ -114,10 +114,16 @@ mróz, „zamrożona” pojemność) i pułapki opłat postojowych. Wizja produk
   +10% consumption for headwind and wet roads, chargers 25% slower, a 10 min queue at every stop) with the same
   stops and charge-to levels. It says how low the battery gets and where, and if that is under 5% – which stop to
   charge to how much more; stops without a plan B are counted too.
-- **Would a subscription pay off?** – for Polish networks with monthly plans (GreenWay, IONITY, Tesla
-  membership for other brands) the trip is planned again as if you had the plan and compared with the
-  recommended one, one month's fee included; the plan itself keeps ad hoc prices. Prices live in
-  `src/joulney/data/subscriptions.json` (community data – PRs with sources welcome).
+- **Subscriptions and charging cards, at home and abroad** – tick the ones you have (`subscriptions =
+  ["ionity-power"]`, or “Already have a charging subscription or card?” in the web app, or the vehicle's
+  options in Home Assistant) and the plan pays with them wherever they are cheaper than paying on the spot;
+  every stop says what to pay with (“0.41 €/kWh with IONITY Power”). For the others the trip is planned again as
+  if you had the plan and compared, the fee for the minimum term included (most can be cancelled after a month):
+  IONITY Motion / Power, Tesla membership, Fastned Gold, Allego Plus, EnBW mobility+, Aral pulse, Electra+,
+  AtlanteGo, Zunder, GreenWay and car-brand plans at IONITY (VW We Charge, Kia, Hyundai, BMW, Polestar). Prices
+  are per country, also at partner networks and as discounts, and the fee is the one of your home country.
+  `joulney subscriptions` lists the ids. Prices live in `src/joulney/data/subscriptions.json` (community data
+  with sources – PRs welcome); ad-hoc IONITY, Fastned and Allego prices per country in `charging_tariffs.json`.
 - **Plan B for every charging stop** – the nearest other charging site (not just another stall) within
   60 route km that the car reaches from the level it arrives with (keeping ≥ 3%), ahead or back along the
   route, with power, price and the arrival level; when there is none the plan warns. Shown in the strategy,

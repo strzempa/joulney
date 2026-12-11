@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "note": "Community-maintained public charging price hints. There is no free, open, pan-European API for ad-hoc charging prices, so these are ESTIMATES unless 'confidence' says otherwise. Override them per trip (stay.chargers / [[tariffs]]) and send PRs with sources.",
   "defaults": {
     "PL": {
@@ -420,20 +420,134 @@
       ],
       "label": "IONITY (direct, no subscription)",
       "countries": {
+        "DE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.72
+          }
+        },
+        "AT": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.69
+          }
+        },
+        "FR": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.55
+          }
+        },
+        "IT": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.85
+          }
+        },
+        "NL": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.76
+          }
+        },
+        "BE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.75
+          }
+        },
+        "ES": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.66
+          }
+        },
+        "PT": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.63
+          }
+        },
+        "HR": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.74
+          }
+        },
+        "SI": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.73
+          }
+        },
+        "SK": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.7
+          }
+        },
+        "FI": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.42
+          }
+        },
+        "IE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.81
+          }
+        },
         "PL": {
           "currency": "PLN",
           "DC": {
-            "price": 3.1
+            "price": 3.27
+          }
+        },
+        "CZ": {
+          "currency": "CZK",
+          "DC": {
+            "price": 21.0
+          }
+        },
+        "CH": {
+          "currency": "CHF",
+          "DC": {
+            "price": 0.8
+          }
+        },
+        "DK": {
+          "currency": "DKK",
+          "DC": {
+            "price": 3.86
+          }
+        },
+        "SE": {
+          "currency": "SEK",
+          "DC": {
+            "price": 6.09
+          }
+        },
+        "NO": {
+          "currency": "NOK",
+          "DC": {
+            "price": 5.27
+          }
+        },
+        "HU": {
+          "currency": "HUF",
+          "DC": {
+            "price": 279
           }
         },
         "*": {
           "currency": "EUR",
           "DC": {
-            "price": 0.69
+            "price": 0.72
           }
         }
       },
-      "confidence": "estimate"
+      "confidence": "community"
     },
     {
       "match": [
@@ -556,6 +670,144 @@
       },
       "confidence": "published",
       "note": "Night tariff from 2026-11-16: working days (Mon-Fri) 22:00-07:00, -0.27 PLN/kWh in every power class. Read conservatively as hours that fall on Mon-Fri (Sat 00-07 and Sun 22-24 not included); public holidays not confirmed. DC 61-150 kW is 2.45 / 2.18 - the planner uses the DC <60 kW price for 50-149 kW."
+    },
+    {
+      "match": [
+        "fastned"
+      ],
+      "label": "Fastned (no subscription)",
+      "countries": {
+        "DE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.69
+          }
+        },
+        "NL": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.77
+          }
+        },
+        "BE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.77
+          }
+        },
+        "FR": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.61
+          }
+        },
+        "IT": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.83
+          }
+        },
+        "ES": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.59
+          }
+        },
+        "CH": {
+          "currency": "CHF",
+          "DC": {
+            "price": 0.75
+          }
+        },
+        "DK": {
+          "currency": "DKK",
+          "DC": {
+            "price": 3.79
+          }
+        }
+      },
+      "confidence": "community"
+    },
+    {
+      "match": [
+        "allego"
+      ],
+      "label": "Allego (ad hoc)",
+      "countries": {
+        "DE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.76
+          }
+        },
+        "AT": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.73
+          }
+        },
+        "NL": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.79
+          }
+        },
+        "BE": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.75
+          }
+        },
+        "FR": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.59
+          }
+        },
+        "IT": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.81
+          }
+        },
+        "ES": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.55
+          }
+        },
+        "FI": {
+          "currency": "EUR",
+          "DC": {
+            "price": 0.6
+          }
+        },
+        "PL": {
+          "currency": "PLN",
+          "DC": {
+            "price": 3.39
+          }
+        },
+        "DK": {
+          "currency": "DKK",
+          "DC": {
+            "price": 4.84
+          }
+        },
+        "SE": {
+          "currency": "SEK",
+          "DC": {
+            "price": 6.3
+          }
+        },
+        "NO": {
+          "currency": "NOK",
+          "DC": {
+            "price": 7.0
+          }
+        }
+      },
+      "confidence": "community"
     }
   ],
   "sources": [
@@ -564,7 +816,10 @@
     "https://www.autocentrum.pl/publikacje/eksploatacja-auta/ceny-ladowania-publicznego-ranking-operatorow-listopad-2026/ (PL DC median ~2.62 PLN/kWh, Lidl median 2.40)",
     "https://evstar.pl/porownaj-ladowanie (GreenWay 2.99 without subscription, Orlen 2.69, Ionity ~3.10)",
     "https://elektromobilni.pl/taryfa-nocna-budimex-mobility-ceny-ladowania/ (Budimex Mobility night tariff, 16.11.2026)",
-    "https://www.gramwzielone.pl/auto-ekologiczne/20386146/budimex-mobility-tansze-ladowanie-elektryka-noca (same, 18.11.2026)"
+    "https://www.gramwzielone.pl/auto-ekologiczne/20386146/budimex-mobility-tansze-ladowanie-elektryka-noca (same, 18.11.2026)",
+    "https://ionity.eu/passport (IONITY Direct per country, 2026-12-11)",
+    "https://fastnedcharging.com/en/charging/tariffs (Fastned standard prices, 2026-12-11)",
+    "https://www.allego.eu/pricing (Allego ad-hoc ultrafast prices, 2026-12-11)"
   ],
   "defaults_source": "Country medians of ad-hoc / free-app DC prices (50 kW+, VAT incl.) from the Eleport European fast-charging price report, October 2026 (https://eleport.com/price-report/); HPC = DC + 0.08, AC = 80% of DC (estimates). PL, DE, CZ and AT kept from earlier community data."
 }

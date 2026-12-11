@@ -53,7 +53,7 @@ from .engine.speed import SpeedAdvice, speed_advice
 from .engine.stations import MAX_OFF_HIGHWAY_KM
 from .engine.stay import StayResult, plan_stay
 from .engine.stress import StressResult, stress_test
-from .engine.subscriptions import SubscriptionOffer, subscription_advice
+from .engine.subscriptions import SubscriptionOffer, owned_plans, subscription_advice, with_plans
 from .geo import resample
 from .http import BaseHttp, FetchError
 from .models import (
@@ -615,8 +615,14 @@ class Planner:
         plans: list[VehiclePlan] = []
         try:
             self.subscription_data = await self.community.load("subscriptions.json")
-        except (OSError, ValueError):
+            # a copy in an older format than this version reads (e.g. before a release reaches GitHub)
+            if self.subscription_data.get("schema", 1) < bundled("subscriptions.json").get("schema", 1):
+                self.subscription_data = None
+        except (OSError, ValueError, AttributeError):
             self.subscription_data = None
+        for v in trip.vehicles:
+            if isinstance(v, EVProfile) and v.subscriptions:
+                warnings.extend(f"subs_unknown:{x}" for x in owned_plans(self._subs(), v.subscriptions)[1])
         self.dest_found = []
         if plug_in and not trip.stay.chargers:
             self.dest_found = await self._dest_candidates(ctx, infos, stations)
@@ -885,6 +891,10 @@ class Planner:
         """Every leg with its charging stops and every stay with its charging decision, chosen together: how
         full to arrive at a stop depends on what charging there and on the following legs costs."""
         trip = ctx.trip
+        if ev.subscriptions:  # pay with the driver's own plans wherever they are cheaper
+            mine, _ = owned_plans(self._subs(), ev.subscriptions)
+            info = replace(info, chargers=with_plans(ctx, info.chargers, mine,
+                                                     [partial(country_at, r) for r in info.legs], ev.brand))
         pts, deps, n = trip.points, trip.departures, len(info.legs)
         home_price = self._home_price(ctx, ev)
         vot = time_value_per_min(ctx)
@@ -982,12 +992,15 @@ class Planner:
         if extras and not ev.charging_networks:  # the driver chose the network – nothing to compare
             result.alternatives = self._alternatives(ctx, ev, info, result)
         if extras:
-            subs = self.subscription_data if self.subscription_data is not None else bundled("subscriptions.json")
             result.stress = stress_test(ctx, ev, info.legs, legs, stays)
             result.subscriptions = subscription_advice(
-                ctx, ev, info.chargers, [partial(country_at, r) for r in info.legs], result, subs,
-                lambda chargers: self._plan_ev(ctx, ev, replace(info, chargers=chargers), extras=False))
+                ctx, ev, info.chargers, [partial(country_at, r) for r in info.legs], result, self._subs(),
+                lambda chargers: self._plan_ev(ctx, ev, replace(info, chargers=chargers), extras=False),
+                ev.subscriptions)
         return result
+
+    def _subs(self) -> dict[str, Any]:
+        return self.subscription_data if self.subscription_data is not None else bundled("subscriptions.json")
 
     def _alternatives(self, ctx: Ctx, ev: EVProfile, info: RouteInfo, main: VehiclePlan) -> list[ChargingAlternative]:
         """The same trip charged differently: on single networks, on any network, and plans tuned for money,

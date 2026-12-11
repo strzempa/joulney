@@ -59,12 +59,14 @@
             "arrival_soc": "Minimum arrival buffer",
             "battery_kwh": "Usable battery (override)",
             "consumption_scale": "Consumption multiplier",
-            "home_fuel_price": "Home fuel price per litre (optional)"
+            "home_fuel_price": "Home fuel price per litre (optional)",
+            "subscriptions": "Charging subscriptions and cards you have"
           },
           "data_description": {
             "soc_entity": "Plans start from the live level instead of the fixed start level.",
             "consumption_scale": "Calibrate the preset: 1.10 = you use 10% more.",
-            "home_fuel_price": "Empty = national average from the EU Oil Bulletin."
+            "home_fuel_price": "Empty = national average from the EU Oil Bulletin.",
+            "subscriptions": "The plan pays with them wherever they are cheaper than paying on the spot; others are only compared."
           }
         },
         "reconfigure": {
@@ -77,12 +79,14 @@
             "arrival_soc": "Minimum arrival buffer",
             "battery_kwh": "Usable battery (override)",
             "consumption_scale": "Consumption multiplier",
-            "home_fuel_price": "Home fuel price per litre (optional)"
+            "home_fuel_price": "Home fuel price per litre (optional)",
+            "subscriptions": "Charging subscriptions and cards you have"
           },
           "data_description": {
             "soc_entity": "Plans start from the live level instead of the fixed start level.",
             "consumption_scale": "Calibrate the preset: 1.10 = you use 10% more.",
-            "home_fuel_price": "Empty = national average from the EU Oil Bulletin."
+            "home_fuel_price": "Empty = national average from the EU Oil Bulletin.",
+            "subscriptions": "The plan pays with them wherever they are cheaper than paying on the spot; others are only compared."
           }
         }
       },

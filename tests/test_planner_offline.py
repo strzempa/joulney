@@ -690,3 +690,61 @@ def test_chargers_near_the_destination():
     line = dc["options"][0]["lines"][0]
     assert "bez niej plan się nie domyka" in line and "podłącz sob" in line
     assert "Ładowanie u celu" in render_text(res)
+
+
+def test_roaming_card_and_owned_subscription():
+    """A card priced per country at every network (roaming) is advised; once the driver has it, the plan
+    itself pays with it and every stop says so."""
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from joulney.engine.context import Ctx
+    from joulney.models import Charger, EnergyTariff
+    from joulney.planner import RouteInfo
+    from joulney.providers.community import TollEstimate
+    from joulney.providers.fx import Rates
+    from joulney.report import Fmt, _leg_lines, subscription_lines
+
+    from .offline import flat_weather, straight_route
+
+    def trip_with(subs):
+        trip = trip_from_dict({"trip": {"origin": "A", "destination": "B", "depart": "2026-12-12T08:00"},
+                               "vehicles": [{"preset": "vw-id4-77", "home_tariff": 1.1, "subscriptions": subs}]})
+        for loc in (trip.origin, trip.destination):
+            loc.lat, loc.lon, loc.name = 52.0, 21.0, "X"
+        return trip
+
+    route = straight_route(420)
+    for s in route.segments:
+        s.country = "DE" if s.km0 >= 200 else "PL"
+    chargers = [Charger(f"Other {k}", "DC", 150, EnergyTariff(0.70, "EUR"), operator="Other", lat=52.0,
+                        lon=17.0 + k / 70, route_km=k) for k in (150, 280)]
+    info = RouteInfo("fastest", [route], TollEstimate(), 0.0, [chargers])
+    data = {"plans": [
+        {"id": "card", "name": "Card", "networks": [], "monthly_fee": 0, "currency": "EUR",
+         "roaming": {"DE": {"DC": 0.45}}},
+        {"id": "vw-only", "name": "VW only", "networks": [], "monthly_fee": 0, "currency": "EUR",
+         "brands": ["kia"], "roaming": {"*": {"DC": 0.10}}},
+    ]}
+
+    def plan(subs):
+        trip = trip_with(subs)
+        ctx = Ctx(trip, flat_weather(-2.0, dt(2026, 12, 12, 8, tzinfo=ZoneInfo("Europe/Warsaw"))),
+                  Rates({"PLN": 1.0, "EUR": 4.25}))
+        p = Planner(Http())
+        p.subscription_data = data
+        return p._plan_ev(ctx, trip.vehicles[0], info)
+
+    base = plan([])
+    assert [o.plan_id for o in base.subscriptions] == ["card"]  # the other is for another brand
+    o = base.subscriptions[0]
+    assert o.no_fee and o.saving > 0 and all(n == "Other 280" for n in o.stop_names)
+    assert "bez opłaty miesięcznej" in subscription_lines(base, Fmt("pl", "PLN"))[0]
+
+    mine = plan(["card"])
+    assert not mine.subscriptions and mine.total_cost == pytest.approx(o.cost_with)
+    de = [s for leg in mine.legs for s in leg.stops if s.country == "DE"]
+    pl = [s for leg in mine.legs for s in leg.stops if s.country == "PL"]
+    assert de and all(s.paid_with == "Card" for s in de) and all(s.paid_with is None for s in pl)
+    text = "\n".join(_leg_lines(mine.outbound, mine, Fmt("pl", "PLN")))
+    assert "z Card" in text

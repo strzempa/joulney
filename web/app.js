@@ -129,7 +129,9 @@ const T = {
     cheapPrice: "Tańsza strefa za kWh", cheapHours: "Godziny tańszej strefy",
     tariffHint: "Dotyczy prądu w domu: z taryfą dwustrefową (np. G12) wpisz tańszą cenę i jej godziny, np. 22:00-06:00 albo 13:00-15:00, 22:00-06:00. Planer naładuje auto przed wyjazdem w tych godzinach i po powrocie doliczy dobicie baterii po tej cenie. Puste = cały czas zwykła cena. Ładujesz z fotowoltaiki? Wpisz w „Zwykła cena” to, ile realnie kosztuje Cię kWh z PV (np. utracona sprzedaż do sieci).",
     scaleHint: "Korekta, gdy Twoje auto zużywa więcej lub mniej niż typowy egzemplarz: 1,10 = o 10% więcej (duże felgi, box dachowy, przyczepka, ciężki bagaż), 0,95 = o 5% mniej. Nie wiesz – zostaw 1,00.", pse: "Mam taryfę dynamiczną (cena z giełdy co godzinę)",
-    dynAdder: "Opłaty i marża za kWh, netto, w walucie planu", dynAdderPh: "np. 0,45 zł / 0,15 €",
+    dynAdder: "Opłaty i marża za kWh, netto, w walucie planu",
+    mySubs: "Masz już abonament albo kartę do ładowania?",
+    mySubsHint: "Zaznaczone płacą za ładowanie w planie wszędzie, gdzie wychodzą taniej niż płatność na miejscu, a przy postoju zobaczysz, czym płacić. Pozostałe planer porówna i powie, czy któryś opłaca się wykupić na tę podróż.", dynAdderPh: "np. 0,45 zł / 0,15 €",
     dynHint: "Z rachunku: dystrybucja, opłaty i marża sprzedawcy, bez VAT – VAT kraju dolicza planer. Nie wiesz – zostaw puste: w Polsce przyjmę 0,45 zł, gdzie indziej ok. 0,15 €. Planer naładuje auto w najtańszych godzinach doby przed wyjazdem i poda je w liście „przed wyjazdem”.",
     onlySc: "Ładuj w trasie tylko na Superchargerach",
     garageStart: "Wyjeżdżam z garażu (cieplejsza bateria i kabina na starcie)",
@@ -278,7 +280,9 @@ const T = {
     cheapPrice: "Off-peak price per kWh", cheapHours: "Off-peak hours",
     tariffHint: "This is your home electricity: with a two-rate tariff enter the off-peak price and its hours, e.g. 22:00-06:00 or 13:00-15:00, 22:00-06:00. The planner charges the car before you leave in those hours and prices the top-up after you return at that rate. Empty = standard price all day. Charging from solar? Put what a solar kWh really costs you (e.g. the export price you give up) as the standard price.",
     scaleHint: "A correction when your car uses more or less than a typical one: 1.10 = 10% more (big wheels, roof box, trailer, heavy luggage), 0.95 = 5% less. Not sure – leave 1.00.", pse: "I have a dynamic tariff (market price every hour)",
-    dynAdder: "Fees and margin per kWh, before VAT, in the plan's currency", dynAdderPh: "e.g. 0.15 €",
+    dynAdder: "Fees and margin per kWh, before VAT, in the plan's currency",
+    mySubs: "Already have a charging subscription or card?",
+    mySubsHint: "Ticked ones pay for charging in the plan wherever they are cheaper than paying on the spot, and each stop says what to pay with. The planner compares the others and says whether one is worth buying for this trip.", dynAdderPh: "e.g. 0.15 €",
     dynHint: "From your bill: grid fees, levies and the supplier's margin, without VAT – the planner adds the country's VAT. Not sure – leave it empty: 0.45 zł in Poland, about 0.15 € elsewhere. The planner charges the car in the cheapest hours of the day before you leave and lists them under “before you leave”.",
     onlySc: "Charge en route at Superchargers only",
     garageStart: "Leaving from a garage (warmer battery and cabin at the start)",
@@ -310,6 +314,7 @@ const T = {
 
 let lang = (localStorage.getItem("joulney.lang") || (navigator.language || "pl").slice(0, 2)) === "pl" ? "pl" : "en";
 let presets = {};
+let subsList = [];  // charging subscriptions and cards the planner knows (build.json)
 let enginePromise = null;
 const buildInfo = fetch("py/build.json", { cache: "no-cache" }).then((r) => r.json());
 let lastResult = null;
@@ -422,6 +427,13 @@ function syncVehicleKind(card) {
   card.dataset.kind = ev ? "ev" : phev ? "phev" : "ice";
   $(".kind-icon use", card).setAttribute("href", ev || phev ? "#i-ev" : "#i-ice");
   $(".sc-only", card).hidden = p?.brand !== "tesla";
+  // only the plans this car can use (brand plans, Tesla membership not for Teslas)
+  $$(".v-subs .chip", card).forEach((l) => {
+    const b = p?.brand || "";
+    const ok = (!l.dataset.brands || l.dataset.brands.split(" ").includes(b)) && !l.dataset.notFor.split(" ").includes(b);
+    l.hidden = !ok;
+    if (!ok) l.firstChild.checked = false;
+  });
   $$(".dc-only", card).forEach((el) => { el.hidden = !(phev && p.dc_max_kw > 0); });
   $(".level-label", card).textContent = t(ev ? "levelEv" : "levelIce");
   $(".level-hint", card).textContent = t(ev ? "hintEv" : phev ? "hintPhev" : "hintIce");
@@ -446,6 +458,16 @@ function addVehicle(v = {}) {
   $(".v-arrival", card).value = v.arrival ?? 15;
   $(".v-cheap", card).value = v.cheap ?? "";
   $(".v-cheap-hours", card).value = v.cheapHours ?? "";
+  const subsBox = $(".v-subs", card);
+  for (const s of subsList) {
+    const l = document.createElement("label");
+    l.className = "chip";
+    l.dataset.brands = s.brands.join(" ");
+    l.dataset.notFor = s.not_for_brands.join(" ");
+    l.innerHTML = `<input type="checkbox" value="${esc(s.id)}"><span>${esc(s.name)}</span>`;
+    l.firstChild.checked = (v.subs || []).includes(s.id);
+    subsBox.append(l);
+  }
   $(".v-pse", card).checked = Boolean(v.pse);
   $(".v-adder", card).value = v.adder ?? "";
   const syncDyn = () => { $(".v-dyn", card).hidden = !$(".v-pse", card).checked; };
@@ -553,7 +575,7 @@ function readVehicles() {
   return $$("#vehicles .vehicle").map((c) => ({
     preset: $(".preset", c).value, name: $(".v-name", c).value.trim(), level: num($(".v-level", c).value),
     home: num($(".v-home", c).value), arrival: num($(".v-arrival", c).value), cheap: num($(".v-cheap", c).value),
-    cheapHours: $(".v-cheap-hours", c).value.trim(), pse: $(".v-pse", c).checked, adder: num($(".v-adder", c).value), sc: $(".v-sc", c).checked, garage: $(".v-garage", c).checked, fuel: num($(".v-fuel", c).value),
+    cheapHours: $(".v-cheap-hours", c).value.trim(), subs: $$(".v-subs input:checked", c).map((x) => x.value), pse: $(".v-pse", c).checked, adder: num($(".v-adder", c).value), sc: $(".v-sc", c).checked, garage: $(".v-garage", c).checked, fuel: num($(".v-fuel", c).value),
     fuelType: $(".v-fueltype", c).value, avg: num($(".v-avg", c).value), tank: num($(".v-tank", c).value),
     scale: num($(".v-scale", c).value),
     soc: num($(".v-soc", c).value), phome: num($(".v-phome", c).value),
@@ -1003,6 +1025,7 @@ function toConfig(d) {
         out.arrival_soc_pct = v.arrival ?? 15;
         if (v.sc && p.brand === "tesla") out.charging_networks = ["tesla"];
         if (v.garage) out.start_in_garage = true;
+        if (v.subs?.length) out.subscriptions = v.subs;
         if (v.pse) {
           // day-ahead price of the origin's bidding zone (Poland: PSE RCE) + the user's fees, VAT of the country
           out.home_tariff = { source: "market", currency: d.currency };
@@ -1457,6 +1480,7 @@ async function boot() {
   enginePromise.catch(() => {});
   try {
     presets = (await buildInfo).presets;
+    subsList = (await buildInfo).subscriptions || [];
     placeField("origin");
     placeField("destination");
     const start = load();

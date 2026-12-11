@@ -125,6 +125,9 @@ fieldset.chips legend { font-size: var(--t-sm); color: var(--asphalt-2); margin-
 }
 .chip input:checked + span { border-color: var(--sign); color: var(--sign); background: var(--sign-soft); font-weight: 600; }
 .chip input:focus-visible + span { outline: 3px solid var(--sign); outline-offset: 2px; }
+/* a long list of plans: smaller chips, still easy to tap */
+fieldset.v-subs { gap: .35rem; margin-bottom: .3rem; }
+.v-subs .chip span { min-height: 36px; padding: 0 .75rem; font-size: var(--t-sm); }
 .sub { border-left: 3px solid var(--sign-soft); padding-left: .9rem; margin: .2rem 0 .4rem; }
 .hint { color: var(--asphalt-2); font-size: var(--t-sm); margin: .2rem 0 .7rem; }
 .small { font-size: var(--t-sm); }

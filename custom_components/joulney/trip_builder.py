@@ -42,6 +42,7 @@ from .const import (
     CONF_SENTRY,
     CONF_SOC_ENTITY,
     CONF_START_LEVEL,
+    CONF_SUBSCRIPTIONS,
     CONF_VEHICLES,
     SUBENTRY_VEHICLE,
 )
@@ -134,6 +135,8 @@ def vehicle_dict(hass: HomeAssistant, entry: ConfigEntry, sub: ConfigSubentry) -
             v["arrival_soc_pct"] = float(d[CONF_ARRIVAL_SOC])
         if d.get(CONF_BATTERY_KWH):
             v["battery_kwh"] = float(d[CONF_BATTERY_KWH])
+        if d.get(CONF_SUBSCRIPTIONS):
+            v["subscriptions"] = list(d[CONF_SUBSCRIPTIONS])
     else:
         v["start_fuel_pct"] = float(level)
         if d.get(CONF_FUEL_PRICE):

@@ -173,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="folder of station price copies (Italy); empty string = national average there. "
                         "Germany: set TANKERKOENIG_API_KEY to your own free key")
     sub.add_parser("presets", help="list vehicle presets")
+    sub.add_parser("subscriptions", help="list charging subscriptions and cards (ids for `subscriptions = [...]`)")
     ms = sub.add_parser("market-snapshot", help="save day-ahead electricity prices (open zones) as JSON (web app)")
     ms.add_argument("out", type=Path)
     ss = sub.add_parser("station-snapshot", help="save Italy's station prices (MIMIT) as JSON tiles (web app)")
@@ -189,6 +190,14 @@ def main(argv: list[str] | None = None) -> int:
         for key, v in PRESETS.items():
             extra = f"{v['battery_kwh']} kWh" if v["type"] == "ev" else f"{v['fuel']}, {v['tank_l']} l"
             print(f"{key:20s} {v['type']:4s} {v['name']} ({extra})")
+        return 0
+    if args.cmd == "subscriptions":
+        from .providers.community import bundled
+
+        for s in bundled("subscriptions.json")["plans"]:
+            fee = f"{s.get('monthly_fee', 0):g} {s.get('currency', '')}/month" if s.get("monthly_fee") else "no fee"
+            only = f" – only {', '.join(s['brands'])}" if s.get("brands") else ""
+            print(f"{s.get('id', s['name']):24s} {s['name']} ({fee}){only}")
         return 0
     if args.cmd == "fuel-snapshot":
         return asyncio.run(_fuel_snapshot(args.out))

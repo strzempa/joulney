@@ -24,6 +24,7 @@ CONF_START_LEVEL = "start_level"
 CONF_BATTERY_KWH = "battery_kwh"
 CONF_CONSUMPTION_SCALE = "consumption_scale"
 CONF_ARRIVAL_SOC = "arrival_soc"
+CONF_SUBSCRIPTIONS = "subscriptions"
 CONF_FUEL_PRICE = "home_fuel_price"
 
 CONF_DESTINATION = "destination"

@@ -59,12 +59,14 @@
             "arrival_soc": "Minimalny bufor na przyjazd",
             "battery_kwh": "Pojemność netto (nadpisanie)",
             "consumption_scale": "Mnożnik zużycia",
-            "home_fuel_price": "Cena paliwa w domu za litr (opcjonalnie)"
+            "home_fuel_price": "Cena paliwa w domu za litr (opcjonalnie)",
+            "subscriptions": "Twoje abonamenty i karty do ładowania"
           },
           "data_description": {
             "soc_entity": "Plan startuje z bieżącego poziomu zamiast stałej wartości.",
             "consumption_scale": "Kalibracja presetu: 1,10 = zużywasz 10% więcej.",
-            "home_fuel_price": "Puste = średnia krajowa z biuletynu UE."
+            "home_fuel_price": "Puste = średnia krajowa z biuletynu UE.",
+            "subscriptions": "Plan płaci nimi wszędzie, gdzie wychodzą taniej niż płatność na miejscu; pozostałe tylko porównuje."
           }
         },
         "reconfigure": {
@@ -77,12 +79,14 @@
             "arrival_soc": "Minimalny bufor na przyjazd",
             "battery_kwh": "Pojemność netto (nadpisanie)",
             "consumption_scale": "Mnożnik zużycia",
-            "home_fuel_price": "Cena paliwa w domu za litr (opcjonalnie)"
+            "home_fuel_price": "Cena paliwa w domu za litr (opcjonalnie)",
+            "subscriptions": "Twoje abonamenty i karty do ładowania"
           },
           "data_description": {
             "soc_entity": "Plan startuje z bieżącego poziomu zamiast stałej wartości.",
             "consumption_scale": "Kalibracja presetu: 1,10 = zużywasz 10% więcej.",
-            "home_fuel_price": "Puste = średnia krajowa z biuletynu UE."
+            "home_fuel_price": "Puste = średnia krajowa z biuletynu UE.",
+            "subscriptions": "Plan płaci nimi wszędzie, gdzie wychodzą taniej niż płatność na miejscu; pozostałe tylko porównuje."
           }
         }
       },
